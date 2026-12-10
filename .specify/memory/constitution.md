@@ -1,50 +1,79 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# دستور مشروع «رحلة المندوب» — Rihlet Almandoub Constitution
+
+نظام ويب عربي لإدارة رحلة مندوب مبيعات ميداني في شركة تُهام للأمن والسلامة.
+الدورين اثنان فقط: `admin` و`rep`. المبادئ الآتية ملزمة في كل مواصفة، وأي تعارض معها يوقف التنفيذ ويُسجل قرارًا مفتوحًا بدل ما يُحسم بالتخمين.
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. العربية وRTL أولًا، والموبايل أولًا
+المندوب يستخدم النظام من الهاتف في الميدان. كل شاشة تُقرأ وتُستخدم على عرض 320px بلا تمرير أفقي. الاتجاه من اليمين لشمال في كل شيء: التخطيط، الأرقام، التواريخ، الأيقونات.
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### II. الصلاحيات والعزل في الخادم
+كل قراءة وكتابة للمندوب مقيّدة بمعرّف المندوب في الاستعلام نفسه، لا بإخفاء عنصر واجهة. تغيير المعرّف في الطلب لا يفتح سجل مندوب آخر. اختبار العزل بحسابي مندوبين مختلفين شرط قبول لأي مرحلة تمسّ البيانات.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### III. حالات صريحة بانتقالات محددة
+الفرصة: `opportunity` ثم `lead` ثم `offer_sent` ثم `approved` أو `rejected`.
+العرض: `draft` ثم `sent` ثم `followup_1` ثم `followup_2` ثم `followup_3` ثم `approved` أو `rejected`.
+لا تُضاف حالة جديدة مثل `cancelled` قبل اعتماد العميل.
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### IV. قاعدة 72 ساعة (NON-NEGOTIABLE)
+العدّاد يبدأ من تاريخ الإرسال، ثم من تاريخ آخر إجراء مسجل. المتابعات 1 ثم 2 ثم 3 بلا تخطي، ولا تُفتح التالية قبل تسجيل السابقة. التذكير يظهر على اللوحة وفي صفحة العرض ويبقى حتى يُسجل إجراء. النظام لا يغلق عرضًا تلقائيًا ولا يرسل للعميل شيئًا.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### V. الرفض لا يُغلق بلا سبب
+سبب نصي مكتوب بكلمات العميل، مع تصنيف واحد من أربعة: السعر أعلى من الميزانية، مورد آخر، تأجيل المشروع، مواصفات غير مطابقة. زر التأكيد معطّل قبل السبب والتصنيف.
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+### VI. التعميد والدفعات بقيود مالية صارمة
+التعميد لا يُسجل بلا تاريخ ومبلغ معتمد وعدد دفعات. الدفعة لا تتجاوز المتبقي، ولا تُقبل قيمة مالية سالبة. تعديل المبلغ المعتمد يحتاج سببًا وسجل تدقيق.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### VII. سجل تدقيق لكل تعديل حسّاس
+كل تعديل على مبلغ أو حالة يُكتب في سجل التدقيق بعد نجاح العملية: من عدّل، وماذا، ومتى، والقيمة قبل وبعد. السجل للقراءة فقط ولا يُعدّل من واجهة المستخدم.
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+### VIII. التصدير من نفس استعلام الشاشة
+التصدير يُبنى من نفس الاستعلام ويحترم نفس الفلاتر. أعمدة عربية بالترتيب الظاهر، وتواريخ حقيقية، وأرقام بلا فواصل نصية، وترميز UTF-8 واتجاه يمين لشمال.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+### IX. لا تسجيل ذاتي
+الأدمن ينشئ الحسابات ويوقفها ويعيد تعيين كلمة المرور. كلمة المرور تُخزن مجزأة بـbcrypt أو Argon2id ولا تُعرض ولا تُرسل.
+
+### X. لا إرسال ولا تكامل واتساب
+المندوب يرسل العرض بنفسه، ويسجل قيمته وتاريخه، ويعلّم الإرسال. النظام لا يرسل شيئًا للعميل.
+
+### XI. لا حذف فعلي للسجلات التشغيلية
+الإخفاء أرشفة تخص شاشة المندوب فقط، ولا يغيّر الأرقام ولا يخفي السجل عن الأدمن ولا عن تصديره.
+
+### XII. لا أرقام تجارية بالتخمين
+العملة والمستهدف ومعادلة العمولة تبقى إعدادات أو قرارات معلّقة حتى اعتماد العميل.
+
+### XIII. الهوية ملزمة
+`#C60000` هو الأحمر الأساسي، و`#C7002A` ثانوي فقط، وخط Almarai. لا يُستخدم اللون وحده للدلالة على حالة. تباين مقروء، وfocus ظاهر، وأهداف لمس 44px.
+
+### XIV. كل شاشة تعالج كل حالاتها
+التحميل والفراغ والخطأ والنجاح. وتؤكد العمليات الحساسة: الرفض، التعميد، إيقاف حساب، تعديل مبلغ.
+
+### XV. كل سلوك مرتبط بمعرّف متطلب
+لكل سلوك معرّف متطلب من الوثيقة ومعيار قبول قابل للتنفيذ على بيانات تجريبية. المرحلة لا تُقفل قبل نجاح اختبارات القبول.
+
+### XVI. لا أسرار ولا تفاصيل داخلية
+لا ملفات بيئة ولا أسرار في المستودع. لا stack traces في رسائل الخطأ. معاملات قاعدة بيانات في كل عملية متعددة الخطوات.
+
+## Security Requirements
+
+- كل المدخلات تُتحقق على الخادم بـZod قبل أي استعلام أو كتابة.
+- لا أسرار في المستودع: `.env` مستثنى، والمفاتيح تُدار خارج الكود.
+- رسائل الخطأ عربية ومفهومة، ولا تكشف بنية الجداول أو المسارات الداخلية.
+- معاملات قاعدة بيانات في كل عملية متعددة الخطوات (إنشاء عميل محتمل، تحديث الفرصة، تسجيل تعميد، تسجيل دفعة).
+- قيود قاعدة البيانات (uniqueness، foreign keys، check) تُطبق إلى جانب تحقق التطبيق، لا بدلًا عنه.
+
+## Development Workflow
+
+- الستاك ثابت ولا يُستبدل: React + TypeScript + Vite + TanStack Query + react-hook-form + Zod، وExpress + Prisma + PostgreSQL، وVitest.
+- الاختبارات قبل الإغلاق: أي قاعدة عمل جديدة تُغطى باختبار، وأي مسار يمسّ الصلاحيات يُختبر بحسابين مختلفين.
+- لا يُعلن بند "منجز" بلا دليل: مسار ملف، وأمر يُشغّل، ومخرج حقيقي.
+- كل مواصفة تنتج `spec.md` ثم `plan.md` ثم `tasks.md`، والتنفيذ يمشي على `tasks.md` بالترتيب.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+- هذا الدستور يعلو على أي ممارسة أخرى. أي تعارض بينه وبين مواصفة أو خطة يُحل لصالح الدستور أو يُسجل قرارًا مفتوحًا.
+- التعديل يحتاج سببًا مكتوبًا وموافقة صاحب المشروع، ويُسجل في هذا الملف بتاريخه.
+- المراجعة عند كل مواصفة جديدة: هل تخالف أي مبدأ؟ إن خالفت، تُوقف قبل التنفيذ.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-12-11 | **Last Amended**: 2026-12-11
