@@ -1,0 +1,66 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import prisma from '../lib/prisma';
+import { requireAuth } from '../middleware/auth';
+
+const router = Router();
+router.use(requireAuth);
+
+router.get('/', async (req, res) => {
+  const auth = req.auth!;
+  const where = auth.role === 'admin' ? {} : { creator: { rep: { id: auth.repId ?? '__none__' } } };
+
+  const notes = await prisma.note.findMany({
+    where,
+    orderBy: { reminderDate: 'asc' },
+    include: { offer: { select: { offerNo: true } } },
+  });
+
+  const now = new Date();
+  const decorated = notes.map((n) => {
+    const overdue = n.status !== 'done' && n.reminderDate < now;
+    return { ...n, displayStatus: n.status === 'done' ? 'done' : overdue ? 'late' : n.status };
+  });
+
+  res.json({ success: true, data: decorated });
+});
+
+const createSchema = z.object({
+  clientName: z.string().min(1),
+  phone: z.string().min(9),
+  requiredAction: z.string().min(1),
+  reminderDate: z.string().min(1),
+  offerId: z.string().uuid().optional().nullable(),
+});
+
+router.post('/', async (req, res) => {
+  const auth = req.auth!;
+  const parsed = createSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: 'بيانات التذكير غير مكتملة' });
+    return;
+  }
+
+  const note = await prisma.note.create({
+    data: {
+      clientName: parsed.data.clientName,
+      phone: parsed.data.phone,
+      requiredAction: parsed.data.requiredAction,
+      reminderDate: new Date(parsed.data.reminderDate),
+      offerId: parsed.data.offerId ?? null,
+      createdBy: auth.userId,
+    },
+  });
+
+  res.status(201).json({ success: true, data: note });
+});
+
+router.patch('/:id/done', async (req, res) => {
+  const note = await prisma.note.update({
+    where: { id: req.params.id },
+    data: { status: 'done' },
+  });
+  res.json({ success: true, data: note });
+});
+
+export default router;

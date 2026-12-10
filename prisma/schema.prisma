@@ -1,0 +1,242 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  admin
+  rep
+}
+
+enum UserStatus {
+  active
+  disabled
+}
+
+enum RepStatus {
+  active
+  inactive
+}
+
+enum DistrictStatus {
+  targeted
+  completed
+}
+
+enum OpportunityStatus {
+  opportunity
+  lead
+  offer_sent
+  approved
+  rejected
+}
+
+enum OfferStatus {
+  draft
+  sent
+  followup_1
+  followup_2
+  followup_3
+  approved
+  rejected
+}
+
+enum NoteStatus {
+  upcoming
+  due
+  late
+  done
+}
+
+model User {
+  id           String     @id @default(uuid())
+  name         String
+  phone        String
+  role         Role       @default(rep)
+  username     String     @unique
+  passwordHash String
+  status       UserStatus @default(active)
+  createdAt    DateTime   @default(now())
+
+  rep       Rep?
+  notes     Note[]
+  auditLogs AuditLog[]
+  followups Followup[]
+
+  @@map("users")
+}
+
+model Rep {
+  id           String    @id @default(uuid())
+  userId       String    @unique
+  name         String
+  phone        String
+  targetAmount Decimal?  @db.Decimal(12, 2)
+  status       RepStatus @default(active)
+  createdAt    DateTime  @default(now())
+
+  user          User          @relation(fields: [userId], references: [id])
+  districts     District[]
+  opportunities Opportunity[]
+  leads         Lead[]
+
+  @@map("reps")
+}
+
+model District {
+  id               String         @id @default(uuid())
+  name             String
+  city             String
+  targetDate       DateTime       @db.Date
+  plannedVisitDate DateTime?      @db.Date
+  repId            String
+  status           DistrictStatus @default(targeted)
+  createdAt        DateTime       @default(now())
+
+  rep           Rep           @relation(fields: [repId], references: [id])
+  opportunities Opportunity[]
+  leads         Lead[]
+
+  @@index([repId])
+  @@map("districts")
+}
+
+model Opportunity {
+  id         String            @id @default(uuid())
+  name       String
+  districtId String
+  visitDate  DateTime          @db.Date
+  result     String
+  repId      String
+  status     OpportunityStatus @default(opportunity)
+  hidden     Boolean           @default(false)
+  leadId     String?           @unique
+  createdAt  DateTime          @default(now())
+
+  rep      Rep      @relation(fields: [repId], references: [id])
+  district District @relation(fields: [districtId], references: [id])
+  lead     Lead?    @relation(fields: [leadId], references: [id])
+
+  @@index([repId, status])
+  @@map("opportunities")
+}
+
+model Lead {
+  id            String   @id @default(uuid())
+  clientName    String
+  phone         String
+  repId         String
+  districtId    String
+  createdAt     DateTime @default(now())
+
+  opportunity Opportunity?
+  rep         Rep         @relation(fields: [repId], references: [id])
+  district    District    @relation(fields: [districtId], references: [id])
+  offers      Offer[]
+
+  @@index([repId])
+  @@map("leads")
+}
+
+model Offer {
+  id           String      @id @default(uuid())
+  offerNo      String      @unique
+  leadId       String
+  amount       Decimal     @db.Decimal(12, 2)
+  offerDate    DateTime    @db.Date
+  sentAt       DateTime?
+  status       OfferStatus @default(draft)
+  lastActionAt DateTime?
+  closedAt     DateTime?
+  createdAt    DateTime    @default(now())
+
+  lead      Lead       @relation(fields: [leadId], references: [id])
+  followups Followup[]
+  approval  Approval?
+  payments  Payment[]
+  notes     Note[]
+
+  @@index([leadId])
+  @@map("offers")
+}
+
+model Followup {
+  id        String   @id @default(uuid())
+  offerId   String
+  seq       Int
+  date      DateTime @db.Date
+  text      String
+  createdBy String
+  createdAt DateTime @default(now())
+
+  offer   Offer @relation(fields: [offerId], references: [id])
+  creator User  @relation(fields: [createdBy], references: [id])
+
+  @@unique([offerId, seq])
+  @@map("followups")
+}
+
+model Approval {
+  id                String   @id @default(uuid())
+  offerId           String   @unique
+  approvedAt        DateTime @db.Date
+  approvedAmount    Decimal  @db.Decimal(12, 2)
+  installmentsCount Int
+
+  offer Offer @relation(fields: [offerId], references: [id])
+
+  @@map("approvals")
+}
+
+model Payment {
+  id      String   @id @default(uuid())
+  offerId String
+  seq     Int
+  date    DateTime @db.Date
+  amount  Decimal  @db.Decimal(12, 2)
+  method  String
+  note    String?
+
+  offer Offer @relation(fields: [offerId], references: [id])
+
+  @@unique([offerId, seq])
+  @@map("payments")
+}
+
+model Note {
+  id             String     @id @default(uuid())
+  clientName     String
+  phone          String
+  requiredAction String
+  reminderDate   DateTime   @db.Date
+  status         NoteStatus @default(upcoming)
+  offerId        String?
+  createdBy      String
+  createdAt      DateTime   @default(now())
+
+  offer   Offer? @relation(fields: [offerId], references: [id])
+  creator User   @relation(fields: [createdBy], references: [id])
+
+  @@index([status, reminderDate])
+  @@map("notes")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String
+  action    String
+  entity    String
+  entityId  String
+  oldValue  String?
+  newValue  String?
+  at        DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([entity, entityId])
+  @@map("audit_log")
+}

@@ -1,0 +1,282 @@
+import { useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, errorMessage } from '../lib/api';
+import StatusBadge from '../components/StatusBadge';
+
+type Offer = {
+  id: string;
+  offerNo: string;
+  amount: string;
+  offerDate: string;
+  sentAt: string | null;
+  status: string;
+  elapsedHours: number | null;
+  reminderDue: boolean;
+  mandatoryRemaining: number;
+  nextSeq: number;
+  lead: { clientName: string; phone: string; district: { name: string } };
+  followups: Array<{ id: string; seq: number; date: string; text: string }>;
+  approval: { approvedAmount: string; installmentsCount: number } | null;
+  payments: Array<{ id: string; seq: number; amount: string; date: string; method: string }>;
+};
+
+const money = (v: string | number) =>
+  new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(v));
+
+export default function OfferDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const qc = useQueryClient();
+
+  const [text, setText] = useState('');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [reason, setReason] = useState('');
+  const [approvedAmount, setApprovedAmount] = useState('');
+  const [installments, setInstallments] = useState('3');
+  const [payment, setPayment] = useState({ amount: '', method: 'تحويل بنكي', date: new Date().toISOString().slice(0, 10) });
+
+  const offer = useQuery({
+    queryKey: ['offer', id],
+    queryFn: async () => (await api.get(`/offers/${id}`)).data.data as Offer,
+  });
+
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: ['offer', id] });
+    qc.invalidateQueries({ queryKey: ['dashboard'] });
+  };
+
+  const send = useMutation({ mutationFn: async () => api.post(`/offers/${id}/send`), onSuccess: refresh });
+  const followup = useMutation({
+    mutationFn: async () => api.post(`/offers/${id}/followups`, { text, date }),
+    onSuccess: () => {
+      setText('');
+      refresh();
+    },
+  });
+  const approve = useMutation({
+    mutationFn: async () =>
+      api.post(`/offers/${id}/approve`, { approvedAmount, installmentsCount: Number(installments) }),
+    onSuccess: refresh,
+  });
+  const reject = useMutation({
+    mutationFn: async () => api.post(`/offers/${id}/reject`, { reason }),
+    onSuccess: () => {
+      setReason('');
+      refresh();
+    },
+  });
+  const addPayment = useMutation({
+    mutationFn: async () => api.post(`/offers/${id}/payments`, payment),
+    onSuccess: () => {
+      setPayment({ ...payment, amount: '' });
+      refresh();
+    },
+  });
+
+  if (offer.isLoading) return <p className="page-lead">جارٍ التحميل…</p>;
+  if (offer.error) return <p className="err">{errorMessage(offer.error)}</p>;
+  if (!offer.data) return null;
+
+  const o = offer.data;
+  const collected = o.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+  const approvedTotal = o.approval ? Number(o.approval.approvedAmount) : 0;
+  const remaining = approvedTotal - collected;
+
+  return (
+    <>
+      <h1 className="page-title">{o.lead.clientName}</h1>
+      <p className="page-lead">
+        {o.offerNo} · أُرسل {o.sentAt ? new Date(o.sentAt).toLocaleDateString('ar-EG') : 'لم يُرسل بعد'} ·
+        قيمة العرض {money(o.amount)} ر.س
+      </p>
+
+      {o.reminderDue && (
+        <div className="alert">
+          <div>
+            <b>مرت {o.elapsedHours} ساعة دون تسجيل متابعة</b>
+            <p>سجل نتيجة المتابعة الآن أو حوّل العرض إلى رفض بسبب مكتوب.</p>
+          </div>
+        </div>
+      )}
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-head">
+          <h2>المتابعات</h2>
+          <StatusBadge status={o.status} />
+          <span className="chip">
+            المتبقي الإلزامي: {o.mandatoryRemaining} · المنقضي: {o.elapsedHours ?? '—'} ساعة
+          </span>
+        </div>
+
+        <div className="stepper">
+          {[1, 2, 3].map((seq) => {
+            const done = o.followups.find((f) => f.seq === seq);
+            const isNext = !done && seq === o.nextSeq;
+            return (
+              <div key={seq} className={`step ${done ? 'done' : isNext ? 'now' : ''}`}>
+                <div className="dot">{done ? '✓' : seq}</div>
+                <b>متابعة {seq}</b>
+                <span>
+                  {done
+                    ? new Date(done.date).toLocaleDateString('ar-EG')
+                    : isNext
+                      ? 'مستحقة الآن'
+                      : `تُفتح بعد تسجيل ${seq - 1}`}
+                </span>
+              </div>
+            );
+          })}
+          <div className={`step ${o.approval || o.status === 'rejected' ? 'done' : ''}`}>
+            <div className="dot">{o.approval ? '✓' : '↦'}</div>
+            <b>القرار</b>
+            <span>تعميد أو رفض بسبب مكتوب</span>
+          </div>
+        </div>
+
+        {!o.sentAt ? (
+          <div style={{ padding: '0 18px 18px' }}>
+            <button className="btn btn-primary" onClick={() => send.mutate()}>
+              تم إرسال العرض
+            </button>
+          </div>
+        ) : (
+          <div style={{ padding: 18, borderTop: '1px solid var(--border)', display: 'grid', gap: 12 }}>
+            <div className="field">
+              <label>نتيجة المتابعة</label>
+              <textarea
+                rows={3}
+                placeholder="اكتب ما قاله العميل بالضبط…"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+            </div>
+            <div className="field" style={{ maxWidth: 190 }}>
+              <label>تاريخ المتابعة</label>
+              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+            </div>
+            <div style={{ display: 'flex', gap: 9 }}>
+              <button
+                className="btn btn-primary"
+                disabled={followup.isPending || text.trim().length === 0}
+                onClick={() => followup.mutate()}
+              >
+                تسجيل المتابعة
+              </button>
+            </div>
+            {followup.isError && <p className="err">{errorMessage(followup.error)}</p>}
+          </div>
+        )}
+      </div>
+
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-head">
+          <h2>القرار</h2>
+        </div>
+        <div style={{ padding: 18, display: 'grid', gap: 14 }}>
+          <div style={{ display: 'grid', gap: 12, gridTemplateColumns: '1fr 160px 120px' }}>
+            <div className="field">
+              <label>المبلغ المعتمد</label>
+              <input value={approvedAmount} onChange={(e) => setApprovedAmount(e.target.value)} placeholder={o.amount} />
+            </div>
+            <div className="field">
+              <label>عدد الدفعات</label>
+              <input value={installments} onChange={(e) => setInstallments(e.target.value)} />
+            </div>
+            <button
+              className="btn btn-primary"
+              style={{ alignSelf: 'end' }}
+              disabled={!approvedAmount || approve.isPending}
+              onClick={() => approve.mutate()}
+            >
+              تعميد
+            </button>
+          </div>
+
+          <div className="field">
+            <label>سبب الرفض (إلزامي عند الرفض)</label>
+            <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </div>
+          <div>
+            <button
+              className="btn btn-ghost"
+              disabled={reason.trim().length < 5 || reject.isPending}
+              onClick={() => reject.mutate()}
+            >
+              رفض بسبب مكتوب
+            </button>
+          </div>
+          {(approve.isError || reject.isError) && (
+            <p className="err">{errorMessage(approve.error ?? reject.error)}</p>
+          )}
+        </div>
+      </div>
+
+      {o.approval && (
+        <div className="card">
+          <div className="card-head">
+            <h2>الدفعات</h2>
+            <span className="chip">
+              محصل {money(collected)} · متبقي {money(remaining)} ر.س
+            </span>
+          </div>
+          {o.payments.length > 0 && (
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>التاريخ</th>
+                  <th>المبلغ</th>
+                  <th>الطريقة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {o.payments.map((p) => (
+                  <tr key={p.id}>
+                    <td>{p.seq}</td>
+                    <td>{new Date(p.date).toLocaleDateString('ar-EG')}</td>
+                    <td className="cell-strong">{money(p.amount)}</td>
+                    <td>{p.method}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <div style={{ padding: 18, display: 'grid', gap: 12, gridTemplateColumns: '1fr 1fr 150px' }}>
+            <div className="field">
+              <label>المبلغ</label>
+              <input
+                value={payment.amount}
+                onChange={(e) => setPayment({ ...payment, amount: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label>طريقة التحصيل</label>
+              <input
+                value={payment.method}
+                onChange={(e) => setPayment({ ...payment, method: e.target.value })}
+              />
+            </div>
+            <div className="field">
+              <label>التاريخ</label>
+              <input
+                type="date"
+                value={payment.date}
+                onChange={(e) => setPayment({ ...payment, date: e.target.value })}
+              />
+            </div>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <button
+                className="btn btn-primary"
+                disabled={!payment.amount || addPayment.isPending}
+                onClick={() => addPayment.mutate()}
+              >
+                تسجيل دفعة
+              </button>
+            </div>
+            {addPayment.isError && <p className="err">{errorMessage(addPayment.error)}</p>}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

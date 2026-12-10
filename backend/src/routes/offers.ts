@@ -1,0 +1,390 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { Prisma } from '@prisma/client';
+import prisma from '../lib/prisma';
+import { requireAuth } from '../middleware/auth';
+import { audit } from '../lib/audit';
+import { elapsedHours, latestActionAt, reminderDue } from '../lib/rule72';
+
+const router = Router();
+router.use(requireAuth);
+
+async function nextOfferNo(): Promise<string> {
+  const year = new Date().getFullYear();
+  const prefix = `OF-${year}-`;
+  const last = await prisma.offer.findFirst({
+    where: { offerNo: { startsWith: prefix } },
+    orderBy: { offerNo: 'desc' },
+    select: { offerNo: true },
+  });
+  const lastSeq = last ? Number(last.offerNo.slice(prefix.length)) : 0;
+  return `${prefix}${String(lastSeq + 1).padStart(4, '0')}`;
+}
+
+async function loadOffer(id: string) {
+  return prisma.offer.findUnique({
+    where: { id },
+    include: {
+      lead: { include: { district: true } },
+      followups: { orderBy: { seq: 'asc' } },
+      approval: true,
+      payments: { orderBy: { seq: 'asc' } },
+    },
+  });
+}
+
+function decorate(offer: NonNullable<Awaited<ReturnType<typeof loadOffer>>>) {
+  const base = latestActionAt(offer.sentAt, offer.followups);
+  const hours = elapsedHours(base);
+  const mandatoryDone = offer.followups.some((f) => f.seq >= 3);
+  const nextSeq = offer.followups.length + 1;
+
+  return {
+    ...offer,
+    elapsedHours: hours,
+    reminderDue: reminderDue(offer.sentAt, offer.followups),
+    mandatoryDone,
+    nextSeq,
+    mandatoryRemaining: mandatoryDone ? 0 : Math.max(0, 3 - offer.followups.length),
+  };
+}
+
+router.get('/', async (req, res) => {
+  const auth = req.auth!;
+  const where: Prisma.OfferWhereInput =
+    auth.role === 'admin' ? {} : { lead: { repId: auth.repId ?? '__none__' } };
+
+  const offers = await prisma.offer.findMany({
+    where,
+    orderBy: { createdAt: 'desc' },
+    include: { lead: true, followups: true, approval: true },
+  });
+
+  res.json({ success: true, data: offers });
+});
+
+const createSchema = z.object({
+  leadId: z.string().uuid(),
+  amount: z.union([z.number(), z.string()]),
+  offerDate: z.string().min(1),
+});
+
+router.post('/', async (req, res) => {
+  const auth = req.auth!;
+  const parsed = createSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: 'بيانات العرض غير مكتملة' });
+    return;
+  }
+
+  const lead = await prisma.lead.findUnique({ where: { id: parsed.data.leadId } });
+  if (!lead) {
+    res.status(404).json({ success: false, error: 'العميل غير موجود' });
+    return;
+  }
+  if (auth.role !== 'admin' && lead.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+
+  const offerNo = await nextOfferNo();
+  const offer = await prisma.offer.create({
+    data: {
+      offerNo,
+      leadId: lead.id,
+      amount: new Prisma.Decimal(String(parsed.data.amount)),
+      offerDate: new Date(parsed.data.offerDate),
+    },
+  });
+
+  await audit({
+    userId: auth.userId,
+    action: 'create',
+    entity: 'offer',
+    entityId: offer.id,
+    newValue: { offerNo, amount: String(offer.amount) },
+  });
+
+  res.status(201).json({ success: true, data: offer });
+});
+
+router.get('/:id', async (req, res) => {
+  const auth = req.auth!;
+  const offer = await loadOffer(req.params.id);
+  if (!offer) {
+    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    return;
+  }
+  if (auth.role !== 'admin' && offer.lead.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+  res.json({ success: true, data: decorate(offer) });
+});
+
+router.post('/:id/send', async (req, res) => {
+  const auth = req.auth!;
+  const offer = await loadOffer(req.params.id);
+  if (!offer) {
+    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    return;
+  }
+  if (auth.role !== 'admin' && offer.lead.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+
+  const sentAt = new Date();
+  const updated = await prisma.offer.update({
+    where: { id: offer.id },
+    data: { sentAt, status: 'sent', lastActionAt: sentAt },
+  });
+
+  await audit({
+    userId: auth.userId,
+    action: 'send',
+    entity: 'offer',
+    entityId: offer.id,
+    newValue: { sentAt: sentAt.toISOString() },
+  });
+
+  res.json({ success: true, data: updated });
+});
+
+const followupSchema = z.object({
+  text: z.string().min(1, 'نص نتيجة المتابعة مطلوب'),
+  date: z.string().min(1),
+});
+
+router.post('/:id/followups', async (req, res) => {
+  const auth = req.auth!;
+  const parsed = followupSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: parsed.error.issues[0]?.message ?? 'بيانات غير مكتملة' });
+    return;
+  }
+
+  const offer = await loadOffer(req.params.id);
+  if (!offer) {
+    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    return;
+  }
+  if (auth.role !== 'admin' && offer.lead.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+  if (!offer.sentAt) {
+    res.status(409).json({ success: false, error: 'لا يمكن تسجيل متابعة قبل تعليم العرض كمرسل' });
+    return;
+  }
+
+  const seq = offer.followups.length + 1;
+  const statusMap = ['sent', 'followup_1', 'followup_2', 'followup_3'] as const;
+
+  const followup = await prisma.$transaction(async (tx) => {
+    const created = await tx.followup.create({
+      data: {
+        offerId: offer.id,
+        seq,
+        date: new Date(parsed.data.date),
+        text: parsed.data.text,
+        createdBy: auth.userId,
+      },
+    });
+
+    await tx.offer.update({
+      where: { id: offer.id },
+      data: {
+        lastActionAt: new Date(),
+        status: seq <= 3 ? statusMap[seq] ?? 'followup_3' : 'followup_3',
+      },
+    });
+
+    return created;
+  });
+
+  await audit({
+    userId: auth.userId,
+    action: 'followup',
+    entity: 'offer',
+    entityId: offer.id,
+    newValue: { seq },
+  });
+
+  res.status(201).json({ success: true, data: followup });
+});
+
+const approveSchema = z.object({
+  approvedAmount: z.union([z.number(), z.string()]),
+  installmentsCount: z.coerce.number().int().min(1),
+  approvedAt: z.string().optional(),
+});
+
+router.post('/:id/approve', async (req, res) => {
+  const auth = req.auth!;
+  const parsed = approveSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: 'بيانات التعميد غير مكتملة' });
+    return;
+  }
+
+  const offer = await loadOffer(req.params.id);
+  if (!offer) {
+    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    return;
+  }
+  if (auth.role !== 'admin' && offer.lead.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+
+  const approval = await prisma.$transaction(async (tx) => {
+    const saved = await tx.approval.upsert({
+      where: { offerId: offer.id },
+      create: {
+        offerId: offer.id,
+        approvedAt: parsed.data.approvedAt ? new Date(parsed.data.approvedAt) : new Date(),
+        approvedAmount: new Prisma.Decimal(String(parsed.data.approvedAmount)),
+        installmentsCount: parsed.data.installmentsCount,
+      },
+      update: {
+        approvedAmount: new Prisma.Decimal(String(parsed.data.approvedAmount)),
+        installmentsCount: parsed.data.installmentsCount,
+      },
+    });
+
+    await tx.offer.update({
+      where: { id: offer.id },
+      data: { status: 'approved', closedAt: new Date(), lastActionAt: new Date() },
+    });
+
+    return saved;
+  });
+
+  await audit({
+    userId: auth.userId,
+    action: 'approve',
+    entity: 'offer',
+    entityId: offer.id,
+    newValue: { approvedAmount: String(approval.approvedAmount), installmentsCount: approval.installmentsCount },
+  });
+
+  res.json({ success: true, data: approval });
+});
+
+const rejectSchema = z.object({
+  reason: z.string().min(5, 'سبب الرفض مكتوب وإلزامي'),
+});
+
+router.post('/:id/reject', async (req, res) => {
+  const auth = req.auth!;
+  const parsed = rejectSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: parsed.error.issues[0]?.message ?? 'سبب الرفض مطلوب' });
+    return;
+  }
+
+  const offer = await loadOffer(req.params.id);
+  if (!offer) {
+    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    return;
+  }
+  if (auth.role !== 'admin' && offer.lead.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.offer.update({
+      where: { id: offer.id },
+      data: { status: 'rejected', closedAt: new Date(), lastActionAt: new Date() },
+    });
+    await tx.note.create({
+      data: {
+        clientName: offer.lead.clientName,
+        phone: offer.lead.phone,
+        requiredAction: `سبب الرفض: ${parsed.data.reason}`,
+        reminderDate: new Date(),
+        status: 'done',
+        offerId: offer.id,
+        createdBy: auth.userId,
+      },
+    });
+  });
+
+  await audit({
+    userId: auth.userId,
+    action: 'reject',
+    entity: 'offer',
+    entityId: offer.id,
+    newValue: { reason: parsed.data.reason },
+  });
+
+  res.json({ success: true, data: { id: offer.id, status: 'rejected' } });
+});
+
+const paymentSchema = z.object({
+  amount: z.union([z.number(), z.string()]),
+  date: z.string().min(1),
+  method: z.string().min(1, 'طريقة التحصيل مطلوبة'),
+  note: z.string().optional(),
+});
+
+router.post('/:id/payments', async (req, res) => {
+  const auth = req.auth!;
+  const parsed = paymentSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: parsed.error.issues[0]?.message ?? 'بيانات الدفعة غير مكتملة' });
+    return;
+  }
+
+  const offer = await loadOffer(req.params.id);
+  if (!offer) {
+    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    return;
+  }
+  if (!offer.approval) {
+    res.status(409).json({ success: false, error: 'لا يمكن تسجيل دفعة قبل التعميد' });
+    return;
+  }
+
+  const collected = offer.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+  const approved = Number(offer.approval.approvedAmount);
+  const remaining = approved - collected;
+  const amount = Number(parsed.data.amount);
+
+  if (amount <= 0) {
+    res.status(400).json({ success: false, error: 'قيمة الدفعة يجب أن تكون أكبر من صفر' });
+    return;
+  }
+  if (amount > remaining + 0.001) {
+    res.status(400).json({
+      success: false,
+      error: `قيمة الدفعة أكبر من المتبقي (${remaining.toFixed(2)} ر.س)`,
+    });
+    return;
+  }
+
+  const payment = await prisma.payment.create({
+    data: {
+      offerId: offer.id,
+      seq: offer.payments.length + 1,
+      date: new Date(parsed.data.date),
+      amount: new Prisma.Decimal(String(amount)),
+      method: parsed.data.method,
+      note: parsed.data.note ?? null,
+    },
+  });
+
+  await audit({
+    userId: auth.userId,
+    action: 'payment',
+    entity: 'offer',
+    entityId: offer.id,
+    newValue: { amount, seq: payment.seq },
+  });
+
+  res.status(201).json({ success: true, data: payment });
+});
+
+export default router;
