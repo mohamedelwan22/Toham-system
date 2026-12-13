@@ -9,7 +9,9 @@
     "dev:api": "npm --workspace backend run dev",
     "dev:web": "npm --workspace frontend run dev",
     "build": "npm --workspace backend run build && npm --workspace frontend run build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint": "eslint frontend/src backend/src",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "prisma": "^5.22.0",
