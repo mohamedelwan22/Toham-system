@@ -28,7 +28,10 @@ router.get('/', async (req, res) => {
     where: { reminderDate: { lt: nowDate } },
     select: { status: true, reminderDate: true },
   });
-  const notesDue = notesDueRaw.filter(isDueOrLate).length;
+  const notesDue = notesDueRaw.filter((n) => {
+    const s = isDueOrLate(n);
+    return s === 'due' || s === 'late';
+  }).length;
 
   const [approved, target, pendingOffers, , todaysVisits, districts, payments] =
     await Promise.all([
