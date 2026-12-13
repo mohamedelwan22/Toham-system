@@ -31,6 +31,7 @@ export default function OfferDetailPage() {
   const [text, setText] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [reason, setReason] = useState('');
+  const [category, setCategory] = useState('');
   const [approvedAmount, setApprovedAmount] = useState('');
   const [installments, setInstallments] = useState('3');
   const [payment, setPayment] = useState({ amount: '', method: 'تحويل بنكي', date: new Date().toISOString().slice(0, 10) });
@@ -59,9 +60,10 @@ export default function OfferDetailPage() {
     onSuccess: refresh,
   });
   const reject = useMutation({
-    mutationFn: async () => api.post(`/offers/${id}/reject`, { reason }),
+    mutationFn: async () => api.post(`/offers/${id}/reject`, { reason, rejectionCategory: category }),
     onSuccess: () => {
       setReason('');
+      setCategory('');
       refresh();
     },
   });
@@ -193,13 +195,23 @@ export default function OfferDetailPage() {
           </div>
 
           <div className="field">
+            <label>تصنيف سبب الرفض (إلزامي)</label>
+            <select value={category} onChange={(e) => setCategory(e.target.value)}>
+              <option value="">اختر التصنيف…</option>
+              <option value="price_over_budget">السعر أعلى من الميزانية</option>
+              <option value="other_resource">مورد آخر</option>
+              <option value="project_delayed">تأجيل المشروع</option>
+              <option value="specs_mismatch">مواصفات غير مطابقة</option>
+            </select>
+          </div>
+          <div className="field">
             <label>سبب الرفض (إلزامي عند الرفض)</label>
             <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
           </div>
           <div>
             <button
               className="btn btn-ghost"
-              disabled={reason.trim().length < 5 || reject.isPending}
+              disabled={reason.trim().length < 5 || !category || reject.isPending}
               onClick={() => reject.mutate()}
             >
               رفض بسبب مكتوب

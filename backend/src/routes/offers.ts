@@ -290,6 +290,9 @@ router.post('/:id/approve', async (req, res) => {
 
 const rejectSchema = z.object({
   reason: z.string().min(5, 'سبب الرفض مكتوب وإلزامي'),
+  rejectionCategory: z.enum(['price_over_budget', 'other_resource', 'project_delayed', 'specs_mismatch'], {
+    message: 'تصنيف سبب الرفض مطلوب',
+  }),
 });
 
 router.post('/:id/reject', async (req, res) => {
@@ -314,7 +317,7 @@ router.post('/:id/reject', async (req, res) => {
     await prisma.$transaction(async (tx) => {
       const guarded = await tx.offer.updateMany({
         where: { id: offer.id, status: { notIn: ['approved', 'rejected'] } },
-        data: { status: 'rejected', closedAt: new Date(), lastActionAt: new Date() },
+        data: { status: 'rejected', rejectionCategory: parsed.data.rejectionCategory, closedAt: new Date(), lastActionAt: new Date() },
       });
       if (guarded.count === 0) {
         throw new Error('OFFER_ALREADY_DECIDED');
@@ -337,7 +340,7 @@ router.post('/:id/reject', async (req, res) => {
       action: 'reject',
       entity: 'offer',
       entityId: offer.id,
-      newValue: { reason: parsed.data.reason },
+      newValue: { reason: parsed.data.reason, rejectionCategory: parsed.data.rejectionCategory },
     });
 
     res.json({ success: true, data: { id: offer.id, status: 'rejected' } });

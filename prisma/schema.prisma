@@ -35,6 +35,13 @@ enum OpportunityStatus {
   rejected
 }
 
+enum RejectionCategory {
+  price_over_budget
+  other_resource
+  project_delayed
+  specs_mismatch
+}
+
 enum OfferStatus {
   draft
   sent
@@ -150,6 +157,7 @@ model Offer {
   offerDate    DateTime    @db.Date
   sentAt       DateTime?
   status       OfferStatus @default(draft)
+  rejectionCategory RejectionCategory?
   lastActionAt DateTime?
   closedAt     DateTime?
   createdAt    DateTime    @default(now())
