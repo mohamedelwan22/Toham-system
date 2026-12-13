@@ -17,7 +17,7 @@ router.get('/', async (req, res) => {
   const year = Number(req.query.year) || nowDate.getFullYear();
   const month = Number(req.query.month) || nowDate.getMonth() + 1;
 
-  const [approved, target, pendingOffers, notesDue, todaysVisits, districts] = await Promise.all([
+  const [approved, target, pendingOffers, notesDue, todaysVisits, districts, payments] = await Promise.all([
     prisma.approval.findMany({
       where: { offer: offerWhere },
       select: { approvedAmount: true },
@@ -44,19 +44,27 @@ router.get('/', async (req, res) => {
       where: repId ? { repId } : {},
       select: { id: true, name: true, plannedVisitDate: true },
     }),
+    prisma.payment.findMany({
+      where: { offer: offerWhere },
+      select: { amount: true },
+    }),
   ]);
 
   const approvedTotal = approved.reduce((sum, a) => sum + Number(a.approvedAmount), 0);
-  const targetAmount = target?.targetAmount ? Number(target.targetAmount) : 0;
-  const hasTarget = targetAmount > 0;
-  const achievement = hasTarget ? (approvedTotal / targetAmount) * 100 : null;
+  const targetNum = target?.targetAmount ? Number(target.targetAmount) : 0;
+  const collectedTotal = payments.reduce((sum, p) => sum + Number(p.amount), 0);
+  const remainingTotal = Math.max(0, approvedTotal - collectedTotal);
+  const hasTarget = targetNum > 0;
+  const achievement = hasTarget ? (approvedTotal / targetNum) * 100 : null;
   const overdue = pendingOffers.filter((o) => reminderDue(o.sentAt, o.followups)).length;
 
   res.json({
     success: true,
     data: {
       approvedTotal,
-      targetAmount: hasTarget ? targetAmount : null,
+      collectedTotal,
+      remainingTotal,
+      targetAmount: hasTarget ? targetNum : null,
       achievement,
       hasTarget,
       year,

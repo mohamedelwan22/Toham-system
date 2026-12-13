@@ -5,6 +5,8 @@ import AchievementDisplay from '../components/dashboard/AchievementDisplay';
 
 type DashboardData = {
   approvedTotal: number;
+  collectedTotal: number;
+  remainingTotal: number;
   targetAmount: number | null;
   achievement: number | null;
   pendingOffers: number;
@@ -50,6 +52,14 @@ export default function DashboardPage() {
             {money(data.approvedTotal)} <small>ر.س</small>
           </div>
           <div className="kpi-sub">إجمالي التعميدات المسجلة</div>
+        </div>
+
+        <div className="kpi">
+          <div className="kpi-label">المحصّل</div>
+          <div className="kpi-value">
+            {money(data.collectedTotal)} <small>ر.س</small>
+          </div>
+          <div className="kpi-sub">متقي ${data.remainingTotal} ر.س</div>
         </div>
 
         <AchievementDisplay targetAmount={data.targetAmount} achievement={data.achievement} />
