@@ -13,13 +13,13 @@
 
 **Purpose**: Project initialization and basic structure
 
-- [ ] T001 Create project directory structure per plan.md feature root
+- [x] T001 Create project directory structure per plan.md feature root
   - **Requirement ID**: PLAN.md §1.1
   - **Dependencies**: None
   - **Acceptance Check**: Verify `specs/001-project-foundation/` directory contains plan.md, spec.md, and subdirectories for research, data-model, contracts, quickstart
   - **File**: `specs/001-project-foundation/`
 
-- [ ] T002 Initialize Node.js project with package.json
+- [x] T002 Initialize Node.js project with package.json
   - **Requirement ID**: plan.md §1.5
   - **Dependencies**: T001
   - **Acceptance Check**: `npm install` completes without errors; `node -v` returns v18+; `npm -v` returns v9+
@@ -31,7 +31,7 @@
   - **Acceptance Check**: `npx eslint --version` runs; `npx prettier --version` runs; no errors on `src/` files
   - **File**: `.eslintrc.*, .prettierrc*`
 
-- [ ] T004 Set up Prisma ORM with PostgreSQL connection
+- [x] T004 Set up Prisma ORM with PostgreSQL connection
   - **Requirement ID**: plan.md §5.1; constitution XVII
   - **Dependencies**: T002
   - **Acceptance Check**: `npx prisma --version` runs; `npx prisma migrate --create init` generates migration; `npx prisma generate` produces client
@@ -49,7 +49,7 @@
   - **Acceptance Check**: Prisma schema includes Target model/entity with fields: `representative_id`, `year`, `month`, `target_amount`; unique composite index on `(representative_id, year, month)`; `npx prisma migrate dev add-target-storage` runs without error
   - **File**: `prisma/schema.prisma`
 
-- [ ] T007 Initialize git repository with initial commit
+- [x] T007 Initialize git repository with initial commit
   - **Requirement ID**: standard practice
   - **Dependencies**: T002
   - **Acceptance Check**: `git status` shows clean working tree after initial commit; `.gitignore` excludes `node_modules`, `.env`, `prisma/*.sql`
@@ -94,7 +94,7 @@
   - **Acceptance Check**: Follow-up 1 can be recorded first; follow-up 2 requires follow-up 1 saved first (UI disables until then); follow-up 3 requires follow-up 2 saved first; additional follow-ups allowed after 3 and labeled "additional"; system rejects or flags if follow-up 2 recorded before follow-up 1
   - **File**: `backend/src/routes/followups.ts`, `backend/src/types/followup.type.ts`
 
-- [ ] T013 Implement rejection with reason + classification
+- [x] T013 Implement rejection with reason + classification
   - **Requirement ID**: plan.md §5.2; spec.md FR-13, FR-14; BR-04; BR-05; constitution XX
   - **Dependencies**: T009, T010
   - **Acceptance Check**: Rejection reason field mandatory (free-text, client's words); classification dropdown mandatory with exactly 4 options: price over budget, other resource, project delayed, specs non-compliant; `rejectionCategory` enum stored on Offer alongside free-text `reason`; second decision on same offer rejected
@@ -106,7 +106,7 @@
   - **Acceptance Check**: Rep enters approved amount (decimal, 12,2) and installment count (positive integer); offer moves to rep's approved projects list with approval date; approved amount and installments stored in approval record linked to offer; offer data (client name, phone, value) cannot be modified after approval; each modification logged in audit log
   - **File**: `backend/src/routes/offers/[id]/approve.ts`, `backend/src/routes/approvals.ts`, `backend/src/audit/audit.service.ts`
 
-- [ ] T015 Implement payment recording (reuse POST /api/offers/:id/payments)
+- [x] T015 Implement payment recording (reuse POST /api/offers/:id/payments)
   - **Requirement ID**: plan.md §5.2; spec.md FR-16, FR-17; BR-06; constitution XX
   - **Dependencies**: T014
   - **Acceptance Check**: Payment amount > 0 and ≤ (approved amount − collected amount); each payment has seq, date, amount (decimal 12,2), method (string), optional note; sum of all payments ≤ approved amount; collected amount = sum of all payment amounts for that offer; payments recorded via `POST /api/offers/:id/payments` endpoint
@@ -181,7 +181,7 @@
   - **Dependencies**: T021
   - **Acceptance Check**: System rejects opportunity if visit date ≠ registration date; error message displayed; opportunity not saved until dates match
 
-- [ ] T023 [US2] Ensure opportunity schema has no client name or phone fields before lead conversion
+- [x] T023 [US2] Ensure opportunity schema has no client name or phone fields before lead conversion
   - **Requirement ID**: spec.md FR-03 acceptance criterion
   - **Dependencies**: T021
   - **Acceptance Check**: Opportunity model/db has no client_name or phone fields; saving opportunity with only 5 basic fields succeeds; attempting to save with client name or phone without lead conversion is rejected with error below field
@@ -272,7 +272,7 @@
 
 **Implementation Tasks**:
 
-- [ ] T030 [US5] Implement follow-up 1 recording with date and result text
+- [x] T030 [US5] Implement follow-up 1 recording with date and result text
   - **Requirement ID**: spec.md FR-09 acceptance criterion
   - **Dependencies**: T028 (offer sent), T011 (72-hour counter), T012 (follow-up sequence)
   - **Acceptance Check**: Rep enters follow-up 1: date (must be ≥ send_at) and result text (mandatory); follow-up 1 saved; `last_action_at` on offer updated; 72-hour counter reset; follow-up 2 field becomes enabled (not disabled since this is the first)
@@ -349,12 +349,12 @@
   - **Dependencies**: T011 (72-hour counter foundation), T030 (follow-up 1), T034 (follow-up 3)
   - **Acceptance Check**: System calculates `now() − last_action_at` in hours; if ≥ 72, reminder appears on dashboard and offer detail page; message reads "72 hours elapsed without follow-up" or "Follow-up due"; reminder stays until action recorded; at exactly 72h from `last_action_at`, reminder appears; just before 72h (e.g., 71h59m), no reminder
 
-- [ ] T038 [P] [US8] Check 72-hour boundary just before 72 hours
+- [x] T038 [P] [US8] Check 72-hour boundary just before 72 hours
   - **Requirement ID**: BR-03; explicit test from user input
   - **Dependencies**: T037
   - **Acceptance Check**: System state at 71 hours 59 minutes after `last_action_at`; no reminder displayed on dashboard or offer page; counter not expired; user sees "Follow-ups due" but no "72 hours elapsed" message
 
-- [ ] T039 [P] [US8] Check 72-hour boundary exactly at 72 hours
+- [x] T039 [P] [US8] Check 72-hour boundary exactly at 72 hours
   - **Requirement ID**: BR-03; explicit test from user input
   - **Dependencies**: T037
   - **Acceptance Check**: System state at exactly 72 hours after `last_action_at`; reminder displayed on dashboard and offer detail page; message "72 hours elapsed without follow-up"; reminder stays until action recorded
@@ -389,7 +389,7 @@
   - **Dependencies**: T013 (rejection reason+classification), T015 (payment recording foundation)
   - **Acceptance Check**: Rep clicks "Approve" on offer; confirmation dialog opens requiring approved amount (decimal, 12,2) and installment count (positive integer); only after both entered is confirm button enabled; offer status becomes "approved"; offer moves to rep's approved projects list with approval date; approved amount and installments stored in approval record
 
-- [ ] T042 [P] [US9] Prevent second decision on same offer (approved or rejected)
+- [x] T042 [P] [US9] Prevent second decision on same offer (approved or rejected)
   - **Requirement ID**: spec.md FR-12 acceptance criterion: "Once an offer has an approved or rejected status, attempting another decision is rejected by the application layer."
   - **Dependencies**: T041
   - **Acceptance Check**: Offer already in "approved" status; rep clicks "Approve" again; system rejects action with error message: "This offer has already been decided"; button disabled; no second approval allowed
@@ -419,12 +419,12 @@
 
 **Implementation Tasks**:
 
-- [ ] T044 [US10] Implement offer rejection with mandatory reason + classification
+- [x] T044 [US10] Implement offer rejection with mandatory reason + classification
   - **Requirement ID**: spec.md FR-13 acceptance criterion; spec.md FR-14; BR-04; BR-05
   - **Dependencies**: T013 (rejection reason+classification foundation), T009 (data isolation)
   - **Acceptance Check**: Rep clicks "Reject" on offer; confirmation dialog opens with mandatory reason text field and classification dropdown (4 options: price over budget, other resource, project delayed, specs non-compliant); reason must contain text; classification must be selected; only after both entered is confirm button enabled; offer status becomes "rejected"; `rejectionCategory` enum stored on Offer; reason and classification appear in rejection reports
 
-- [ ] T045 [P] [US10] Implement rejection without reason/classification rejection
+- [x] T045 [P] [US10] Implement rejection without reason/classification rejection
   - **Requirement ID**: spec.md FR-13; BR-04: "A rejection requires both: (a) a free-text reason entered by the client in their own words, and (b) exactly one classification from four categories."
   - **Dependencies**: T044
   - **Acceptance Check**: Rep attempts to reject without entering reason; error displayed below reason field; form not saved; rep attempts to reject without selecting classification; error displayed below classification dropdown; form not saved
@@ -458,7 +458,7 @@
   - **Dependencies**: T008 (authentication), T010 (Saudi phone validation), T009 (data isolation)
   - **Acceptance Check**: Admin fills rep creation form: full name, Saudi phone (validated against regex), unique login username, password (hashed, not displayed or sent), assigned districts (selector), target amount (positive integer); account created; rep receives credentials outside system (out-of-band); rep can log in; rep sees only their data via `rep_id` filtering; self-registration (non-admin creating account) rejected
 
-- [ ] T048 [P] [US11] Implement password hashing with bcrypt/Argon2id
+- [x] T048 [P] [US11] Implement password hashing with bcrypt/Argon2id
   - **Requirement ID**: constitution XVII; BR-12; BR-28
   - **Dependencies**: T047
   - **Acceptance Check**: Password never stored in plaintext; bcrypt/Argon2id usage verified; password not displayed in UI or logs; not sent via email; password recovery not possible from UI
