@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
+import { canAccessRep } from '../lib/access';
+import type { TokenPayload } from '../lib/jwt';
 
 const router = Router();
 router.use(requireAuth);
@@ -59,11 +61,24 @@ router.post('/', async (req, res) => {
 });
 
 router.patch('/:id/done', async (req, res) => {
-  const note = await prisma.note.update({
+  const auth = req.auth as TokenPayload;
+  const note = await prisma.note.findUnique({
     where: { id: req.params.id },
+    include: { creator: { include: { rep: true } } },
+  });
+  if (!note) {
+    res.status(404).json({ success: false, error: 'التذكرة غير موجودة' });
+    return;
+  }
+  if (!canAccessRep(auth, note.creator?.rep?.id)) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+  const updated = await prisma.note.update({
+    where: { id: note.id },
     data: { status: 'done' },
   });
-  res.json({ success: true, data: note });
+  res.json({ success: true, data: updated });
 });
 
 export default router;

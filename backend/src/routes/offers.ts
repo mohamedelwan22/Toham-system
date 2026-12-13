@@ -5,6 +5,7 @@ import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { audit } from '../lib/audit';
 import { elapsedHours, latestActionAt, reminderDue } from '../lib/rule72';
+import { canAccessRep } from '../lib/access';
 
 const router = Router();
 router.use(requireAuth);
@@ -455,6 +456,10 @@ router.post('/:id/payments', async (req, res) => {
   const offer = await loadOffer(req.params.id);
   if (!offer) {
     res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    return;
+  }
+  if (!canAccessRep(auth, offer.lead.repId)) {
+    res.status(403).json({ success: false, error: 'forbidden' });
     return;
   }
   if (!offer.approval) {

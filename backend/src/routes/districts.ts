@@ -37,7 +37,15 @@ router.post('/', async (req, res) => {
     return;
   }
 
-  const repId = parsed.data.repId ?? auth.repId;
+  // T023: Representative isolation - rep can only create districts for themselves
+  let repId: string | null | undefined;
+  if (auth.role === 'admin') {
+    repId = parsed.data.repId ?? undefined;
+  } else {
+    // rep must use their own repId, ignore any from request body
+    repId = auth.repId ?? undefined;
+  }
+
   if (!repId) {
     res.status(400).json({ success: false, error: 'لا يوجد مندوب مسند' });
     return;
