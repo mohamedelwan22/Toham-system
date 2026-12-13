@@ -135,10 +135,15 @@ router.post('/:id/send', async (req, res) => {
   }
 
   const sentAt = new Date();
-  const updated = await prisma.offer.update({
-    where: { id: offer.id },
+  const sentResult = await prisma.offer.updateMany({
+    where: { id: offer.id, status: 'draft' },
     data: { sentAt, status: 'sent', lastActionAt: sentAt },
   });
+  if (sentResult.count === 0) {
+    res.status(409).json({ success: false, error: 'لا يمكن إرسال العرض إلا وهو في حالة مسودة.' });
+    return;
+  }
+  const updated = await prisma.offer.findUnique({ where: { id: offer.id } });
 
   await audit({
     userId: auth.userId,
@@ -238,38 +243,49 @@ router.post('/:id/approve', async (req, res) => {
     return;
   }
 
-  const approval = await prisma.$transaction(async (tx) => {
-    const saved = await tx.approval.upsert({
-      where: { offerId: offer.id },
-      create: {
-        offerId: offer.id,
-        approvedAt: parsed.data.approvedAt ? new Date(parsed.data.approvedAt) : new Date(),
-        approvedAmount: new Prisma.Decimal(String(parsed.data.approvedAmount)),
-        installmentsCount: parsed.data.installmentsCount,
-      },
-      update: {
-        approvedAmount: new Prisma.Decimal(String(parsed.data.approvedAmount)),
-        installmentsCount: parsed.data.installmentsCount,
-      },
+  try {
+    const approval = await prisma.$transaction(async (tx) => {
+      const saved = await tx.approval.upsert({
+        where: { offerId: offer.id },
+        create: {
+          offerId: offer.id,
+          approvedAt: parsed.data.approvedAt ? new Date(parsed.data.approvedAt) : new Date(),
+          approvedAmount: new Prisma.Decimal(String(parsed.data.approvedAmount)),
+          installmentsCount: parsed.data.installmentsCount,
+        },
+        update: {
+          approvedAmount: new Prisma.Decimal(String(parsed.data.approvedAmount)),
+          installmentsCount: parsed.data.installmentsCount,
+        },
+      });
+
+      const guarded = await tx.offer.updateMany({
+        where: { id: offer.id, status: { notIn: ['approved', 'rejected'] } },
+        data: { status: 'approved', closedAt: new Date(), lastActionAt: new Date() },
+      });
+      if (guarded.count === 0) {
+        throw new Error('OFFER_ALREADY_DECIDED');
+      }
+
+      return saved;
     });
 
-    await tx.offer.update({
-      where: { id: offer.id },
-      data: { status: 'approved', closedAt: new Date(), lastActionAt: new Date() },
+    await audit({
+      userId: auth.userId,
+      action: 'approve',
+      entity: 'offer',
+      entityId: offer.id,
+      newValue: { approvedAmount: String(approval.approvedAmount), installmentsCount: approval.installmentsCount },
     });
 
-    return saved;
-  });
-
-  await audit({
-    userId: auth.userId,
-    action: 'approve',
-    entity: 'offer',
-    entityId: offer.id,
-    newValue: { approvedAmount: String(approval.approvedAmount), installmentsCount: approval.installmentsCount },
-  });
-
-  res.json({ success: true, data: approval });
+    res.json({ success: true, data: approval });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'OFFER_ALREADY_DECIDED') {
+      res.status(409).json({ success: false, error: 'تم اتخاذ قرار نهائي في هذا العرض، ولا يمكن تعديله.' });
+      return;
+    }
+    throw error;
+  }
 });
 
 const rejectSchema = z.object({
@@ -294,33 +310,44 @@ router.post('/:id/reject', async (req, res) => {
     return;
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.offer.update({
-      where: { id: offer.id },
-      data: { status: 'rejected', closedAt: new Date(), lastActionAt: new Date() },
+  try {
+    await prisma.$transaction(async (tx) => {
+      const guarded = await tx.offer.updateMany({
+        where: { id: offer.id, status: { notIn: ['approved', 'rejected'] } },
+        data: { status: 'rejected', closedAt: new Date(), lastActionAt: new Date() },
+      });
+      if (guarded.count === 0) {
+        throw new Error('OFFER_ALREADY_DECIDED');
+      }
+      await tx.note.create({
+        data: {
+          clientName: offer.lead.clientName,
+          phone: offer.lead.phone,
+          requiredAction: `سبب الرفض: ${parsed.data.reason}`,
+          reminderDate: new Date(),
+          status: 'done',
+          offerId: offer.id,
+          createdBy: auth.userId,
+        },
+      });
     });
-    await tx.note.create({
-      data: {
-        clientName: offer.lead.clientName,
-        phone: offer.lead.phone,
-        requiredAction: `سبب الرفض: ${parsed.data.reason}`,
-        reminderDate: new Date(),
-        status: 'done',
-        offerId: offer.id,
-        createdBy: auth.userId,
-      },
+
+    await audit({
+      userId: auth.userId,
+      action: 'reject',
+      entity: 'offer',
+      entityId: offer.id,
+      newValue: { reason: parsed.data.reason },
     });
-  });
 
-  await audit({
-    userId: auth.userId,
-    action: 'reject',
-    entity: 'offer',
-    entityId: offer.id,
-    newValue: { reason: parsed.data.reason },
-  });
-
-  res.json({ success: true, data: { id: offer.id, status: 'rejected' } });
+    res.json({ success: true, data: { id: offer.id, status: 'rejected' } });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'OFFER_ALREADY_DECIDED') {
+      res.status(409).json({ success: false, error: 'تم اتخاذ قرار نهائي في هذا العرض، ولا يمكن تعديله.' });
+      return;
+    }
+    throw error;
+  }
 });
 
 const paymentSchema = z.object({
