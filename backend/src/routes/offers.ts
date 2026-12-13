@@ -186,7 +186,7 @@ router.post('/:id/followups', async (req, res) => {
     res.status(403).json({ success: false, error: 'forbidden' });
     return;
   }
-  if (!offer.sentAt) {
+if (!offer.sentAt) {
     res.status(409).json({
       success: false,
       error: 'لا يمكن تسجيل متابعة قبل تعليم العرض كمرسل',
@@ -194,14 +194,57 @@ router.post('/:id/followups', async (req, res) => {
     return;
   }
 
-  const seq = offer.followups.length + 1;
+  // T012: Follow-up sequence enforcement (1 → 2 → 3)
+  // Calculate next sequence number
+  const nextSeq = offer.followups.length + 1;
+
+  // Check that follow-ups are recorded in correct sequence
+  const existingSeqs = offer.followups.map((f) => f.seq).sort((a, b) => a - b);
+  const maxSeq = existingSeqs.length > 0 ? existingSeqs[existingSeqs.length - 1] : 0;
+
+  // If no followups yet, first must be seq 1
+  if (maxSeq === 0 && nextSeq !== 1) {
+    res.status(409).json({
+      success: false,
+      error: 'يجب أن تبدأ المتابعات من التسلسل الأول',
+    });
+    return;
+  }
+
+  // After follow-up 1, allow follow-up 2
+  if (maxSeq === 1 && nextSeq !== 2) {
+    res.status(409).json({
+      success: false,
+      error: 'لا يمكن تسجيل المتابعة الثانية إلا بعد تسجيل المتابعة الأولى',
+    });
+    return;
+  }
+
+  // After follow-up 2, allow follow-up 3
+  if (maxSeq === 2 && nextSeq !== 3) {
+    res.status(409).json({
+      success: false,
+      error: 'لا يمكن تسجيل المتابعة الثالثة إلا بعد تسجيل المتابعة الثانية',
+    });
+    return;
+  }
+
+  // After 3 mandatory follow-ups, allow additional (seq 4+)
+  if (maxSeq >= 3 && nextSeq <= 3) {
+    res.status(409).json({
+      success: false,
+      error: 'تم تسجيل المتابعات الإلزامية الثلاثة الأولى',
+    });
+    return;
+  }
+
   const statusMap = ['sent', 'followup_1', 'followup_2', 'followup_3'] as const;
 
   const followup = await prisma.$transaction(async (tx) => {
     const created = await tx.followup.create({
       data: {
         offerId: offer.id,
-        seq,
+        seq: nextSeq,
         date: new Date(parsed.data.date),
         text: parsed.data.text,
         createdBy: auth.userId,
@@ -212,7 +255,7 @@ router.post('/:id/followups', async (req, res) => {
       where: { id: offer.id },
       data: {
         lastActionAt: new Date(),
-        status: seq <= 3 ? (statusMap[seq] ?? 'followup_3') : 'followup_3',
+        status: nextSeq <= 3 ? (statusMap[nextSeq] ?? 'followup_3') : 'followup_3',
       },
     });
 
@@ -224,7 +267,7 @@ router.post('/:id/followups', async (req, res) => {
     action: 'followup',
     entity: 'offer',
     entityId: offer.id,
-    newValue: { seq },
+    newValue: { seq: nextSeq },
   });
 
   res.status(201).json({ success: true, data: followup });

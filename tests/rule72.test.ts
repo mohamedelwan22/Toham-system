@@ -10,12 +10,13 @@ describe('قاعدة الـ72 ساعة', () => {
     expect(latestActionAt(base, [])?.toISOString()).toBe(base.toISOString());
   });
 
-  it('العدّاد يبدأ من أول متابعة مسجلة، لا من الإرسال', () => {
+  it('العدّاد يبدأ من أحدث متابعة مسجلة', () => {
     const followups = [
       { seq: 1, date: at(10) },
       { seq: 2, date: at(30) },
     ];
-    expect(latestActionAt(base, followups)?.toISOString()).toBe(at(10).toISOString());
+    // Latest action is seq 2 at 30 hours
+    expect(latestActionAt(base, followups)?.toISOString()).toBe(at(30).toISOString());
   });
 
   it('لا يُطلق التذكير قبل مرور 72 ساعة', () => {

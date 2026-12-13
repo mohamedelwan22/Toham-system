@@ -7,9 +7,10 @@ export type FollowupLike = { seq: number; date: Date };
  * إن لم تُسجل متابعة. تُصفَّر المهلة مع كل متابعة إضافية.
  */
 export function latestActionAt(sentAt: Date | null, followups: FollowupLike[]): Date | null {
+  // Use the latest (most recent) action date, not the earliest
   if (followups.length > 0) {
-    const first = followups.reduce((a, b) => (a.date <= b.date ? a : b));
-    return first.date;
+    const latest = followups.reduce((a, b) => (a.date >= b.date ? a : b));
+    return latest.date;
   }
   return sentAt;
 }

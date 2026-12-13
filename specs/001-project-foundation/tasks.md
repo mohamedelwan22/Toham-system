@@ -64,31 +64,31 @@
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete. This phase establishes data isolation, authentication, and the 72-hour rule foundation.
 
-- [ ] T008 Implement authentication framework (login/logout for admin and rep)
+- [x] T008 Implement authentication framework (login/logout for admin and rep)
   - **Requirement ID**: plan.md §5.2; constitution XVII; BR-11; BR-12
   - **Dependencies**: T002, T005
   - **Acceptance Check**: Admin can login with hashed password; rep can login with hashed password; logout clears session; password never displayed or sent in emails; bcrypt/Argon2id usage verified
   - **File**: `backend/src/middleware/auth.ts`, `backend/src/services/user.service.ts`
 
-- [ ] T009 Implement `rep_id` data isolation in all API route queries
+- [x] T009 Implement `rep_id` data isolation in all API route queries
   - **Requirement ID**: plan.md §5.2; constitution XIX; BR-08; BR-09
   - **Dependencies**: T008
   - **Acceptance Check**: Rep A cannot see Rep B's opportunities/offers/notes via API; admin can see all records; changing `rep_id` in request does not grant access to another rep's data; tested with two different rep accounts
   - **File**: `backend/src/index.ts` (all verified routes already have `rep_id` filtering — verify new routes follow same pattern)
 
-- [ ] T010 Implement Saudi phone validation on frontend and backend
+- [x] T010 Implement Saudi phone validation on frontend and backend
   - **Requirement ID**: plan.md §5.2; spec.md FR-05; BR-05; constitution XVIII
   - **Dependencies**: T008
   - **Acceptance Check**: Phone matching `/^(05|06|07|08|09|9\d)\d{8}$/` accepted; non-matching phone rejected with error below field; validation on both frontend (Zod schema) and backend (Zod middleware); error message specific to phone field
   - **File**: `frontend/src/utils/zodSchema.ts`, `backend/src/middleware/zod.middleware.ts`
 
-- [ ] T011 Implement 72-hour counter foundation
+- [x] T011 Implement 72-hour counter foundation
   - **Requirement ID**: plan.md §5.1; spec.md FR-09, FR-10; BR-01; BR-03; constitution XVIII
   - **Dependencies**: T009
   - **Acceptance Check**: System tracks `sent_at` on offers and `last_action_at`; counter calculation `now() − last_action_at` implemented; can check value at 71h (no reminder), 72h exactly (reminder appears), 73h (reminder present); viewing/filtering does NOT reset counter
   - **File**: `backend/src/routes/offers/[id].ts`, `backend/src/types/offer.type.ts`
 
-- [ ] T012 Implement follow-up sequence enforcement (1 → 2 → 3)
+- [x] T012 Implement follow-up sequence enforcement (1 → 2 → 3)
   - **Requirement ID**: plan.md §5.1; spec.md FR-09; BR-02; constitution XVIII
   - **Dependencies**: T011
   - **Acceptance Check**: Follow-up 1 can be recorded first; follow-up 2 requires follow-up 1 saved first (UI disables until then); follow-up 3 requires follow-up 2 saved first; additional follow-ups allowed after 3 and labeled "additional"; system rejects or flags if follow-up 2 recorded before follow-up 1
@@ -100,7 +100,7 @@
   - **Acceptance Check**: Rejection reason field mandatory (free-text, client's words); classification dropdown mandatory with exactly 4 options: price over budget, other resource, project delayed, specs non-compliant; `rejectionCategory` enum stored on Offer alongside free-text `reason`; second decision on same offer rejected
   - **File**: `backend/src/routes/offers/[id]/reject.ts`, `backend/src/types/offer.type.ts`
 
-- [ ] T014 Implement approval with approved amount and installments
+- [x] T014 Implement approval with approved amount and installments
   - **Requirement ID**: plan.md §5.2; spec.md FR-15; BR-07; constitution XX
   - **Dependencies**: T013
   - **Acceptance Check**: Rep enters approved amount (decimal, 12,2) and installment count (positive integer); offer moves to rep's approved projects list with approval date; approved amount and installments stored in approval record linked to offer; offer data (client name, phone, value) cannot be modified after approval; each modification logged in audit log
