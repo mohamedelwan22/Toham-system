@@ -18,7 +18,19 @@ router.get('/', async (req, res) => {
   const year = Number(req.query.year) || nowDate.getFullYear();
   const month = Number(req.query.month) || nowDate.getMonth() + 1;
 
-  const [approved, target, pendingOffers, notesDue, todaysVisits, districts, payments] =
+  // Derive due/late from reminderDate at read time (same logic as notes list displayStatus)
+  const isDueOrLate = (note: { status: string; reminderDate: Date }) =>
+    note.status !== 'done' && note.reminderDate < nowDate
+      ? note.status === 'upcoming' ? 'late' : 'due'
+      : note.status;
+
+  const notesDueRaw = await prisma.note.findMany({
+    where: { reminderDate: { lt: nowDate } },
+    select: { status: true, reminderDate: true },
+  });
+  const notesDue = notesDueRaw.filter(isDueOrLate).length;
+
+  const [approved, target, pendingOffers, , todaysVisits, districts, payments] =
     await Promise.all([
       prisma.approval.findMany({
         where: { offer: offerWhere },

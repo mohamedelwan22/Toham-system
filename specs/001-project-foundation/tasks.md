@@ -139,17 +139,17 @@
 
 **Implementation Tasks**:
 
-- [ ] T018 [P] [US1] Create District model with fields: name (string, max 100 chars), city (string, max 100 chars), target_date (date), planned_visit_date (date), rep_id (foreign key), status (enum), created_at (timestamp)
+- [x] T018 [P] [US1] Create District model with fields: name (string, max 100 chars), city (string, max 100 chars), target_date (date), planned_visit_date (date), rep_id (foreign key), status (enum), created_at (timestamp)
   - **Requirement ID**: spec.md FR-01; plan.md BR-01
   - **Dependencies**: T016 (dashboard infrastructure), T009 (data isolation)
   - **Acceptance Check**: District created with all 6 fields; appears in `/api/districts` list filtered by `rep_id`; UI can add new district via form; district appears in Plan Week screen
 
-- [ ] T019 [US1] Create Plan Week screen component displaying selected districts with planned visit dates
+- [x] T019 [US1] Create Plan Week screen component displaying selected districts with planned visit dates
   - **Requirement ID**: spec.md FR-01; plan.md §1.6
   - **Dependencies**: T018
   - **Acceptance Check**: Screen lists all districts with their planned visit dates; user can select/set planned visit date for each district; reminder can be set for each; screen respects `rep_id` data isolation
 
-- [ ] T020 [US1] Implement reminder scheduling for planned visit dates
+- [x] T020 [US1] Implement reminder scheduling for planned visit dates
   - **Requirement ID**: spec.md FR-01; acceptance criterion: "A dedicated 'Plan Week' screen displays the selected districts with their planned visit dates, enabling weekly planning. When the rep selects the planned visit date, a reminder is scheduled for the night of that date or 6:00 AM on the visit date."
   - **Dependencies**: T018
   - **Acceptance Check**: Reminder created for district's planned visit date; appears in "Works Today" table on the visit date; appears on Plan Week screen with correct status (upcoming/due/late/done)
