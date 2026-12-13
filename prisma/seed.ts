@@ -38,8 +38,14 @@ async function main() {
       userId: repUser.id,
       name: 'مصطفى كامل',
       phone: '0500000001',
-      targetAmount: new Prisma.Decimal('600000.00'),
     },
+  });
+
+  const seedDate = new Date();
+  await prisma.target.upsert({
+    where: { representativeId_year_month: { representativeId: rep.id, year: seedDate.getFullYear(), month: seedDate.getMonth() + 1 } },
+    update: {},
+    create: { representativeId: rep.id, year: seedDate.getFullYear(), month: seedDate.getMonth() + 1, targetAmount: new Prisma.Decimal('600000.00') },
   });
 
   const districtNames = ['العليا', 'الملز', 'النرجس', 'الورود', 'المروج'];

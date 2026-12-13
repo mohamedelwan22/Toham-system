@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../lib/api';
 import StatusBadge from '../components/StatusBadge';
+import AchievementDisplay from '../components/dashboard/AchievementDisplay';
 
 type DashboardData = {
   approvedTotal: number;
-  targetAmount: number;
-  achievement: number;
+  targetAmount: number | null;
+  achievement: number | null;
   pendingOffers: number;
   overdueOffers: number;
   notesDue: number;
@@ -51,17 +52,7 @@ export default function DashboardPage() {
           <div className="kpi-sub">إجمالي التعميدات المسجلة</div>
         </div>
 
-        <div className="kpi">
-          <div className="kpi-label">نسبة التحقيق</div>
-          <div className="kpi-value">
-            {data.achievement.toFixed(1)}
-            <small>%</small>
-          </div>
-          <div className="track">
-            <i style={{ width: `${Math.min(100, data.achievement)}%` }} />
-          </div>
-          <div className="kpi-sub">من مستهدف {money(data.targetAmount)} ر.س</div>
-        </div>
+        <AchievementDisplay targetAmount={data.targetAmount} achievement={data.achievement} />
 
         <div className="kpi">
           <div className="kpi-label">عروض قيد المتابعة</div>

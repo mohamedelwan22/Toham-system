@@ -59,6 +59,19 @@ enum NoteStatus {
   done
 }
 
+model Target {
+  id               String   @id @default(uuid())
+  representativeId String
+  year             Int
+  month            Int
+  targetAmount     Decimal  @db.Decimal(12, 2)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  rep              Rep      @relation(fields: [representativeId], references: [id], onDelete: Cascade)
+  @@unique([representativeId, year, month])
+  @@map("targets")
+}
+
 model User {
   id           String     @id @default(uuid())
   name         String
@@ -82,7 +95,6 @@ model Rep {
   userId       String    @unique
   name         String
   phone        String
-  targetAmount Decimal?  @db.Decimal(12, 2)
   status       RepStatus @default(active)
   createdAt    DateTime  @default(now())
 
@@ -90,6 +102,7 @@ model Rep {
   districts     District[]
   opportunities Opportunity[]
   leads         Lead[]
+  targets       Target[]
 
   @@map("reps")
 }
