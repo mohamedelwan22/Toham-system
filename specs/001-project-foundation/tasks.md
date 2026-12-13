@@ -144,7 +144,7 @@
   - **Dependencies**: T016 (dashboard infrastructure), T009 (data isolation)
   - **Acceptance Check**: District created with all 6 fields; appears in `/api/districts` list filtered by `rep_id`; UI can add new district via form; district appears in Plan Week screen
 
-- [x] T019 [US1] Create Plan Week screen component displaying selected districts with planned visit dates
+- [ ] T019 [US1] Create Plan Week screen component displaying selected districts with planned visit dates
   - **Requirement ID**: spec.md FR-01; plan.md §1.6
   - **Dependencies**: T018
   - **Acceptance Check**: Screen lists all districts with their planned visit dates; user can select/set planned visit date for each district; reminder can be set for each; screen respects `rep_id` data isolation
