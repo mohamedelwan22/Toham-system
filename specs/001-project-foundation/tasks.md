@@ -25,7 +25,7 @@
   - **Acceptance Check**: `npm install` completes without errors; `node -v` returns v18+; `npm -v` returns v9+
   - **File**: `package.json`
 
-- [ ] T003 Configure ESLint and Prettier for consistent code style
+- [x] T003 Configure ESLint and Prettier for consistent code style
   - **Requirement ID**: constitution XVII; BR-16
   - **Dependencies**: T002
   - **Acceptance Check**: `npx eslint --version` runs; `npx prettier --version` runs; no errors on `src/` files
