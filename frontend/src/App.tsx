@@ -5,6 +5,8 @@ import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import OpportunitiesPage from './pages/OpportunitiesPage';
 import OfferDetailPage from './pages/OfferDetailPage';
+import PlanWeekPage from './pages/PlanWeekPage';
+import NotesPage from './pages/NotesPage';
 
 function Protected({ children }: { children: JSX.Element }) {
   const { user } = useAuth();
@@ -27,6 +29,8 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path="opportunities" element={<OpportunitiesPage />} />
         <Route path="offers/:id" element={<OfferDetailPage />} />
+        <Route path="plan-week" element={<PlanWeekPage />} />
+        <Route path="notes" element={<NotesPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -4,6 +4,8 @@ import { useAuth } from '../lib/auth';
 const NAV = [
   { to: '/', label: 'لوحة التحكم' },
   { to: '/opportunities', label: 'الفرص' },
+  { to: '/plan-week', label: 'التخطيط الأسبوعي' },
+  { to: '/notes', label: 'ملاحظات' },
 ];
 
 const TODAY = new Intl.DateTimeFormat('ar-SA', {

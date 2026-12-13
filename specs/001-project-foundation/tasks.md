@@ -149,7 +149,7 @@
   - **Dependencies**: T018
   - **Acceptance Check**: Screen lists all districts with their planned visit dates; user can select/set planned visit date for each district; reminder can be set for each; screen respects `rep_id` data isolation
 
-- [x] T020 [US1] Implement reminder scheduling for planned visit dates
+- [ ] T020 [US1] Implement reminder scheduling for planned visit dates
   - **Requirement ID**: spec.md FR-01; acceptance criterion: "A dedicated 'Plan Week' screen displays the selected districts with their planned visit dates, enabling weekly planning. When the rep selects the planned visit date, a reminder is scheduled for the night of that date or 6:00 AM on the visit date."
   - **Dependencies**: T018
   - **Acceptance Check**: Reminder created for district's planned visit date; appears in "Works Today" table on the visit date; appears on Plan Week screen with correct status (upcoming/due/late/done)
