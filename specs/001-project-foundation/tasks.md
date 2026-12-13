@@ -37,13 +37,13 @@
   - **Acceptance Check**: `npx prisma --version` runs; `npx prisma migrate --create init` generates migration; `npx prisma generate` produces client
   - **File**: `prisma/schema.prisma`, `prisma/.env`
 
-- [ ] T005 Configure `rejectionCategory` enum on Offer model
+- [x] T005 Configure `rejectionCategory` enum on Offer model
   - **Requirement ID**: plan.md §5.2; spec.md FR-14; BR-05
   - **Dependencies**: T004
   - **Acceptance Check**: Prisma schema includes `rejectionCategory` as nullable enum on Offer: `price_over_budget | other_resource | project_delayed | specs_mismatch | null`; `npx prisma migrate dev add-rejection-category` runs without error
   - **File**: `prisma/schema.prisma`
 
-- [ ] T006 Set up month-keyed target storage structure
+- [x] T006 Set up month-keyed target storage structure
   - **Requirement ID**: plan.md §5.3; BR-01; constitution BR-01
   - **Dependencies**: T005
   - **Acceptance Check**: Prisma schema includes Target model/entity with fields: `representative_id`, `year`, `month`, `target_amount`; unique composite index on `(representative_id, year, month)`; `npx prisma migrate dev add-target-storage` runs without error
@@ -112,13 +112,13 @@
   - **Acceptance Check**: Payment amount > 0 and ≤ (approved amount − collected amount); each payment has seq, date, amount (decimal 12,2), method (string), optional note; sum of all payments ≤ approved amount; collected amount = sum of all payment amounts for that offer; payments recorded via `POST /api/offers/:id/payments` endpoint
   - **File**: `backend/src/routes/payments.ts` (reuses `POST /api/offers/:id/payments`); `frontend/src/components/offer/PaymentForm.tsx`
 
-- [ ] T016 Implement dashboard metrics (approved total, collected total, remaining, achievement %)
+- [x] T016 Implement dashboard metrics (approved total, collected total, remaining, achievement %)
   - **Requirement ID**: plan.md §5.2; spec.md FR-18, FR-21, FR-22; BR-15; constitution XX
   - **Dependencies**: T015
   - **Acceptance Check**: Dashboard shows four cards: approved total, collected total, remaining total, achievement percentage; achievement % = (collected ÷ approved × 100, rounded to integer); period filter (default: current month) changes all four numbers; target amount displayed underneath percentage
   - **File**: `frontend/src/components/dashboard/DashboardMetrics.tsx`, `backend/src/routes/dashboard.ts`
 
-- [ ] T017 Implement "لا يوجد مستهدف" display for missing/zero monthly target
+- [x] T017 Implement "لا يوجد مستهدف" display for missing/zero monthly target
   - **Requirement ID**: plan.md §5.3; BR-01; user decision (2026-12-12); constitution BR-01
   - **Dependencies**: T006
   - **Acceptance Check**: When no month‑keyed target exists for selected (rep, year, month), dashboard displays exactly "لا يوجد مستهدف" (Arabic for "No target set"); when `target_amount` is zero, dashboard displays exactly "لا يوجد مستهدف"; do NOT display "0%" or use legacy `rep.targetAmount` for achievement calculation; achievement % field hidden or shows dash when target is "لا يوجد مستهدف"
