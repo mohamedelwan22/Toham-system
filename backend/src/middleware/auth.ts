@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { verifyToken, type TokenPayload } from '../lib/jwt';
+import prisma from '../lib/prisma';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -10,7 +11,7 @@ declare global {
   }
 }
 
-export function requireAuth(req: Request, res: Response, next: NextFunction): void {
+export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   const header = req.headers.authorization;
   if (!header?.startsWith('Bearer ')) {
     res.status(401).json({ success: false, error: 'unauthorized' });
@@ -18,6 +19,15 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
   }
   try {
     req.auth = verifyToken(header.slice(7));
+    // T008: reject disabled users
+    const user = await prisma.user.findUnique({
+      where: { id: req.auth.userId },
+      select: { status: true },
+    });
+    if (!user || user.status !== 'active') {
+      res.status(401).json({ success: false, error: 'الحساب غير نشط أو غير موجود' });
+      return;
+    }
     next();
   } catch {
     res.status(401).json({ success: false, error: 'invalid_token' });
