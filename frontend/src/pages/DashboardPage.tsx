@@ -59,7 +59,7 @@ export default function DashboardPage() {
           <div className="kpi-value">
             {money(data.collectedTotal)} <small>ر.س</small>
           </div>
-          <div className="kpi-sub">متقي ${data.remainingTotal} ر.س</div>
+          <div className="kpi-sub">متبقي {money(data.remainingTotal)} ر.س</div>
         </div>
 
         <AchievementDisplay targetAmount={data.targetAmount} achievement={data.achievement} />
