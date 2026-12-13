@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useParams, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../lib/auth';
 import { api } from '../lib/api';
 import { PlanWeekScreen } from '../components/dashboard/PlanWeekScreen';
 
@@ -14,16 +14,15 @@ interface District {
 }
 
 export default function PlanWeekPage() {
-  const { repId } = useParams();
-  const location = useLocation();
+  const { user } = useAuth();
 
   const { data: districts, isLoading, error } = useQuery({
-    queryKey: ['districts', repId],
+    queryKey: ['districts'],
     queryFn: async () => {
       const res = await api.get('/districts');
       return res.data.data as District[];
     },
-    enabled: !!repId,
+    // No !!repId gate - backend scopes by token automatically
   });
 
   const [selectedDates, setSelectedDates] = useState<Record<string, string>>({});
@@ -64,5 +63,5 @@ export default function PlanWeekPage() {
   if (isLoading) return <div>Loading districts...</div>;
   if (error) return <div>Error loading districts</div>;
 
-  return <PlanWeekScreen districts={districts ?? []} repId={repId} />;
+  return <PlanWeekScreen districts={districts ?? []} />;
 }

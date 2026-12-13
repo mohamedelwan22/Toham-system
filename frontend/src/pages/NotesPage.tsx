@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
+import { useAuth } from '../lib/auth';
 
 interface Note {
   id: string;
@@ -23,16 +23,15 @@ interface NoteFormValues {
 }
 
 export default function NotesPage() {
-  const navigate = useNavigate();
-  const { repId } = useParams();
+  const { user } = useAuth();
 
   const { data: notes, isLoading, error } = useQuery({
-    queryKey: ['notes', repId],
+    queryKey: ['notes'],
     queryFn: async () => {
       const res = await api.get('/notes');
       return res.data.data as Note[];
     },
-    enabled: !!repId,
+    // No !!repId gate - backend scopes by token automatically
   });
 
   const [formOpen, setFormOpen] = useState(false);
@@ -58,7 +57,7 @@ export default function NotesPage() {
         phone: formData.phone,
         requiredAction: formData.requiredAction,
         reminderDate: formData.reminderDate,
-        createdBy: 'current-user',
+        createdBy: user?.id || 'current-user',
       });
       setFormOpen(false);
       setFormData({

@@ -12,10 +12,9 @@ interface District {
 
 interface PlanWeekScreenProps {
   districts: District[];
-  repId: string | undefined;
 }
 
-export const PlanWeekScreen = ({ districts, repId }: PlanWeekScreenProps) => {
+export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
   const [selectedDates, setSelectedDates] = useState<Record<string, string>>({});
 
   useEffect(() => {
