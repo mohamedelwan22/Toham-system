@@ -1,5 +1,4 @@
-const money = (n: number) =>
-  new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(n);
+const money = (n: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(n);
 
 type Props = { targetAmount: number | null; achievement: number | null };
 
@@ -26,7 +25,9 @@ export default function AchievementDisplay({ targetAmount, achievement }: Props)
         </div>
       )}
       <div className="kpi-sub">
-        {pct !== null && targetAmount !== null ? `من مستهدف ${money(targetAmount)} ر.س` : 'لا يوجد مستهدف'}
+        {pct !== null && targetAmount !== null
+          ? `من مستهدف ${money(targetAmount)} ر.س`
+          : 'لا يوجد مستهدف'}
       </div>
     </div>
   );

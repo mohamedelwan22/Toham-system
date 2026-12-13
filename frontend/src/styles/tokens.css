@@ -157,13 +157,34 @@ td {
   display: block;
 }
 
-.b-opportunity { background: #f4f4f5; color: #52525b; }
-.b-lead { background: var(--info-soft); color: var(--info); }
-.b-offer_sent { background: var(--warn-soft); color: var(--warn); }
-.b-approved { background: var(--ok-soft); color: var(--ok); }
-.b-rejected { background: var(--danger-soft); color: var(--danger); }
-.b-late { background: var(--brand); color: #fff; }
-.b-due { background: var(--brand-soft); color: var(--brand); }
+.b-opportunity {
+  background: #f4f4f5;
+  color: #52525b;
+}
+.b-lead {
+  background: var(--info-soft);
+  color: var(--info);
+}
+.b-offer_sent {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.b-approved {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.b-rejected {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.b-late {
+  background: var(--brand);
+  color: #fff;
+}
+.b-due {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
 
 .field {
   display: flex;

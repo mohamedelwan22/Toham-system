@@ -1,4 +1,4 @@
-import prisma from './prisma';
+import prisma from "./prisma";
 
 export async function audit(params: {
   userId: string;
@@ -14,8 +14,10 @@ export async function audit(params: {
       action: params.action,
       entity: params.entity,
       entityId: params.entityId,
-      oldValue: params.oldValue === undefined ? null : JSON.stringify(params.oldValue),
-      newValue: params.newValue === undefined ? null : JSON.stringify(params.newValue),
+      oldValue:
+        params.oldValue === undefined ? null : JSON.stringify(params.oldValue),
+      newValue:
+        params.newValue === undefined ? null : JSON.stringify(params.newValue),
     },
   });
 }

@@ -1,10 +1,10 @@
-import { Router } from 'express';
-import { z } from 'zod';
-import { Prisma } from '@prisma/client';
-import prisma from '../lib/prisma';
-import { requireAuth } from '../middleware/auth';
-import { audit } from '../lib/audit';
-import { elapsedHours, latestActionAt, reminderDue } from '../lib/rule72';
+import { Router } from "express";
+import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import prisma from "../lib/prisma";
+import { requireAuth } from "../middleware/auth";
+import { audit } from "../lib/audit";
+import { elapsedHours, latestActionAt, reminderDue } from "../lib/rule72";
 
 const router = Router();
 router.use(requireAuth);
@@ -14,11 +14,11 @@ async function nextOfferNo(): Promise<string> {
   const prefix = `OF-${year}-`;
   const last = await prisma.offer.findFirst({
     where: { offerNo: { startsWith: prefix } },
-    orderBy: { offerNo: 'desc' },
+    orderBy: { offerNo: "desc" },
     select: { offerNo: true },
   });
   const lastSeq = last ? Number(last.offerNo.slice(prefix.length)) : 0;
-  return `${prefix}${String(lastSeq + 1).padStart(4, '0')}`;
+  return `${prefix}${String(lastSeq + 1).padStart(4, "0")}`;
 }
 
 async function loadOffer(id: string) {
@@ -26,9 +26,9 @@ async function loadOffer(id: string) {
     where: { id },
     include: {
       lead: { include: { district: true } },
-      followups: { orderBy: { seq: 'asc' } },
+      followups: { orderBy: { seq: "asc" } },
       approval: true,
-      payments: { orderBy: { seq: 'asc' } },
+      payments: { orderBy: { seq: "asc" } },
     },
   });
 }
@@ -45,18 +45,20 @@ function decorate(offer: NonNullable<Awaited<ReturnType<typeof loadOffer>>>) {
     reminderDue: reminderDue(offer.sentAt, offer.followups),
     mandatoryDone,
     nextSeq,
-    mandatoryRemaining: mandatoryDone ? 0 : Math.max(0, 3 - offer.followups.length),
+    mandatoryRemaining: mandatoryDone
+      ? 0
+      : Math.max(0, 3 - offer.followups.length),
   };
 }
 
-router.get('/', async (req, res) => {
+router.get("/", async (req, res) => {
   const auth = req.auth!;
   const where: Prisma.OfferWhereInput =
-    auth.role === 'admin' ? {} : { lead: { repId: auth.repId ?? '__none__' } };
+    auth.role === "admin" ? {} : { lead: { repId: auth.repId ?? "__none__" } };
 
   const offers = await prisma.offer.findMany({
     where,
-    orderBy: { createdAt: 'desc' },
+    orderBy: { createdAt: "desc" },
     include: { lead: true, followups: true, approval: true },
   });
 
@@ -69,21 +71,23 @@ const createSchema = z.object({
   offerDate: z.string().min(1),
 });
 
-router.post('/', async (req, res) => {
+router.post("/", async (req, res) => {
   const auth = req.auth!;
   const parsed = createSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, error: 'بيانات العرض غير مكتملة' });
+    res.status(400).json({ success: false, error: "بيانات العرض غير مكتملة" });
     return;
   }
 
-  const lead = await prisma.lead.findUnique({ where: { id: parsed.data.leadId } });
+  const lead = await prisma.lead.findUnique({
+    where: { id: parsed.data.leadId },
+  });
   if (!lead) {
-    res.status(404).json({ success: false, error: 'العميل غير موجود' });
+    res.status(404).json({ success: false, error: "العميل غير موجود" });
     return;
   }
-  if (auth.role !== 'admin' && lead.repId !== auth.repId) {
-    res.status(403).json({ success: false, error: 'forbidden' });
+  if (auth.role !== "admin" && lead.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: "forbidden" });
     return;
   }
 
@@ -99,8 +103,8 @@ router.post('/', async (req, res) => {
 
   await audit({
     userId: auth.userId,
-    action: 'create',
-    entity: 'offer',
+    action: "create",
+    entity: "offer",
     entityId: offer.id,
     newValue: { offerNo, amount: String(offer.amount) },
   });
@@ -108,47 +112,52 @@ router.post('/', async (req, res) => {
   res.status(201).json({ success: true, data: offer });
 });
 
-router.get('/:id', async (req, res) => {
+router.get("/:id", async (req, res) => {
   const auth = req.auth!;
   const offer = await loadOffer(req.params.id);
   if (!offer) {
-    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    res.status(404).json({ success: false, error: "العرض غير موجود" });
     return;
   }
-  if (auth.role !== 'admin' && offer.lead.repId !== auth.repId) {
-    res.status(403).json({ success: false, error: 'forbidden' });
+  if (auth.role !== "admin" && offer.lead.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: "forbidden" });
     return;
   }
   res.json({ success: true, data: decorate(offer) });
 });
 
-router.post('/:id/send', async (req, res) => {
+router.post("/:id/send", async (req, res) => {
   const auth = req.auth!;
   const offer = await loadOffer(req.params.id);
   if (!offer) {
-    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    res.status(404).json({ success: false, error: "العرض غير موجود" });
     return;
   }
-  if (auth.role !== 'admin' && offer.lead.repId !== auth.repId) {
-    res.status(403).json({ success: false, error: 'forbidden' });
+  if (auth.role !== "admin" && offer.lead.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: "forbidden" });
     return;
   }
 
   const sentAt = new Date();
   const sentResult = await prisma.offer.updateMany({
-    where: { id: offer.id, status: 'draft' },
-    data: { sentAt, status: 'sent', lastActionAt: sentAt },
+    where: { id: offer.id, status: "draft" },
+    data: { sentAt, status: "sent", lastActionAt: sentAt },
   });
   if (sentResult.count === 0) {
-    res.status(409).json({ success: false, error: 'لا يمكن إرسال العرض إلا وهو في حالة مسودة.' });
+    res
+      .status(409)
+      .json({
+        success: false,
+        error: "لا يمكن إرسال العرض إلا وهو في حالة مسودة.",
+      });
     return;
   }
   const updated = await prisma.offer.findUnique({ where: { id: offer.id } });
 
   await audit({
     userId: auth.userId,
-    action: 'send',
-    entity: 'offer',
+    action: "send",
+    entity: "offer",
     entityId: offer.id,
     newValue: { sentAt: sentAt.toISOString() },
   });
@@ -157,34 +166,44 @@ router.post('/:id/send', async (req, res) => {
 });
 
 const followupSchema = z.object({
-  text: z.string().min(1, 'نص نتيجة المتابعة مطلوب'),
+  text: z.string().min(1, "نص نتيجة المتابعة مطلوب"),
   date: z.string().min(1),
 });
 
-router.post('/:id/followups', async (req, res) => {
+router.post("/:id/followups", async (req, res) => {
   const auth = req.auth!;
   const parsed = followupSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, error: parsed.error.issues[0]?.message ?? 'بيانات غير مكتملة' });
+    res
+      .status(400)
+      .json({
+        success: false,
+        error: parsed.error.issues[0]?.message ?? "بيانات غير مكتملة",
+      });
     return;
   }
 
   const offer = await loadOffer(req.params.id);
   if (!offer) {
-    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    res.status(404).json({ success: false, error: "العرض غير موجود" });
     return;
   }
-  if (auth.role !== 'admin' && offer.lead.repId !== auth.repId) {
-    res.status(403).json({ success: false, error: 'forbidden' });
+  if (auth.role !== "admin" && offer.lead.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: "forbidden" });
     return;
   }
   if (!offer.sentAt) {
-    res.status(409).json({ success: false, error: 'لا يمكن تسجيل متابعة قبل تعليم العرض كمرسل' });
+    res
+      .status(409)
+      .json({
+        success: false,
+        error: "لا يمكن تسجيل متابعة قبل تعليم العرض كمرسل",
+      });
     return;
   }
 
   const seq = offer.followups.length + 1;
-  const statusMap = ['sent', 'followup_1', 'followup_2', 'followup_3'] as const;
+  const statusMap = ["sent", "followup_1", "followup_2", "followup_3"] as const;
 
   const followup = await prisma.$transaction(async (tx) => {
     const created = await tx.followup.create({
@@ -201,7 +220,7 @@ router.post('/:id/followups', async (req, res) => {
       where: { id: offer.id },
       data: {
         lastActionAt: new Date(),
-        status: seq <= 3 ? statusMap[seq] ?? 'followup_3' : 'followup_3',
+        status: seq <= 3 ? (statusMap[seq] ?? "followup_3") : "followup_3",
       },
     });
 
@@ -210,8 +229,8 @@ router.post('/:id/followups', async (req, res) => {
 
   await audit({
     userId: auth.userId,
-    action: 'followup',
-    entity: 'offer',
+    action: "followup",
+    entity: "offer",
     entityId: offer.id,
     newValue: { seq },
   });
@@ -225,21 +244,23 @@ const approveSchema = z.object({
   approvedAt: z.string().optional(),
 });
 
-router.post('/:id/approve', async (req, res) => {
+router.post("/:id/approve", async (req, res) => {
   const auth = req.auth!;
   const parsed = approveSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, error: 'بيانات التعميد غير مكتملة' });
+    res
+      .status(400)
+      .json({ success: false, error: "بيانات التعميد غير مكتملة" });
     return;
   }
 
   const offer = await loadOffer(req.params.id);
   if (!offer) {
-    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    res.status(404).json({ success: false, error: "العرض غير موجود" });
     return;
   }
-  if (auth.role !== 'admin' && offer.lead.repId !== auth.repId) {
-    res.status(403).json({ success: false, error: 'forbidden' });
+  if (auth.role !== "admin" && offer.lead.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: "forbidden" });
     return;
   }
 
@@ -249,22 +270,32 @@ router.post('/:id/approve', async (req, res) => {
         where: { offerId: offer.id },
         create: {
           offerId: offer.id,
-          approvedAt: parsed.data.approvedAt ? new Date(parsed.data.approvedAt) : new Date(),
-          approvedAmount: new Prisma.Decimal(String(parsed.data.approvedAmount)),
+          approvedAt: parsed.data.approvedAt
+            ? new Date(parsed.data.approvedAt)
+            : new Date(),
+          approvedAmount: new Prisma.Decimal(
+            String(parsed.data.approvedAmount),
+          ),
           installmentsCount: parsed.data.installmentsCount,
         },
         update: {
-          approvedAmount: new Prisma.Decimal(String(parsed.data.approvedAmount)),
+          approvedAmount: new Prisma.Decimal(
+            String(parsed.data.approvedAmount),
+          ),
           installmentsCount: parsed.data.installmentsCount,
         },
       });
 
       const guarded = await tx.offer.updateMany({
-        where: { id: offer.id, status: { notIn: ['approved', 'rejected'] } },
-        data: { status: 'approved', closedAt: new Date(), lastActionAt: new Date() },
+        where: { id: offer.id, status: { notIn: ["approved", "rejected"] } },
+        data: {
+          status: "approved",
+          closedAt: new Date(),
+          lastActionAt: new Date(),
+        },
       });
       if (guarded.count === 0) {
-        throw new Error('OFFER_ALREADY_DECIDED');
+        throw new Error("OFFER_ALREADY_DECIDED");
       }
 
       return saved;
@@ -272,16 +303,24 @@ router.post('/:id/approve', async (req, res) => {
 
     await audit({
       userId: auth.userId,
-      action: 'approve',
-      entity: 'offer',
+      action: "approve",
+      entity: "offer",
       entityId: offer.id,
-      newValue: { approvedAmount: String(approval.approvedAmount), installmentsCount: approval.installmentsCount },
+      newValue: {
+        approvedAmount: String(approval.approvedAmount),
+        installmentsCount: approval.installmentsCount,
+      },
     });
 
     res.json({ success: true, data: approval });
   } catch (error) {
-    if (error instanceof Error && error.message === 'OFFER_ALREADY_DECIDED') {
-      res.status(409).json({ success: false, error: 'تم اتخاذ قرار نهائي في هذا العرض، ولا يمكن تعديله.' });
+    if (error instanceof Error && error.message === "OFFER_ALREADY_DECIDED") {
+      res
+        .status(409)
+        .json({
+          success: false,
+          error: "تم اتخاذ قرار نهائي في هذا العرض، ولا يمكن تعديله.",
+        });
       return;
     }
     throw error;
@@ -289,38 +328,56 @@ router.post('/:id/approve', async (req, res) => {
 });
 
 const rejectSchema = z.object({
-  reason: z.string().min(5, 'سبب الرفض مكتوب وإلزامي'),
-  rejectionCategory: z.enum(['price_over_budget', 'other_resource', 'project_delayed', 'specs_mismatch'], {
-    message: 'تصنيف سبب الرفض مطلوب',
-  }),
+  reason: z.string().min(5, "سبب الرفض مكتوب وإلزامي"),
+  rejectionCategory: z.enum(
+    [
+      "price_over_budget",
+      "other_resource",
+      "project_delayed",
+      "specs_mismatch",
+    ],
+    {
+      message: "تصنيف سبب الرفض مطلوب",
+    },
+  ),
 });
 
-router.post('/:id/reject', async (req, res) => {
+router.post("/:id/reject", async (req, res) => {
   const auth = req.auth!;
   const parsed = rejectSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, error: parsed.error.issues[0]?.message ?? 'سبب الرفض مطلوب' });
+    res
+      .status(400)
+      .json({
+        success: false,
+        error: parsed.error.issues[0]?.message ?? "سبب الرفض مطلوب",
+      });
     return;
   }
 
   const offer = await loadOffer(req.params.id);
   if (!offer) {
-    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    res.status(404).json({ success: false, error: "العرض غير موجود" });
     return;
   }
-  if (auth.role !== 'admin' && offer.lead.repId !== auth.repId) {
-    res.status(403).json({ success: false, error: 'forbidden' });
+  if (auth.role !== "admin" && offer.lead.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: "forbidden" });
     return;
   }
 
   try {
     await prisma.$transaction(async (tx) => {
       const guarded = await tx.offer.updateMany({
-        where: { id: offer.id, status: { notIn: ['approved', 'rejected'] } },
-        data: { status: 'rejected', rejectionCategory: parsed.data.rejectionCategory, closedAt: new Date(), lastActionAt: new Date() },
+        where: { id: offer.id, status: { notIn: ["approved", "rejected"] } },
+        data: {
+          status: "rejected",
+          rejectionCategory: parsed.data.rejectionCategory,
+          closedAt: new Date(),
+          lastActionAt: new Date(),
+        },
       });
       if (guarded.count === 0) {
-        throw new Error('OFFER_ALREADY_DECIDED');
+        throw new Error("OFFER_ALREADY_DECIDED");
       }
       await tx.note.create({
         data: {
@@ -328,7 +385,7 @@ router.post('/:id/reject', async (req, res) => {
           phone: offer.lead.phone,
           requiredAction: `سبب الرفض: ${parsed.data.reason}`,
           reminderDate: new Date(),
-          status: 'done',
+          status: "done",
           offerId: offer.id,
           createdBy: auth.userId,
         },
@@ -337,16 +394,24 @@ router.post('/:id/reject', async (req, res) => {
 
     await audit({
       userId: auth.userId,
-      action: 'reject',
-      entity: 'offer',
+      action: "reject",
+      entity: "offer",
       entityId: offer.id,
-      newValue: { reason: parsed.data.reason, rejectionCategory: parsed.data.rejectionCategory },
+      newValue: {
+        reason: parsed.data.reason,
+        rejectionCategory: parsed.data.rejectionCategory,
+      },
     });
 
-    res.json({ success: true, data: { id: offer.id, status: 'rejected' } });
+    res.json({ success: true, data: { id: offer.id, status: "rejected" } });
   } catch (error) {
-    if (error instanceof Error && error.message === 'OFFER_ALREADY_DECIDED') {
-      res.status(409).json({ success: false, error: 'تم اتخاذ قرار نهائي في هذا العرض، ولا يمكن تعديله.' });
+    if (error instanceof Error && error.message === "OFFER_ALREADY_DECIDED") {
+      res
+        .status(409)
+        .json({
+          success: false,
+          error: "تم اتخاذ قرار نهائي في هذا العرض، ولا يمكن تعديله.",
+        });
       return;
     }
     throw error;
@@ -356,35 +421,47 @@ router.post('/:id/reject', async (req, res) => {
 const paymentSchema = z.object({
   amount: z.union([z.number(), z.string()]),
   date: z.string().min(1),
-  method: z.string().min(1, 'طريقة التحصيل مطلوبة'),
+  method: z.string().min(1, "طريقة التحصيل مطلوبة"),
   note: z.string().optional(),
 });
 
-router.post('/:id/payments', async (req, res) => {
+router.post("/:id/payments", async (req, res) => {
   const auth = req.auth!;
   const parsed = paymentSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, error: parsed.error.issues[0]?.message ?? 'بيانات الدفعة غير مكتملة' });
+    res
+      .status(400)
+      .json({
+        success: false,
+        error: parsed.error.issues[0]?.message ?? "بيانات الدفعة غير مكتملة",
+      });
     return;
   }
 
   const offer = await loadOffer(req.params.id);
   if (!offer) {
-    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    res.status(404).json({ success: false, error: "العرض غير موجود" });
     return;
   }
   if (!offer.approval) {
-    res.status(409).json({ success: false, error: 'لا يمكن تسجيل دفعة قبل التعميد' });
+    res
+      .status(409)
+      .json({ success: false, error: "لا يمكن تسجيل دفعة قبل التعميد" });
     return;
   }
 
-  const collected = offer.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+  const collected = offer.payments.reduce(
+    (sum, p) => sum + Number(p.amount),
+    0,
+  );
   const approved = Number(offer.approval.approvedAmount);
   const remaining = approved - collected;
   const amount = Number(parsed.data.amount);
 
   if (amount <= 0) {
-    res.status(400).json({ success: false, error: 'قيمة الدفعة يجب أن تكون أكبر من صفر' });
+    res
+      .status(400)
+      .json({ success: false, error: "قيمة الدفعة يجب أن تكون أكبر من صفر" });
     return;
   }
   if (amount > remaining + 0.001) {
@@ -408,8 +485,8 @@ router.post('/:id/payments', async (req, res) => {
 
   await audit({
     userId: auth.userId,
-    action: 'payment',
-    entity: 'offer',
+    action: "payment",
+    entity: "offer",
     entityId: offer.id,
     newValue: { amount, seq: payment.seq },
   });

@@ -16,7 +16,7 @@ api.interceptors.response.use(
       if (!location.pathname.startsWith('/login')) location.href = '/login';
     }
     return Promise.reject(error);
-  },
+  }
 );
 
 export function errorMessage(error: unknown): string {
@@ -25,12 +25,6 @@ export function errorMessage(error: unknown): string {
 }
 
 export type OfferStatus =
-  | 'draft'
-  | 'sent'
-  | 'followup_1'
-  | 'followup_2'
-  | 'followup_3'
-  | 'approved'
-  | 'rejected';
+  'draft' | 'sent' | 'followup_1' | 'followup_2' | 'followup_3' | 'approved' | 'rejected';
 
 export type OpportunityStatus = 'opportunity' | 'lead' | 'offer_sent' | 'approved' | 'rejected';

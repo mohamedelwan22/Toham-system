@@ -25,7 +25,8 @@ export default function OpportunitiesPage() {
 
   const districts = useQuery({
     queryKey: ['districts'],
-    queryFn: async () => (await api.get('/districts')).data.data as Array<{ id: string; name: string }>,
+    queryFn: async () =>
+      (await api.get('/districts')).data.data as Array<{ id: string; name: string }>,
   });
 
   const list = useQuery({
@@ -76,7 +77,10 @@ export default function OpportunitiesPage() {
           <div style={{ padding: 18, display: 'grid', gap: 12, gridTemplateColumns: '1fr 1fr' }}>
             <div className="field">
               <label>اسم الفرصة *</label>
-              <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+              <input
+                value={form.name}
+                onChange={(e) => setForm({ ...form, name: e.target.value })}
+              />
             </div>
             <div className="field">
               <label>الحي *</label>
@@ -102,7 +106,10 @@ export default function OpportunitiesPage() {
             </div>
             <div className="field">
               <label>نتيجة الزيارة *</label>
-              <input value={form.result} onChange={(e) => setForm({ ...form, result: e.target.value })} />
+              <input
+                value={form.result}
+                onChange={(e) => setForm({ ...form, result: e.target.value })}
+              />
             </div>
             <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 9 }}>
               <button

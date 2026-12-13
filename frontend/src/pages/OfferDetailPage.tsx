@@ -34,7 +34,11 @@ export default function OfferDetailPage() {
   const [category, setCategory] = useState('');
   const [approvedAmount, setApprovedAmount] = useState('');
   const [installments, setInstallments] = useState('3');
-  const [payment, setPayment] = useState({ amount: '', method: 'تحويل بنكي', date: new Date().toISOString().slice(0, 10) });
+  const [payment, setPayment] = useState({
+    amount: '',
+    method: 'تحويل بنكي',
+    date: new Date().toISOString().slice(0, 10),
+  });
 
   const offer = useQuery({
     queryKey: ['offer', id],
@@ -46,7 +50,10 @@ export default function OfferDetailPage() {
     qc.invalidateQueries({ queryKey: ['dashboard'] });
   };
 
-  const send = useMutation({ mutationFn: async () => api.post(`/offers/${id}/send`), onSuccess: refresh });
+  const send = useMutation({
+    mutationFn: async () => api.post(`/offers/${id}/send`),
+    onSuccess: refresh,
+  });
   const followup = useMutation({
     mutationFn: async () => api.post(`/offers/${id}/followups`, { text, date }),
     onSuccess: () => {
@@ -56,11 +63,15 @@ export default function OfferDetailPage() {
   });
   const approve = useMutation({
     mutationFn: async () =>
-      api.post(`/offers/${id}/approve`, { approvedAmount, installmentsCount: Number(installments) }),
+      api.post(`/offers/${id}/approve`, {
+        approvedAmount,
+        installmentsCount: Number(installments),
+      }),
     onSuccess: refresh,
   });
   const reject = useMutation({
-    mutationFn: async () => api.post(`/offers/${id}/reject`, { reason, rejectionCategory: category }),
+    mutationFn: async () =>
+      api.post(`/offers/${id}/reject`, { reason, rejectionCategory: category }),
     onSuccess: () => {
       setReason('');
       setCategory('');
@@ -88,8 +99,9 @@ export default function OfferDetailPage() {
     <>
       <h1 className="page-title">{o.lead.clientName}</h1>
       <p className="page-lead">
-        {o.offerNo} · أُرسل {o.sentAt ? new Date(o.sentAt).toLocaleDateString('ar-EG') : 'لم يُرسل بعد'} ·
-        قيمة العرض {money(o.amount)} ر.س
+        {o.offerNo} · أُرسل{' '}
+        {o.sentAt ? new Date(o.sentAt).toLocaleDateString('ar-EG') : 'لم يُرسل بعد'} · قيمة العرض{' '}
+        {money(o.amount)} ر.س
       </p>
 
       {o.reminderDue && (
@@ -142,7 +154,9 @@ export default function OfferDetailPage() {
             </button>
           </div>
         ) : (
-          <div style={{ padding: 18, borderTop: '1px solid var(--border)', display: 'grid', gap: 12 }}>
+          <div
+            style={{ padding: 18, borderTop: '1px solid var(--border)', display: 'grid', gap: 12 }}
+          >
             <div className="field">
               <label>نتيجة المتابعة</label>
               <textarea
@@ -178,7 +192,11 @@ export default function OfferDetailPage() {
           <div style={{ display: 'grid', gap: 12, gridTemplateColumns: '1fr 160px 120px' }}>
             <div className="field">
               <label>المبلغ المعتمد</label>
-              <input value={approvedAmount} onChange={(e) => setApprovedAmount(e.target.value)} placeholder={o.amount} />
+              <input
+                value={approvedAmount}
+                onChange={(e) => setApprovedAmount(e.target.value)}
+                placeholder={o.amount}
+              />
             </div>
             <div className="field">
               <label>عدد الدفعات</label>
@@ -253,7 +271,9 @@ export default function OfferDetailPage() {
               </tbody>
             </table>
           )}
-          <div style={{ padding: 18, display: 'grid', gap: 12, gridTemplateColumns: '1fr 1fr 150px' }}>
+          <div
+            style={{ padding: 18, display: 'grid', gap: 12, gridTemplateColumns: '1fr 1fr 150px' }}
+          >
             <div className="field">
               <label>المبلغ</label>
               <input

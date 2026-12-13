@@ -22,8 +22,7 @@ type DashboardData = {
   plannedDistricts: Array<{ id: string; name: string; plannedVisitDate: string | null }>;
 };
 
-const money = (n: number) =>
-  new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(n);
+const money = (n: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(n);
 
 export default function DashboardPage() {
   const { data, isLoading, error } = useQuery({
@@ -69,7 +68,10 @@ export default function DashboardPage() {
           <div className="kpi-value">{data.pendingOffers}</div>
           <div className="kpi-sub">
             {data.overdueOffers > 0 ? (
-              <span className="tag" style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}>
+              <span
+                className="tag"
+                style={{ background: 'var(--danger-soft)', color: 'var(--danger)' }}
+              >
                 {data.overdueOffers} انتهت مهلة ٧٢ ساعة
               </span>
             ) : (
