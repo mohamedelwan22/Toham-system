@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { api, errorMessage, type OfferStatus, type OpportunityStatus } from '../lib/api';
+import DateField from '../components/DateField';
 import '../styles/toham.css';
 
 type OfferRow = {
@@ -566,11 +567,10 @@ export default function OffersPage() {
                       *
                     </span>
                   </label>
-                  <input
+                  <DateField
                     id="offer-date"
                     className={`t-input${errors.offerDate ? ' t-input-invalid' : ''}`}
                     name="offerDate"
-                    type="date"
                     dir="ltr"
                     value={values.offerDate}
                     onChange={handleChange}
@@ -675,10 +675,9 @@ export default function OffersPage() {
               <label className="t-label" htmlFor="offer-from">
                 من تاريخ
               </label>
-              <input
+              <DateField
                 id="offer-from"
                 className="t-input"
-                type="date"
                 dir="ltr"
                 value={from}
                 onChange={(event) => setParam('from', event.target.value)}
@@ -689,10 +688,9 @@ export default function OffersPage() {
               <label className="t-label" htmlFor="offer-to">
                 إلى تاريخ
               </label>
-              <input
+              <DateField
                 id="offer-to"
                 className="t-input"
-                type="date"
                 dir="ltr"
                 value={to}
                 onChange={(event) => setParam('to', event.target.value)}
