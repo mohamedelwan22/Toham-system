@@ -3,6 +3,7 @@ import { z } from 'zod';
 import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { canAccessRep } from '../lib/access';
+import { appToday, storedDay } from '../lib/day';
 import type { TokenPayload } from '../lib/jwt';
 
 const router = Router();
@@ -18,12 +19,17 @@ router.get('/', async (req, res) => {
     include: { offer: { select: { offerNo: true } } },
   });
 
-  const now = new Date();
+  // A note dated today is due, not late. The old check compared the stored
+  // date against `now`, and a date column reads as midnight, so today always
+  // looked overdue. The comparison is now calendar day against calendar day.
+  const today = appToday();
   const decorated = notes.map((n) => {
-    const overdue = n.status !== 'done' && n.reminderDate < now;
+    const day = storedDay(n.reminderDate);
+    const displayStatus =
+      n.status === 'done' ? 'done' : day < today ? 'late' : day === today ? 'due' : 'upcoming';
     return {
       ...n,
-      displayStatus: n.status === 'done' ? 'done' : overdue ? 'late' : n.status,
+      displayStatus,
     };
   });
 
