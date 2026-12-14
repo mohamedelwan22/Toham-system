@@ -37,6 +37,12 @@ const TODAY = new Intl.DateTimeFormat('ar-SA', {
   year: 'numeric',
 }).format(new Date());
 
+// The phone-width top bar holds one line with the weekday and the year dropped.
+const TODAY_SHORT = new Intl.DateTimeFormat('ar-SA', {
+  day: 'numeric',
+  month: 'long',
+}).format(new Date());
+
 export default function Layout(): JSX.Element {
   const { user, logout } = useAuth();
   const location = useLocation();
@@ -184,10 +190,14 @@ export default function Layout(): JSX.Element {
             </svg>
           </button>
           <div className="crumbs">
-            الرئيسية / <b>{sectionLabel(location.pathname)}</b>
+            <span className="crumbs-root">الرئيسية / </span>
+            <b>{sectionLabel(location.pathname)}</b>
           </div>
           <div className="right">
-            <span className="chip">{TODAY}</span>
+            <span className="chip">
+              <span className="chip-full">{TODAY}</span>
+              <span className="chip-short">{TODAY_SHORT}</span>
+            </span>
             <div className="avatar">{user?.name?.slice(0, 1) ?? 'م'}</div>
           </div>
         </div>
