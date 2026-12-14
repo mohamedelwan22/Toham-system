@@ -559,7 +559,8 @@ export default function DashboardPage() {
       <div className="t-header-text">
         <h1 className="t-title">لوحة التحكم</h1>
         <p className="t-sub">
-          المبلغ المعتمد ونسبة التحقيق، وما يحتاج إجراءً الآن، وأعمال اليوم وتذكيراته.
+          المبلغ المعتمد والمحصّل والمتبقي ونسبة التحقيق، وما يحتاج إجراءً الآن، وأعمال اليوم
+          وتذكيراته.
         </p>
       </div>
       <div className="t-actions" role="group" aria-label="فترة العرض">
@@ -614,7 +615,7 @@ export default function DashboardPage() {
             gap: 'var(--space-4)',
           }}
         >
-          {[0, 1, 2, 3].map((card) => (
+          {[0, 1, 2, 3, 4, 5].map((card) => (
             <div className="t-card" key={card} style={{ padding: 'var(--space-4)' }}>
               <span className="t-skeleton t-skeleton-cell-sm" />
               <div style={{ marginBlockStart: 'var(--space-3)' }}>
@@ -723,6 +724,18 @@ export default function DashboardPage() {
               <span className="t-hint">لا توجد بيانات للشهر الماضي للمقارنة</span>
             )
           }
+        />
+
+        <KpiCard
+          label="المحصّل"
+          value={<Money value={data.collectedTotal} />}
+          secondary={`الدفعات المسجلة في ${periodLabel}`}
+        />
+
+        <KpiCard
+          label="المتبقي"
+          value={<Money value={data.remainingTotal} />}
+          secondary="المعتمد ناقص المحصّل في الفترة"
         />
 
         <KpiCard
