@@ -10,9 +10,20 @@ type DashboardData = {
 const NAV = [
   { to: '/', label: 'لوحة التحكم' },
   { to: '/opportunities', label: 'الفرص' },
+  { to: '/offers', label: 'عروض السعر' },
   { to: '/plan-week', label: 'التخطيط الأسبوعي' },
   { to: '/notes', label: 'ملاحظات' },
 ];
+
+// The breadcrumb follows the same list as the sidebar, so a new screen shows
+// its own label instead of a hardcoded one. Child routes (/offers/:id) resolve
+// to their section.
+function sectionLabel(pathname: string): string {
+  const match = NAV.find((item) =>
+    item.to === '/' ? pathname === '/' : pathname === item.to || pathname.startsWith(`${item.to}/`)
+  );
+  return match?.label ?? 'لوحة التحكم';
+}
 
 const TODAY = new Intl.DateTimeFormat('ar-SA', {
   weekday: 'long',
@@ -68,7 +79,7 @@ export default function Layout() {
       <main className="main">
         <div className="topbar">
           <div className="crumbs">
-            الرئيسية / <b>{NAV.find((n) => n.to === location.pathname)?.label ?? 'الفرص'}</b>
+            الرئيسية / <b>{sectionLabel(location.pathname)}</b>
           </div>
           <div className="right">
             <span className="chip">{TODAY}</span>
