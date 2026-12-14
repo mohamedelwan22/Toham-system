@@ -7,6 +7,7 @@ import { audit } from '../lib/audit';
 import { elapsedHours, latestActionAt, reminderDue } from '../lib/rule72';
 import { isOfferDecided } from '../lib/offerStatus';
 import { canAccessRep } from '../lib/access';
+import { dayBound } from '../lib/day';
 
 const router = Router();
 router.use(requireAuth);
@@ -55,10 +56,24 @@ function decorate(offer: NonNullable<Awaited<ReturnType<typeof loadOffer>>>) {
   };
 }
 
+// FR-23: the list filters by date range, district and status on the server, so
+// the numbers a page shows never depend on what happened to be loaded.
 router.get('/', async (req, res) => {
   const auth = req.auth!;
-  const where: Prisma.OfferWhereInput =
-    auth.role === 'admin' ? {} : { lead: { repId: auth.repId ?? '__none__' } };
+  const { from, to, status, districtId } = req.query as Record<string, string | undefined>;
+
+  const leadWhere: Prisma.LeadWhereInput = {};
+  if (auth.role !== 'admin') leadWhere.repId = auth.repId ?? '__none__';
+  if (districtId) leadWhere.districtId = districtId;
+
+  const where: Prisma.OfferWhereInput = { lead: leadWhere };
+  if (status && status !== 'all') where.status = status as Prisma.OfferWhereInput['status'];
+  if (from || to) {
+    where.offerDate = {
+      ...(from ? { gte: dayBound(from) } : {}),
+      ...(to ? { lte: dayBound(to) } : {}),
+    };
+  }
 
   const offers = await prisma.offer.findMany({
     where,
@@ -356,6 +371,77 @@ router.post('/:id/approve', async (req, res) => {
     }
     throw error;
   }
+});
+
+// PRD screen 08 / FR-15: the approved amount is editable by hand after the
+// approval, and the change is written to the audit log with the old value.
+const approvalEditSchema = z.object({
+  approvedAmount: z.union([z.number(), z.string()]),
+  installmentsCount: z.coerce.number().int().min(1).optional(),
+});
+
+router.patch('/:id/approval', async (req, res) => {
+  const auth = req.auth!;
+  const parsed = approvalEditSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: 'بيانات المبلغ المعتمد غير مكتملة' });
+    return;
+  }
+
+  const offer = await loadOffer(req.params.id);
+  if (!offer) {
+    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    return;
+  }
+  if (!canAccessRep(auth, offer.lead.repId)) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+  if (!offer.approval) {
+    res.status(409).json({ success: false, error: 'العرض لم يُعمَّد بعد' });
+    return;
+  }
+
+  const amount = Number(parsed.data.approvedAmount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    res.status(400).json({ success: false, error: 'المبلغ المعتمد يجب أن يكون أكبر من صفر' });
+    return;
+  }
+  const collected = offer.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+  if (amount < collected - 0.001) {
+    res.status(400).json({
+      success: false,
+      error: `المبلغ المعتمد لا يقل عن المحصّل (${collected.toFixed(2)} ر.س)`,
+    });
+    return;
+  }
+
+  const updated = await prisma.approval.update({
+    where: { offerId: offer.id },
+    data: {
+      approvedAmount: new Prisma.Decimal(String(amount)),
+      ...(parsed.data.installmentsCount !== undefined
+        ? { installmentsCount: parsed.data.installmentsCount }
+        : {}),
+    },
+  });
+
+  await audit({
+    userId: auth.userId,
+    action: 'edit_approved_amount',
+    entity: 'offer',
+    entityId: offer.id,
+    oldValue: {
+      approvedAmount: String(offer.approval.approvedAmount),
+      installmentsCount: offer.approval.installmentsCount,
+    },
+    newValue: {
+      approvedAmount: String(updated.approvedAmount),
+      installmentsCount: updated.installmentsCount,
+    },
+  });
+
+  res.json({ success: true, data: updated });
 });
 
 const rejectSchema = z.object({
