@@ -6,13 +6,13 @@
   --brand-line: #f3d3d3;
 
   /* أسطح ونصوص */
-  --bg: #f4f4f5;
+  --bg: #F7F7F7;
   --surface: #ffffff;
-  --surface-muted: #fafafa;
-  --text: #18181b;
-  --text-muted: #71717a;
+  --surface-muted: #F7F7F7;
+  --text: #171717;
+  --text-muted: #666666;
   --text-faint: #a1a1aa;
-  --border: #efeff1;
+  --border: #E5E5E5;
   --border-strong: #e4e4e7;
 
   /* حالات */
@@ -26,9 +26,9 @@
   --info-soft: #eef4ff;
 
   /* مقاسات */
-  --radius-sm: 9px;
-  --radius-md: 12px;
-  --radius-lg: 18px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
   --shadow-card: 0 2px 10px rgba(20, 20, 20, 0.04);
   --font: 'Almarai', Tahoma, Arial, sans-serif;
 }
