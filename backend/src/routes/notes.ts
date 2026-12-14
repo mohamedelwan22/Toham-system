@@ -3,6 +3,7 @@ import { z } from 'zod';
 import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { canAccessRep } from '../lib/access';
+import { audit } from '../lib/audit';
 import { appToday, storedDay } from '../lib/day';
 import type { TokenPayload } from '../lib/jwt';
 
@@ -64,6 +65,73 @@ router.post('/', async (req, res) => {
   });
 
   res.status(201).json({ success: true, data: note });
+});
+
+// The note is editable from its own panel: the text, the client and the
+// reminder day. The status keeps its own endpoint, so editing never marks a
+// note done by accident.
+const updateSchema = z.object({
+  clientName: z.string().min(1).optional(),
+  phone: z.string().min(9).optional(),
+  requiredAction: z.string().min(1).optional(),
+  reminderDate: z.string().min(1).optional(),
+});
+
+router.patch('/:id', async (req, res) => {
+  const auth = req.auth as TokenPayload;
+  const parsed = updateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: 'بيانات الملاحظة غير مكتملة' });
+    return;
+  }
+
+  const note = await prisma.note.findUnique({
+    where: { id: req.params.id },
+    include: { creator: { include: { rep: true } } },
+  });
+  if (!note) {
+    res.status(404).json({ success: false, error: 'التذكرة غير موجودة' });
+    return;
+  }
+  if (!canAccessRep(auth, note.creator?.rep?.id)) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+
+  const updated = await prisma.note.update({
+    where: { id: note.id },
+    data: {
+      ...(parsed.data.clientName !== undefined ? { clientName: parsed.data.clientName } : {}),
+      ...(parsed.data.phone !== undefined ? { phone: parsed.data.phone } : {}),
+      ...(parsed.data.requiredAction !== undefined
+        ? { requiredAction: parsed.data.requiredAction }
+        : {}),
+      ...(parsed.data.reminderDate !== undefined
+        ? { reminderDate: new Date(parsed.data.reminderDate) }
+        : {}),
+    },
+  });
+
+  await audit({
+    userId: auth.userId,
+    action: 'update',
+    entity: 'note',
+    entityId: note.id,
+    oldValue: {
+      clientName: note.clientName,
+      phone: note.phone,
+      requiredAction: note.requiredAction,
+      reminderDate: note.reminderDate.toISOString().slice(0, 10),
+    },
+    newValue: {
+      clientName: updated.clientName,
+      phone: updated.phone,
+      requiredAction: updated.requiredAction,
+      reminderDate: updated.reminderDate.toISOString().slice(0, 10),
+    },
+  });
+
+  res.json({ success: true, data: updated });
 });
 
 router.patch('/:id/done', async (req, res) => {

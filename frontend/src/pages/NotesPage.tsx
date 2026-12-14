@@ -1,8 +1,9 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import DateField from '../components/DateField';
+import { formatDate } from '../lib/format';
 import '../styles/toham.css';
 
 interface Note {
@@ -35,15 +36,6 @@ const emptyForm = (): NoteFormValues => ({
 
 const noteCount = (n: number) =>
   n === 1 ? 'ملاحظة واحدة' : n === 2 ? 'ملاحظتان' : `${n} ملاحظات`;
-
-// Dates are shown Gregorian, Latin digits, dd/MM/yyyy, matching the date inputs.
-const formatDate = (value: string | Date) => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  return `${day}/${month}/${date.getFullYear()}`;
-};
 
 function serverError(err: unknown, fallback: string): string {
   const e = err as { response?: { data?: { error?: string } } };
@@ -113,6 +105,48 @@ export default function NotesPage() {
 
   const [formOpen, setFormOpen] = useState(false);
   const [formData, setFormData] = useState<NoteFormValues>(emptyForm());
+
+  // The note opens in its own panel: the full text is readable there and every
+  // field is editable, which the row alone never allowed.
+  const [openNote, setOpenNote] = useState<Note | null>(null);
+  const [draft, setDraft] = useState<NoteFormValues>(emptyForm());
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftError, setDraftError] = useState<string | null>(null);
+
+  const openNotePanel = (note: Note) => {
+    setDraftError(null);
+    setOpenNote(note);
+    setDraft({
+      clientName: note.clientName,
+      phone: note.phone,
+      requiredAction: note.requiredAction,
+      reminderDate: String(note.reminderDate).slice(0, 10),
+    });
+  };
+
+  useEffect(() => {
+    if (!openNote) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpenNote(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [openNote]);
+
+  const saveDraft = async () => {
+    if (!openNote) return;
+    setSavingDraft(true);
+    setDraftError(null);
+    try {
+      await api.patch(`/notes/${openNote.id}`, draft);
+      await queryClient.invalidateQueries({ queryKey: ['notes'] });
+      setOpenNote(null);
+    } catch (err) {
+      setDraftError(serverError(err, 'تعذر حفظ التعديل'));
+    } finally {
+      setSavingDraft(false);
+    }
+  };
 
   const handleInputChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setFormData({
@@ -393,6 +427,14 @@ export default function NotesPage() {
                         <div className="t-row-actions">
                           <button
                             type="button"
+                            className="t-btn t-btn-sm t-btn-accent"
+                            onClick={() => openNotePanel(note)}
+                            aria-label={`فتح ملاحظة ${note.clientName}`}
+                          >
+                            فتح
+                          </button>
+                          <button
+                            type="button"
                             className="t-btn t-btn-sm"
                             onClick={() => handleMarkDone(note.id)}
                             disabled={isDone}
@@ -420,6 +462,123 @@ export default function NotesPage() {
           </div>
         )}
       </div>
+      {openNote && (
+        <div
+          className="t-modal-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setOpenNote(null);
+          }}
+        >
+          <div className="t-modal" role="dialog" aria-modal="true" aria-labelledby="note-panel-title">
+            <div className="t-modal-head">
+              <div>
+                <h2 className="t-modal-title" id="note-panel-title">
+                  {openNote.clientName}
+                </h2>
+                <span className="t-card-meta">
+                  أُنشئت {formatDate(openNote.createdAt)} · الحالة{' '}
+                  {openNote.status === 'done' ? 'منتهية' : 'مفتوحة'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="t-btn t-btn-ghost t-btn-sm"
+                onClick={() => setOpenNote(null)}
+                aria-label="إغلاق الملاحظة"
+              >
+                إغلاق
+              </button>
+            </div>
+
+            <div className="t-modal-body">
+              <div className="t-form-grid">
+                <div className="t-field">
+                  <label className="t-label" htmlFor="note-panel-client">
+                    اسم العميل
+                  </label>
+                  <input
+                    id="note-panel-client"
+                    className="t-input"
+                    value={draft.clientName}
+                    onChange={(event) => setDraft({ ...draft, clientName: event.target.value })}
+                  />
+                </div>
+                <div className="t-field">
+                  <label className="t-label" htmlFor="note-panel-phone">
+                    الجوال
+                  </label>
+                  <input
+                    id="note-panel-phone"
+                    className="t-input t-num"
+                    dir="ltr"
+                    inputMode="tel"
+                    value={draft.phone}
+                    onChange={(event) => setDraft({ ...draft, phone: event.target.value })}
+                  />
+                </div>
+                <div className="t-field t-field-wide">
+                  <label className="t-label" htmlFor="note-panel-action">
+                    الإجراء المطلوب
+                  </label>
+                  <textarea
+                    id="note-panel-action"
+                    className="t-input t-textarea"
+                    rows={6}
+                    value={draft.requiredAction}
+                    onChange={(event) => setDraft({ ...draft, requiredAction: event.target.value })}
+                  />
+                </div>
+                <div className="t-field">
+                  <label className="t-label" htmlFor="note-panel-date">
+                    تاريخ التذكير
+                  </label>
+                  <DateField
+                    id="note-panel-date"
+                    className="t-input"
+                    dir="ltr"
+                    value={draft.reminderDate}
+                    onChange={(event) => setDraft({ ...draft, reminderDate: event.target.value })}
+                  />
+                </div>
+              </div>
+              {draftError && <p className="t-error">{draftError}</p>}
+            </div>
+
+            <div className="t-modal-foot">
+              <button
+                type="button"
+                className="t-btn t-btn-danger"
+                onClick={async () => {
+                  await handleDeleteNote(openNote.id);
+                  setOpenNote(null);
+                }}
+              >
+                حذف
+              </button>
+              <button
+                type="button"
+                className="t-btn"
+                disabled={openNote.status === 'done'}
+                onClick={async () => {
+                  await handleMarkDone(openNote.id);
+                  setOpenNote(null);
+                }}
+              >
+                تعليم كمنتهي
+              </button>
+              <button
+                type="button"
+                className="t-btn t-btn-primary"
+                disabled={savingDraft || draft.requiredAction.trim().length === 0}
+                onClick={saveDraft}
+              >
+                {savingDraft ? 'جارٍ الحفظ…' : 'حفظ التعديل'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

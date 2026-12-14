@@ -2,6 +2,7 @@ import { useState, useEffect, type ChangeEvent, type CSSProperties, type FormEve
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import DateField from '../DateField';
+import { formatDate, formatShortDate } from '../../lib/format';
 import '../../styles/toham.css';
 
 interface District {
@@ -13,7 +14,7 @@ interface District {
   repId: string | null;
   /** upcoming / due / late / done, decided by the API from the reminder. */
   reminderStatus?: string | null;
-  reminder?: { scheduledFor: string; doneAt: string | null } | null;
+  reminder?: { scheduledFor: string; doneAt: string | null; clock?: string } | null;
 }
 
 // T019: every row shows where its reminder stands, always with a text label.
@@ -32,8 +33,6 @@ const REMINDER_STATE: Record<string, { label: string; className: string; style?:
     late: { label: 'متأخرة', className: 't-badge t-badge-late' },
     done: { label: 'تمت', className: 't-badge t-badge-done' },
   };
-
-const REMINDER_HINT = 'تذكير الساعة ٦ صباحًا يوم الزيارة';
 
 interface PlanWeekScreenProps {
   districts: District[];
@@ -60,15 +59,6 @@ const emptyDistrict = (): NewDistrictForm => ({
 });
 
 const toDay = (value: string | null) => (value ? String(value).slice(0, 10) : '');
-
-// Dates are shown Gregorian, Latin digits, dd/MM/yyyy, matching the date inputs.
-const formatDate = (value: string | Date) => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '—';
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  return `${day}/${month}/${date.getFullYear()}`;
-};
 
 function serverError(err: unknown, fallback: string): string {
   const e = err as { response?: { data?: { error?: string } } };
@@ -504,9 +494,8 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
               <thead>
                 <tr>
                   <th>المقاطعة</th>
-                  <th>المدينة</th>
                   <th>التاريخ المستهدف</th>
-                  <th>تاريخ الزيارة المخططة</th>
+                  <th className="t-col-planned">الزيارة المخططة</th>
                   <th>التذكير</th>
                   <th className="t-col-actions">إجراءات</th>
                 </tr>
@@ -530,22 +519,22 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                     return (
                       <tr key={district.id}>
                         <td data-label="المقاطعة">
-                          <input
-                            className="t-input"
-                            name="name"
-                            value={editForm.name}
-                            onChange={handleEditChange}
-                            aria-label={`اسم المقاطعة — ${district.name}`}
-                          />
-                        </td>
-                        <td data-label="المدينة">
-                          <input
-                            className="t-input"
-                            name="city"
-                            value={editForm.city}
-                            onChange={handleEditChange}
-                            aria-label={`مدينة ${district.name}`}
-                          />
+                          <div className="t-cell-stack">
+                            <input
+                              className="t-input"
+                              name="name"
+                              value={editForm.name}
+                              onChange={handleEditChange}
+                              aria-label={`اسم المقاطعة — ${district.name}`}
+                            />
+                            <input
+                              className="t-input"
+                              name="city"
+                              value={editForm.city}
+                              onChange={handleEditChange}
+                              aria-label={`مدينة ${district.name}`}
+                            />
+                          </div>
                         </td>
                         <td data-label="التاريخ المستهدف">
                           <DateField
@@ -557,7 +546,7 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                             aria-label={`التاريخ المستهدف — ${district.name}`}
                           />
                         </td>
-                        <td data-label="تاريخ الزيارة المخططة">
+                        <td data-label="الزيارة المخططة">
                           <DateField
                             className="t-input"
                             name="plannedVisitDate"
@@ -607,14 +596,12 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                     <tr key={district.id}>
                       <td className="t-cell-strong" data-label="المقاطعة">
                         {district.name}
-                      </td>
-                      <td className="t-cell-muted" data-label="المدينة">
-                        {district.city}
+                        <div className="t-hint">{district.city}</div>
                       </td>
                       <td className="t-cell-muted t-cell-nowrap" data-label="التاريخ المستهدف">
                         {district.targetDate ? formatDate(district.targetDate) : '—'}
                       </td>
-                      <td data-label="تاريخ الزيارة المخططة">
+                      <td data-label="الزيارة المخططة">
                         <DateField
                           className="t-input"
                           dir="ltr"
@@ -623,17 +610,20 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                           aria-label={`تاريخ الزيارة المخططة — ${district.name}`}
                         />
                       </td>
-                      <td data-label="التذكير">
+                      <td data-label="التذكير" className="t-col-reminder">
                         {state ? (
-                          <div style={{ display: 'grid', gap: 4 }}>
+                          <div className="t-reminder">
                             <span className={meta.className} style={meta.style}>
                               {meta.label}
                             </span>
-                            <span className="t-hint">{REMINDER_HINT}</span>
+                            <span className="t-reminder-meta">
+                              <span className="t-num">{district.reminder?.clock ?? '06:00'}</span> ·{' '}
+                              <span className="t-num">{formatShortDate(district.plannedVisitDate)}</span>
+                            </span>
                             {state !== 'done' && (
                               <button
                                 type="button"
-                                className="t-btn t-btn-ghost t-btn-sm"
+                                className="t-btn t-btn-sm"
                                 onClick={() => handleReminderDone(district.id)}
                                 disabled={reminderBusyId === district.id}
                                 aria-label={`تعليم تذكير ${district.name} كمنتهٍ`}
