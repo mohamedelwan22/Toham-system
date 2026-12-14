@@ -13,6 +13,8 @@ interface Note {
   requiredAction: string;
   reminderDate: Date;
   offerId: string | null;
+  /** اسم الفرصة المرتبطة بالعرض، لو التذكرة جاية من عرض. */
+  opportunityName?: string | null;
   status: string;
   /** upcoming / due / late / done, decided by the API on calendar days. */
   displayStatus?: string;
@@ -409,7 +411,10 @@ export default function NotesPage() {
                   return (
                     <tr key={note.id}>
                       <td className="t-cell-strong" data-label="العميل">
-                        {note.clientName}
+                        {note.opportunityName ?? note.clientName}
+                        {note.opportunityName && note.opportunityName !== note.clientName && (
+                          <div className="t-hint">{note.clientName}</div>
+                        )}
                       </td>
                       <td className="t-cell-num" data-label="الجوال">
                         <span dir="ltr">{note.phone}</span>

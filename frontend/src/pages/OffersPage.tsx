@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { api, errorMessage, type OfferStatus, type OpportunityStatus } from '../lib/api';
 import DateField from '../components/DateField';
+import Rule72Chip from '../components/Rule72Chip';
 import '../styles/toham.css';
 
 type OfferRow = {
@@ -23,9 +24,15 @@ type OfferRow = {
     phone: string;
     districtId: string;
     repId: string;
+    opportunity?: { id: string; name: string; status: OpportunityStatus } | null;
   };
   followups: Array<{ id: string; seq: number; date: string; createdAt: string }>;
   approval: { approvedAmount: string; installmentsCount: number } | null;
+  // توقيت الخادم ومهلة الـ72 ساعة، حتى يحسب العدّاد من مصدر واحد.
+  serverNow?: string;
+  deadlineAt?: string | null;
+  remainingSeconds?: number | null;
+  ruleHours?: number;
 };
 
 type OpportunityRow = {
@@ -88,8 +95,6 @@ const STATUS_TONE: Record<OfferStatus, string> = {
   rejected: 't-badge t-badge-late',
 };
 
-const OPEN_STATUSES: OfferStatus[] = ['sent', 'followup_1', 'followup_2', 'followup_3'];
-
 function OfferStatusBadge({ status }: { status: OfferStatus }) {
   const neutral =
     status === 'draft'
@@ -141,13 +146,6 @@ function lastActionOf(offer: OfferRow): Date | null {
     if (!latest || date > latest) latest = date;
   }
   return latest;
-}
-
-function isOverdue(offer: OfferRow): boolean {
-  if (!OPEN_STATUSES.includes(offer.status)) return false;
-  const last = lastActionOf(offer);
-  if (!last) return false;
-  return Date.now() - last.getTime() >= 72 * 60 * 60 * 1000;
 }
 
 // GET /api/offers carries the lead but not the opportunity it came from, and
@@ -772,10 +770,11 @@ export default function OffersPage() {
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>العميل</th>
                     <th>الفرصة</th>
+                    <th>العميل</th>
                     <th>المبلغ</th>
                     <th>الحالة</th>
+                    <th>تاريخ الإرسال</th>
                     <th>آخر متابعة</th>
                     <th className="t-col-actions">إجراءات</th>
                   </tr>
@@ -783,30 +782,40 @@ export default function OffersPage() {
                 <tbody>
                   {rows.map((offer) => {
                     const opportunity = opportunityByLead.get(offer.leadId);
+                    // اسم الفرصة هو اللي يعرّف العرض. الخادم بيبعته مع العرض،
+                    // والخريطة المحلية تفضل احتياطيًا.
+                    const opportunityName =
+                      opportunity?.name ?? offer.lead.opportunity?.name ?? '—';
                     const lastAction = lastActionOf(offer);
                     return (
                       <tr key={offer.id}>
-                        <td className="t-cell-strong" data-label="العميل">
-                          <Link to={`/offers/${offer.id}`}>{offer.lead.clientName}</Link>
+                        <td className="t-cell-strong" data-label="الفرصة">
+                          <Link to={`/offers/${offer.id}`}>{opportunityName}</Link>
                           <div className="t-hint">{offer.offerNo}</div>
                         </td>
-                        <td className="t-cell-muted" data-label="الفرصة">
-                          <div>{opportunity?.name ?? '—'}</div>
+                        <td className="t-cell-muted" data-label="العميل">
+                          <div>{offer.lead.clientName}</div>
                           <div className="t-hint">{districtName(offer.lead.districtId)}</div>
                         </td>
                         <td className="t-cell-num t-cell-nowrap" data-label="المبلغ">
                           <span className="t-cell-nowrap">{money(offer.amount)} ر.س</span>
                         </td>
                         <td data-label="الحالة">
-                          <OfferStatusBadge status={offer.status} />
+                          <div className="t-row-actions" style={{ gap: 'var(--space-2)' }}>
+                            <OfferStatusBadge status={offer.status} />
+                            <Rule72Chip
+                              status={offer.status}
+                              sentAt={offer.sentAt}
+                              remainingSeconds={offer.remainingSeconds}
+                              ruleHours={offer.ruleHours}
+                            />
+                          </div>
+                        </td>
+                        <td className="t-cell-muted t-cell-nowrap" data-label="تاريخ الإرسال">
+                          {offer.sentAt ? formatDate(offer.sentAt) : 'لم يُرسل'}
                         </td>
                         <td className="t-cell-muted" data-label="آخر متابعة">
                           <div className="t-cell-nowrap">{formatDate(lastAction)}</div>
-                          {isOverdue(offer) && (
-                            <div>
-                              <span className="t-badge t-badge-late">مهلة 72 ساعة انتهت</span>
-                            </div>
-                          )}
                         </td>
                         <td data-label="إجراءات">
                           <div className="t-row-actions">

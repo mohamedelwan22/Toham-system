@@ -4,7 +4,7 @@ import { Prisma } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { audit } from '../lib/audit';
-import { elapsedHours, latestActionAt, reminderDue } from '../lib/rule72';
+import { elapsedHours, HOURS, latestActionAt, reminderDue } from '../lib/rule72';
 import { isOfferDecided } from '../lib/offerStatus';
 import { canAccessRep } from '../lib/access';
 import { dayBound } from '../lib/day';
@@ -28,7 +28,7 @@ async function loadOffer(id: string) {
   return prisma.offer.findUnique({
     where: { id },
     include: {
-      lead: { include: { district: true } },
+      lead: { include: { district: true, opportunity: { select: { id: true, name: true, status: true } } } },
       followups: { orderBy: { seq: 'asc' } },
       approval: true,
       payments: { orderBy: { seq: 'asc' } },
@@ -36,23 +36,59 @@ async function loadOffer(id: string) {
   });
 }
 
-function decorate(offer: NonNullable<Awaited<ReturnType<typeof loadOffer>>>) {
+const RULE_HOURS = 72;
+
+/**
+ * The 72-hour deadline, worked out on the server. The screen shows a countdown,
+ * and a countdown computed from the browser clock would disagree between two
+ * devices and with the reminder alert. So the server sends both the instant the
+ * rule expires and its own `now`; the browser only ticks the difference down
+ * and re-syncs on every refetch.
+ */
+function deadlineOf(
+  sentAt: Date | null,
+  followups: Array<{ seq: number; date: Date }>,
+  now: Date
+): { serverNow: string; deadlineAt: string | null; remainingSeconds: number | null } {
+  const base = latestActionAt(sentAt, followups);
+  const deadline = base ? new Date(base.getTime() + RULE_HOURS * HOURS) : null;
+  return {
+    serverNow: now.toISOString(),
+    deadlineAt: deadline ? deadline.toISOString() : null,
+    remainingSeconds: deadline
+      ? Math.floor((deadline.getTime() - now.getTime()) / 1000)
+      : null,
+  };
+}
+
+function decorate(
+  offer: NonNullable<Awaited<ReturnType<typeof loadOffer>>>,
+  now: Date = new Date()
+) {
   const base = latestActionAt(offer.sentAt, offer.followups);
-  const hours = elapsedHours(base);
+  const hours = elapsedHours(base, now);
   const mandatoryDone = offer.followups.some((f) => f.seq >= 3);
 
   // العرض المعتمد أو المرفوض مقفول: مفيش متابعة تالية، ولا مهلة 72 ساعة شغالة.
   const decided = isOfferDecided(offer.status);
   const nextSeq = decided ? null : offer.followups.length + 1;
+  const deadline = deadlineOf(offer.sentAt, offer.followups, now);
 
   return {
     ...offer,
     decided,
     elapsedHours: hours,
-    reminderDue: decided ? false : reminderDue(offer.sentAt, offer.followups),
+    reminderDue: decided ? false : reminderDue(offer.sentAt, offer.followups, now),
     mandatoryDone,
     nextSeq,
     mandatoryRemaining: decided || mandatoryDone ? 0 : Math.max(0, 3 - offer.followups.length),
+    ruleHours: RULE_HOURS,
+    ...deadline,
+    // العدّاد يقف في نفس لحظة ما تقف المهلة: قرار اتاخد، أو المتابعات
+    // الإلزامية الثلاثة اتسجلت (وقتها المهلة بتتصفّر مع كل متابعة وتنتهي
+    // بعد الثالثة). غير كده بيفضل شغال.
+    remainingSeconds: decided || mandatoryDone ? null : deadline.remainingSeconds,
+    deadlineAt: decided || mandatoryDone ? null : deadline.deadlineAt,
   };
 }
 
@@ -78,10 +114,29 @@ router.get('/', async (req, res) => {
   const offers = await prisma.offer.findMany({
     where,
     orderBy: { createdAt: 'desc' },
-    include: { lead: true, followups: true, approval: true },
+    include: {
+      lead: { include: { opportunity: { select: { id: true, name: true, status: true } } } },
+      followups: true,
+      approval: true,
+    },
   });
 
-  res.json({ success: true, data: offers });
+  // نفس توقيت الخادم لكل صفوف القائمة، حتى يحسب العدّاد على الشاشة من نفس
+  // المصدر ولا يختلف من جهاز لجهاز.
+  const now = new Date();
+  const rows = offers.map((offer) => {
+    const deadline = deadlineOf(offer.sentAt, offer.followups, now);
+    const stops = isOfferDecided(offer.status) || offer.followups.some((f) => f.seq >= 3);
+    return {
+      ...offer,
+      ruleHours: RULE_HOURS,
+      ...deadline,
+      remainingSeconds: stops ? null : deadline.remainingSeconds,
+      deadlineAt: stops ? null : deadline.deadlineAt,
+    };
+  });
+
+  res.json({ success: true, data: rows });
 });
 
 const createSchema = z.object({
@@ -158,28 +213,45 @@ router.post('/:id/send', async (req, res) => {
   }
 
   const sentAt = new Date();
-  const sentResult = await prisma.offer.updateMany({
-    where: { id: offer.id, status: 'draft' },
-    data: { sentAt, status: 'sent', lastActionAt: sentAt },
+  // الإرسال وحالة الفرصة في نفس المعاملة: الفرصة المرتبطة بالعميل تتحوّل
+  // offer_sent فتخرج من قائمة الفرص وتفضل ظاهرة في العروض، وما ينفعش يبقى
+  // العرض مُرسل والفرصة لسه مفتوحة.
+  const result = await prisma.$transaction(async (tx) => {
+    const sent = await tx.offer.updateMany({
+      where: { id: offer.id, status: 'draft' },
+      data: { sentAt, status: 'sent', lastActionAt: sentAt },
+    });
+    if (sent.count === 0) return null;
+
+    const moved = await tx.opportunity.updateMany({
+      where: { leadId: offer.leadId },
+      data: { status: 'offer_sent' },
+    });
+
+    const updated = await tx.offer.findUnique({ where: { id: offer.id } });
+    return { updated, opportunitiesMoved: moved.count };
   });
-  if (sentResult.count === 0) {
+
+  if (!result) {
     res.status(409).json({
       success: false,
       error: 'لا يمكن إرسال العرض إلا وهو في حالة مسودة.',
     });
     return;
   }
-  const updated = await prisma.offer.findUnique({ where: { id: offer.id } });
 
   await audit({
     userId: auth.userId,
     action: 'send',
     entity: 'offer',
     entityId: offer.id,
-    newValue: { sentAt: sentAt.toISOString() },
+    newValue: {
+      sentAt: sentAt.toISOString(),
+      opportunityStatus: result.opportunitiesMoved > 0 ? 'offer_sent' : null,
+    },
   });
 
-  res.json({ success: true, data: updated });
+  res.json({ success: true, data: result.updated });
 });
 
 const followupSchema = z.object({
@@ -409,6 +481,12 @@ router.post('/:id/approve', async (req, res) => {
         throw new Error('OFFER_ALREADY_DECIDED');
       }
 
+      // التعميد يسحب الفرصة من قائمة الفرص كمعتمدة، في نفس المعاملة.
+      await tx.opportunity.updateMany({
+        where: { leadId: offer.leadId },
+        data: { status: 'approved' },
+      });
+
       return saved;
     });
 
@@ -552,6 +630,12 @@ router.post('/:id/reject', async (req, res) => {
       if (guarded.count === 0) {
         throw new Error('OFFER_ALREADY_DECIDED');
       }
+
+      // الرفض يسحب الفرصة من قائمة الفرص كمرفوضة، في نفس المعاملة.
+      await tx.opportunity.updateMany({
+        where: { leadId: offer.leadId },
+        data: { status: 'rejected' },
+      });
       await tx.note.create({
         data: {
           clientName: offer.lead.clientName,

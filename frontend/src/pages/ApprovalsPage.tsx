@@ -12,6 +12,7 @@ type ApprovalRow = {
   offerId: string;
   offerNo: string;
   clientName: string;
+  opportunityName: string | null;
   phone: string;
   districtId: string;
   districtName: string;
@@ -81,7 +82,7 @@ const IconExport = () => (
 
 function downloadCsv(rows: ApprovalRow[]) {
   const header = [
-    'العميل',
+    'الفرصة',
     'العرض',
     'المبلغ المعتمد',
     'تاريخ التعميد',
@@ -93,7 +94,7 @@ function downloadCsv(rows: ApprovalRow[]) {
   const cell = (value: string) => `"${value.replace(/"/g, '""')}"`;
   const lines = rows.map((row) =>
     [
-      row.clientName,
+      row.opportunityName ?? row.clientName,
       row.offerNo,
       money(row.approvedAmount),
       formatDay(row.approvedAt),
@@ -340,7 +341,7 @@ export default function ApprovalsPage() {
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>العميل</th>
+                    <th>الفرصة</th>
                     <th>العرض</th>
                     <th>المبلغ المعتمد</th>
                     <th>تاريخ التعميد</th>
@@ -354,9 +355,9 @@ export default function ApprovalsPage() {
                     const editing = editingId === row.id;
                     return (
                       <tr key={row.id}>
-                        <td className="t-cell-strong" data-label="العميل">
-                          {row.clientName}
-                          <div className="t-hint">{row.districtName}</div>
+                        <td className="t-cell-strong" data-label="الفرصة">
+                          {row.opportunityName ?? row.clientName}
+                          <div className="t-hint">{row.clientName} · {row.districtName}</div>
                         </td>
                         <td className="t-cell-muted t-cell-nowrap" data-label="العرض">
                           <span dir="ltr">{row.offerNo}</span>
@@ -370,7 +371,7 @@ export default function ApprovalsPage() {
                                 inputMode="decimal"
                                 value={draftAmount}
                                 onChange={(event) => setDraftAmount(event.target.value)}
-                                aria-label={`المبلغ المعتمد لـ${row.clientName}`}
+                                aria-label={`المبلغ المعتمد لـ${row.opportunityName ?? row.clientName}`}
                                 style={{ maxWidth: 130 }}
                               />
                               <button
