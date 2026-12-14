@@ -15,6 +15,7 @@ type Row = {
   visitDate: string;
   result: string;
   status: OpportunityStatus;
+  hidden: boolean;
   district: { name: string };
   lead: { id: string; clientName: string } | null;
 };
@@ -49,6 +50,10 @@ const opportunitySchema = z.object({
 
 type OpportunityForm = z.infer<typeof opportunitySchema>;
 type OpportunityErrors = Partial<Record<keyof OpportunityForm, string>>;
+
+// القائمة الافتراضية تعرض الفرص المفتوحة فقط. العرض المرسل والمعتمد والمرفوض
+// انتقلت إلى قائمة العروض، وتظهر هنا عند طلب حالتها صريحة.
+const OPEN_FILTER = 'open';
 
 const STATUS_OPTIONS: Array<{ value: OpportunityStatus; label: string }> = [
   { value: 'opportunity', label: 'فرصة' },
@@ -144,6 +149,23 @@ const IconTrash = () => (
   </svg>
 );
 
+const IconEye = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+
 const IconX = () => (
   <svg
     width="16"
@@ -165,7 +187,10 @@ export default function OpportunitiesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const focusLeadId = searchParams.get('leadId');
 
-  const [status, setStatus] = useState('all');
+  const [status, setStatus] = useState(() => searchParams.get('status') ?? OPEN_FILTER);
+  // عرض المخفية: القائمة الافتراضية تخفي ما أخفاه المندوب، والزر بيعرضها لوحده
+  // حتى يقدر يرجّعها.
+  const [showHidden, setShowHidden] = useState(false);
   const { user } = useAuth();
   const [form, setForm] = useState<OpportunityForm>(emptyForm(''));
   const [errors, setErrors] = useState<OpportunityErrors>({});
@@ -196,10 +221,13 @@ export default function OpportunitiesPage() {
   const registrationDay = registrationDate.data?.date ?? localDay();
 
   const list = useQuery({
-    queryKey: ['opportunities', focusLeadId ? 'all' : status],
+    queryKey: ['opportunities', focusLeadId ? 'all' : status, showHidden],
     queryFn: async () => {
       const res = await api.get('/opportunities', {
-        params: { status: focusLeadId ? 'all' : status },
+        params: {
+          status: focusLeadId ? 'all' : status,
+          ...(showHidden ? { hidden: 'true' } : {}),
+        },
       });
       return res.data.data as { rows: Row[]; total: number; page: number; pages: number };
     },
@@ -254,6 +282,16 @@ export default function OpportunitiesPage() {
 
   const remove = useMutation({
     mutationFn: async (id: string) => api.delete(`/opportunities/${id}`),
+    onSuccess: () => {
+      setRowError(null);
+      queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => setRowError(errorMessage(err)),
+  });
+
+  const hide = useMutation({
+    mutationFn: async (id: string) => api.patch(`/opportunities/${id}/hide`),
     onSuccess: () => {
       setRowError(null);
       queryClient.invalidateQueries({ queryKey: ['opportunities'] });
@@ -350,6 +388,11 @@ export default function OpportunitiesPage() {
     remove.mutate(row.id);
   };
 
+  const handleHide = (row: Row) => {
+    setRowError(null);
+    hide.mutate(row.id);
+  };
+
   const rows = list.data?.rows ?? [];
   const visibleRows = focusLeadId ? rows.filter((row) => row.lead?.id === focusLeadId) : rows;
   const total = focusLeadId ? visibleRows.length : (list.data?.total ?? rows.length);
@@ -370,7 +413,8 @@ export default function OpportunitiesPage() {
           <div className="t-header-text">
             <h1 className="t-title">الفرص</h1>
             <p className="t-sub">
-              كل زيارة تُسجل فرصة. الفرصة تبقى فرصة حتى يطلب العميل سعرًا، فتصبح عميلًا محتملًا.
+              كل زيارة تُسجل فرصة. لما يطلب العميل سعرًا تتحول لعميل محتمل، ولما تبعت العرض
+            تنتقل الفرصة إلى قائمة العروض وتخرج من هنا.
             </p>
           </div>
         </div>
@@ -409,7 +453,8 @@ export default function OpportunitiesPage() {
         <div className="t-header-text">
           <h1 className="t-title">الفرص</h1>
           <p className="t-sub">
-            كل زيارة تُسجل فرصة. الفرصة تبقى فرصة حتى يطلب العميل سعرًا، فتصبح عميلًا محتملًا.
+            كل زيارة تُسجل فرصة. لما يطلب العميل سعرًا تتحول لعميل محتمل، ولما تبعت العرض
+            تنتقل الفرصة إلى قائمة العروض وتخرج من هنا.
           </p>
         </div>
         {!showForm && (
@@ -668,6 +713,14 @@ export default function OpportunitiesPage() {
         </div>
 
         <div className="t-card-body">
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'flex-end',
+              gap: 'var(--space-4)',
+            }}
+          >
           <div className="t-field" style={{ maxWidth: 280 }}>
             <label className="t-label" htmlFor="opp-status-filter">
               تصفية بالحالة
@@ -676,8 +729,18 @@ export default function OpportunitiesPage() {
               id="opp-status-filter"
               className="t-input"
               value={status}
-              onChange={(e) => setStatus(e.target.value)}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                const next = new URLSearchParams(searchParams);
+                if (e.target.value && e.target.value !== OPEN_FILTER) {
+                  next.set('status', e.target.value);
+                } else {
+                  next.delete('status');
+                }
+                setSearchParams(next, { replace: true });
+              }}
             >
+              <option value={OPEN_FILTER}>الفرص المفتوحة</option>
               <option value="all">كل الحالات</option>
               {STATUS_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -685,6 +748,17 @@ export default function OpportunitiesPage() {
                 </option>
               ))}
             </select>
+          </div>
+          <div className="t-field">
+            <button
+              type="button"
+              className="t-btn"
+              aria-pressed={showHidden}
+              onClick={() => setShowHidden((value) => !value)}
+            >
+              {showHidden ? 'عرض الفرص الظاهرة' : 'عرض الفرص المخفية'}
+            </button>
+          </div>
           </div>
         </div>
 
@@ -722,8 +796,14 @@ export default function OpportunitiesPage() {
 
         {!list.isError && visibleRows.length === 0 ? (
           <div className="t-empty">
-            <div className="t-empty-title">لا توجد فرص مطابقة</div>
-            <div>سجّل زيارة كفرصة، أو غيّر التصفية لعرض حالات أخرى.</div>
+            <div className="t-empty-title">
+              {showHidden ? 'لا توجد فرص مخفية' : 'لا توجد فرص مطابقة'}
+            </div>
+            <div>
+              {showHidden
+                ? 'كل الفرص ظاهرة. زر «إخفاء» في أي صف ينقل الفرصة إلى هنا.'
+                : 'سجّل زيارة كفرصة، أو غيّر التصفية لعرض حالات أخرى.'}
+            </div>
             <div className="t-empty-action">
               <button type="button" className="t-btn" onClick={openForm}>
                 <IconPlus />
@@ -750,6 +830,7 @@ export default function OpportunitiesPage() {
                     const savingStatus =
                       changeStatus.isPending && changeStatus.variables?.id === row.id;
                     const deleting = remove.isPending && remove.variables === row.id;
+                    const hiding = hide.isPending && hide.variables === row.id;
                     const linkedOffer = row.lead ? offerByLead.get(row.lead.id) : undefined;
 
                     return (
@@ -757,6 +838,7 @@ export default function OpportunitiesPage() {
                         <td className="t-cell-strong" data-label="الفرصة">
                           <div>
                             {row.name}
+                            {row.hidden && <span className="t-badge t-badge-late">مخفية</span>}
                             {row.lead && row.lead.clientName !== row.name && (
                               <div className="t-hint">{row.lead.clientName}</div>
                             )}
@@ -817,6 +899,16 @@ export default function OpportunitiesPage() {
                                 العرض
                               </Link>
                             )}
+                            <button
+                              type="button"
+                              className="t-btn t-btn-ghost t-btn-sm"
+                              onClick={() => handleHide(row)}
+                              disabled={hiding || deleting || savingStatus}
+                              aria-label={`${row.hidden ? 'إظهار' : 'إخفاء'} فرصة ${row.name}`}
+                            >
+                              <IconEye />
+                              {hiding ? 'جارٍ…' : row.hidden ? 'إظهار' : 'إخفاء'}
+                            </button>
                             <button
                               type="button"
                               className="t-btn t-btn-danger t-btn-sm"

@@ -6,6 +6,7 @@ import { isOfferDecided } from '../lib/offerStatus';
 import { formatDate, formatMoney, formatShortDate } from '../lib/format';
 import StatusBadge from '../components/StatusBadge';
 import DateField from '../components/DateField';
+import Rule72Chip from '../components/Rule72Chip';
 import '../styles/toham.css';
 
 type Offer = {
@@ -28,7 +29,12 @@ type Offer = {
     phone: string;
     districtId: string;
     district: { name: string };
+    opportunity?: { id: string; name: string; status: string } | null;
   };
+  serverNow?: string;
+  deadlineAt?: string | null;
+  remainingSeconds?: number | null;
+  ruleHours?: number;
   followups: Array<{ id: string; seq: number; date: string; text: string }>;
   approval: { approvedAmount: string; installmentsCount: number; approvedAt: string } | null;
   rejectionCategory: string | null;
@@ -38,6 +44,7 @@ type Offer = {
 type OpportunityRef = {
   id: string;
   name: string;
+  status: string;
   district: { name: string } | null;
   lead: { id: string } | null;
 };
@@ -97,6 +104,8 @@ export default function OfferDetailPage() {
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['offer', id] });
     qc.invalidateQueries({ queryKey: ['dashboard'] });
+    qc.invalidateQueries({ queryKey: ['offers'] });
+    qc.invalidateQueries({ queryKey: ['opportunities'] });
   };
 
   const send = useMutation({
@@ -148,6 +157,12 @@ export default function OfferDetailPage() {
   if (!offer.data) return null;
 
   const o = offer.data;
+  // العرض يتعرف باسم الفرصة، لا باسم العميل.
+  const opportunityName =
+    o.lead.opportunity?.name ?? opportunity.data?.name ?? o.lead.clientName;
+  const opportunityStatus = o.lead.opportunity?.status ?? opportunity.data?.status ?? null;
+  const opportunityOpen =
+    opportunityStatus === 'opportunity' || opportunityStatus === 'lead';
   // العرض المعتمد أو المرفوض مقفول: مفيش متابعة مستحقة ولا فورم متابعة إلزامية.
   const decided = o.decided ?? isOfferDecided(o.status);
   const collected = o.payments.reduce((sum, p) => sum + Number(p.amount), 0);
@@ -181,26 +196,44 @@ export default function OfferDetailPage() {
       <div className="t-header">
         <div className="t-header-text">
           <div className="t-title-row">
-            <h1 className="t-title">{o.lead.clientName}</h1>
+            <h1 className="t-title">{opportunityName}</h1>
             <StatusBadge status={o.status} />
+            <Rule72Chip
+              status={o.status}
+              sentAt={o.sentAt}
+              remainingSeconds={o.remainingSeconds}
+              ruleHours={o.ruleHours}
+            />
           </div>
           <p className="t-sub">
-            {o.offerNo} · أُرسل {o.sentAt ? formatDate(o.sentAt) : 'لم يُرسل بعد'} · قيمة العرض{' '}
-            <span className="t-num">{formatMoney(o.amount)}</span> ر.س
+            {o.offerNo} · قيمة العرض <span className="t-num">{formatMoney(o.amount)}</span> ر.س
           </p>
+          <div className="t-def">
+            <div className="t-def-item">
+              <span className="t-def-label">تاريخ الإرسال</span>
+              <span className="t-def-value t-num">
+                {o.sentAt ? formatDate(o.sentAt) : 'لم يُرسل بعد'}
+              </span>
+            </div>
+            <div className="t-def-item">
+              <span className="t-def-label">العميل</span>
+              <span className="t-def-value">{o.lead.clientName}</span>
+            </div>
+            <div className="t-def-item">
+              <span className="t-def-label">الحي</span>
+              <span className="t-def-value">{o.lead.district.name}</span>
+            </div>
+          </div>
           <p className="t-hint">
-            الفرصة:{' '}
-            {opportunity.data ? (
+            {opportunityOpen ? (
               <Link
                 to={`/opportunities?leadId=${o.lead.id}`}
                 style={{ color: 'var(--brand)', fontWeight: 700 }}
               >
-                {opportunity.data.name} · {o.lead.district.name}
+                الفرصة ما زالت في قائمة الفرص — افتحها
               </Link>
             ) : (
-              <Link to="/opportunities" style={{ color: 'var(--brand)', fontWeight: 700 }}>
-                {o.lead.district.name} · قائمة الفرص
-              </Link>
+              'الفرصة انتقلت إلى العروض، ولم تعد تظهر في قائمة الفرص.'
             )}
           </p>
         </div>

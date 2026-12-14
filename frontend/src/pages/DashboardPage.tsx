@@ -24,6 +24,7 @@ type NeedsActionRow = {
   id: string;
   type: string;
   clientName: string;
+  opportunityName?: string | null;
   districtName: string;
   status: string;
   lastActionText: string;
@@ -439,7 +440,8 @@ function OpportunityStatusChart({ counts }: { counts: OpportunityStatusCounts })
           حالة الفرص
         </h2>
         <span className="t-card-meta">
-          <span className="t-cell-num">{total}</span> فرصة
+          <span className="t-cell-num">{counts.opportunity + counts.lead}</span> فرصة مفتوحة ·{' '}
+          <span className="t-cell-num">{total - counts.opportunity - counts.lead}</span> مغلقة
         </span>
       </div>
 
@@ -899,7 +901,7 @@ export default function DashboardPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>العميل</th>
+                  <th>الفرصة</th>
                   <th>الحي</th>
                   <th>الحالة</th>
                   <th>آخر إجراء</th>
@@ -909,8 +911,8 @@ export default function DashboardPage() {
               <tbody>
                 {needsAction.map((row) => (
                   <tr key={row.id}>
-                    <td className="t-cell-strong" data-label="العميل">
-                      {row.clientName}
+                    <td className="t-cell-strong" data-label="الفرصة">
+                      {row.opportunityName ?? row.clientName}
                     </td>
                     <td className="t-cell-muted" data-label="الحي">
                       {row.districtName || '—'}
