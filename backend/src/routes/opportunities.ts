@@ -3,6 +3,7 @@ import { z } from 'zod';
 import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { audit } from '../lib/audit';
+import { saudiPhone } from '../middleware/zod.middleware';
 import {
   appTimezone,
   checkVisitDate,
@@ -190,16 +191,21 @@ router.get('/:id', async (req, res) => {
 
 const convertSchema = z.object({
   clientName: z.string().min(1, 'اسم العميل مطلوب'),
-  phone: z.string().min(9, 'جوال العميل مطلوب'),
+  phone: z.string().min(1, 'جوال العميل مطلوب'),
 });
 
-router.post('/:id/convert', async (req, res) => {
+// FR-05 / T010: the phone is checked on the way in, and the answer carries the
+// field name so the form can print the message under the phone input.
+router.post('/:id/convert', saudiPhone, async (req, res) => {
   const auth = req.auth!;
   const parsed = convertSchema.safeParse(req.body);
   if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = issue?.path[0] === 'phone' ? 'phone' : 'clientName';
     res.status(400).json({
       success: false,
-      error: parsed.error.issues[0]?.message ?? 'بيانات غير مكتملة',
+      error: issue?.message ?? 'بيانات غير مكتملة',
+      field,
     });
     return;
   }
