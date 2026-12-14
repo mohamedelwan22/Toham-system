@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { Prisma } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
-import { elapsedHours, latestActionAt, reminderDue } from '../lib/rule72';
+import { elapsedHours, reminderDue } from '../lib/rule72';
 import { clockInZone, storedDay, todayBounds } from '../lib/day';
 import { reminderState } from '../lib/districtReminder';
 
@@ -324,7 +324,7 @@ router.get('/', async (req, res) => {
     .filter((o) => reminderDue(o.sentAt, o.followups, now))
     .map((o) => ({
       offer: o,
-      hours: elapsedHours(latestActionAt(o.sentAt, o.followups), now) ?? 0,
+      hours: elapsedHours(o.sentAt, now) ?? 0,
     }))
     .sort((a, b) => b.hours - a.hours);
   for (const row of expired) {
@@ -421,7 +421,8 @@ router.get('/', async (req, res) => {
   }
 
   for (const offer of pendingOffers) {
-    const base = latestActionAt(offer.sentAt, offer.followups);
+    // مهلة الـ72 ساعة من وقت الإرسال فقط.
+    const base = offer.sentAt;
     if (!base) continue;
     const deadline = new Date(base.getTime() + 72 * HOUR);
     if (deadline < dayStart || deadline >= dayEnd) continue;

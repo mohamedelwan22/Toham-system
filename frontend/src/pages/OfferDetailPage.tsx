@@ -7,6 +7,7 @@ import { formatDate, formatMoney, formatShortDate } from '../lib/format';
 import StatusBadge from '../components/StatusBadge';
 import DateField from '../components/DateField';
 import Rule72Chip from '../components/Rule72Chip';
+import MandatoryChip from '../components/MandatoryChip';
 import '../styles/toham.css';
 
 type Offer = {
@@ -204,6 +205,7 @@ export default function OfferDetailPage() {
               remainingSeconds={o.remainingSeconds}
               ruleHours={o.ruleHours}
             />
+            <MandatoryChip status={o.status} mandatoryRemaining={o.mandatoryRemaining} />
           </div>
           <p className="t-sub">
             {o.offerNo} · قيمة العرض <span className="t-num">{formatMoney(o.amount)}</span> ر.س

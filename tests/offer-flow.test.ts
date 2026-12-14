@@ -364,3 +364,36 @@ describe('عدّادات لوحة التحكم تتفق مع القوائم', ()
     expect(counts.rejected).toBeGreaterThan(0);
   });
 });
+
+describe('المتابعة لا تعيد ضبط المهلة', () => {
+  it('العدّاد يفضل من وقت الإرسال، والمتابعات ليها عدّادها', async () => {
+    const { offerId } = await opportunityWithDraftOffer(`متابعة بلا تصفير ${RUN_ID}`);
+    expect((await sendOffer(offerId)).status).toBe(200);
+
+    const before = await call('GET', `/api/offers/${offerId}`, { token });
+    const beforeData = before.body.data as { remainingSeconds: number; mandatoryRemaining: number };
+    expect(beforeData.mandatoryRemaining).toBe(3);
+
+    const followup = await call('POST', `/api/offers/${offerId}/followups`, {
+      token,
+      body: { text: 'اتصلت بالعميل، طلب مراجعة السعر', date: registrationDay() },
+    });
+    expect(followup.status).toBe(201);
+
+    const after = await call('GET', `/api/offers/${offerId}`, { token });
+    const afterData = after.body.data as {
+      remainingSeconds: number;
+      mandatoryRemaining: number;
+      sentAt: string;
+      deadlineAt: string;
+    };
+
+    // المهلة لم تتصفّر: الباقي لسه محسوب من وقت الإرسال.
+    expect(afterData.mandatoryRemaining).toBe(2);
+    expect(
+      Math.abs(Date.parse(afterData.deadlineAt) - (Date.parse(afterData.sentAt) + 72 * 60 * 60 * 1000))
+    ).toBeLessThan(1000);
+    expect(afterData.remainingSeconds).toBeLessThanOrEqual(beforeData.remainingSeconds);
+    expect(afterData.remainingSeconds).toBeGreaterThan(72 * 60 * 60 - 120);
+  });
+});
