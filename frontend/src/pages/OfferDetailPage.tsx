@@ -463,7 +463,7 @@ export default function OfferDetailPage() {
           <h2 className="t-card-title">القرار</h2>
         </div>
 
-        <div className="t-card-body">
+        <div className="t-card-body t-stack">
           {decided ? (
             <div className="t-stack">
               <div className="t-def">
@@ -552,7 +552,7 @@ export default function OfferDetailPage() {
                 </button>
               </div>
 
-              <div className="t-card-section-head" style={{ marginTop: 'var(--space-2)' }}>
+              <div className="t-card-section-head">
                 <h3 className="t-card-section-title">رفض العرض</h3>
               </div>
               <div className="t-form-grid">
