@@ -117,12 +117,29 @@ model District {
   status           DistrictStatus @default(targeted)
   createdAt        DateTime       @default(now())
 
-  rep           Rep           @relation(fields: [repId], references: [id])
+  rep           Rep              @relation(fields: [repId], references: [id])
   opportunities Opportunity[]
   leads         Lead[]
+  reminder      DistrictReminder?
 
   @@index([repId])
   @@map("districts")
+}
+
+/// FR-01 / T020: one reminder per district, scheduled for 6:00 AM on the
+/// planned visit day. The state (upcoming / due / late / done) is derived from
+/// scheduledFor and doneAt at read time, so nothing has to run at 6:00 AM.
+model DistrictReminder {
+  id           String    @id @default(uuid())
+  districtId   String    @unique
+  scheduledFor DateTime
+  doneAt       DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  district District @relation(fields: [districtId], references: [id], onDelete: Cascade)
+
+  @@map("district_reminders")
 }
 
 model Opportunity {
