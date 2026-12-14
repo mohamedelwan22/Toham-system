@@ -268,10 +268,26 @@ export default function ApprovalsPage() {
         }}
       >
         {[
-          { label: 'عدد المشاريع المعتمدة', value: <span className="t-cell-num">{summary.count}</span> },
-          { label: 'إجمالي المعتمد', value: <span className="t-cell-num">{money(summary.approvedTotal)}</span> },
-          { label: 'محصّل', value: <span className="t-cell-num">{money(summary.collectedTotal)}</span> },
-          { label: 'متبقّي', value: <span className="t-cell-num">{money(summary.remainingTotal)}</span> },
+          {
+            label: 'عدد المشاريع المعتمدة',
+            value: <span className="t-cell-num">{summary.count}</span>,
+            unit: '',
+          },
+          {
+            label: 'إجمالي المعتمد',
+            value: <span className="t-cell-num">{money(summary.approvedTotal)}</span>,
+            unit: 'ر.س',
+          },
+          {
+            label: 'محصّل',
+            value: <span className="t-cell-num">{money(summary.collectedTotal)}</span>,
+            unit: 'ر.س',
+          },
+          {
+            label: 'متبقّي',
+            value: <span className="t-cell-num">{money(summary.remainingTotal)}</span>,
+            unit: 'ر.س',
+          },
         ].map((item) => (
           <div
             key={item.label}
@@ -286,7 +302,8 @@ export default function ApprovalsPage() {
                 lineHeight: 1.3,
               }}
             >
-              {item.value} <small>ر.س</small>
+              {item.value}
+              {item.unit ? <small> {item.unit}</small> : null}
             </div>
           </div>
         ))}
@@ -341,7 +358,7 @@ export default function ApprovalsPage() {
                           {row.clientName}
                           <div className="t-hint">{row.districtName}</div>
                         </td>
-                        <td className="t-cell-muted" data-label="العرض">
+                        <td className="t-cell-muted t-cell-nowrap" data-label="العرض">
                           <span dir="ltr">{row.offerNo}</span>
                         </td>
                         <td className="t-cell-num t-cell-nowrap" data-label="المبلغ المعتمد">
