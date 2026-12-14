@@ -154,6 +154,7 @@ export default function OpportunitiesPage() {
       setConvertFor(null);
       setClient({ clientName: '', phone: '' });
       queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
 
