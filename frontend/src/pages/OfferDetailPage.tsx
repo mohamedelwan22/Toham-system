@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../lib/api';
 import { isOfferDecided } from '../lib/offerStatus';
 import StatusBadge from '../components/StatusBadge';
+import DateField from '../components/DateField';
 
 type Offer = {
   id: string;
@@ -240,7 +241,7 @@ export default function OfferDetailPage() {
             </div>
             <div className="field" style={{ maxWidth: 190 }}>
               <label>تاريخ المتابعة</label>
-              <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+              <DateField value={date} onChange={(e) => setDate(e.target.value)} />
             </div>
             <div style={{ display: 'flex', gap: 9 }}>
               <button
@@ -393,8 +394,7 @@ export default function OfferDetailPage() {
             </div>
             <div className="field">
               <label>التاريخ</label>
-              <input
-                type="date"
+              <DateField
                 value={payment.date}
                 onChange={(e) => setPayment({ ...payment, date: e.target.value })}
               />
