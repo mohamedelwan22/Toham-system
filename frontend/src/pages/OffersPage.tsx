@@ -297,9 +297,18 @@ export default function OffersPage() {
     setSearchParams(next, { replace: true });
   };
 
+  // FR-23: the period, the district and the status are filtered by the API, so
+  // what the list shows is what the server holds for that filter, not whatever
+  // happened to be loaded. The client-side pass below stays as a guard and adds
+  // the free-text search, which the API does not do.
   const offers = useQuery({
-    queryKey: ['offers'],
-    queryFn: async () => (await api.get('/offers')).data.data as OfferRow[],
+    queryKey: ['offers', status, districtId, from, to],
+    queryFn: async () =>
+      (
+        await api.get('/offers', {
+          params: { status, districtId, from, to },
+        })
+      ).data.data as OfferRow[],
   });
 
   const districts = useQuery({
@@ -817,7 +826,7 @@ export default function OffersPage() {
       </div>
 
       <p className="t-hint">
-        التصفية تعمل على العروض المحمّلة، والفلاتر محفوظة في عنوان الصفحة فتبقى عند التنقل بين
+        الفترة والحي والحالة تُفلتر على الخادم، والفلاتر محفوظة في عنوان الصفحة فتبقى عند التنقل بين
         الشاشات.
       </p>
     </div>
