@@ -1,77 +1,50 @@
-// Saudi phone validation regex per BR-05 and PRD
-// /^(?:05|9665|\+9665)\d{8}$/
-// Normalizes +9665 and 9665 to 05 before saving
-export const SAUDI_PHONE_REGEX = /^(?:05|9665|\+9665)\d{8}$/;
+// FR-05 / T010 — Saudi phone validation, enforced on the API.
+//
+// The PRD asks only for a number "بصيغة سعودية" (in Saudi format). A Saudi
+// mobile is 05xxxxxxxx nationally, or 9665xxxxxxxx / +9665xxxxxxxx written
+// internationally; every Saudi mobile range starts 05, so those three shapes
+// are the ones accepted, and the two international ones are normalised to
+// 05xxxxxxxx before anything is stored.
+export const SAUDI_PHONE_REGEX = /^(?:05\d{8}|9665\d{8}|\+9665\d{8})$/;
 
-/**
- * Normalizes a Saudi phone number to the internal format (05...).
- * Strips +9665 or 9665 prefix and prepends 05.
- */
+export const PHONE_INVALID_MESSAGE =
+  'رقم الجوال غير صالح. اكتب رقمًا سعوديًا من 10 أرقام يبدأ بـ 05، أو بصيغة 9665 أو ‎+9665.';
+
+/** Normalises 9665… and +9665… to 05…, and strips spaces and dashes. */
 export function normalizeSaudiPhone(phone: string): string {
-  // Remove any whitespace
-  const cleaned = phone.trim().replace(/\s/g, '');
-
-  // If already starts with 05, return as-is
-  if (/^05\d{8}$/.test(cleaned)) {
-    return cleaned;
-  }
-
-  // If starts with 9665 (without +), normalize to 05...
-  if (/^9665\d{8}$/.test(cleaned)) {
-    return '05' + cleaned.slice(4);
-  }
-
-  // If starts with +9665, normalize to 05...
-  if (/^\+9665\d{8}$/.test(cleaned)) {
-    return '05' + cleaned.slice(5);
-  }
-
-  // If matches the full international format, extract and normalize
-  const match = cleaned.match(/^\+9665\d{8}$/);
-  if (match) {
-    return '05' + cleaned.slice(5);
-  }
-
+  const cleaned = String(phone ?? '')
+    .trim()
+    .replace(/[\s-]/g, '');
+  if (/^05\d{8}$/.test(cleaned)) return cleaned;
+  if (/^9665\d{8}$/.test(cleaned)) return `05${cleaned.slice(4)}`;
+  if (/^\+9665\d{8}$/.test(cleaned)) return `05${cleaned.slice(5)}`;
   return cleaned;
 }
 
-/**
- * Validates a Saudi phone number using the official regex.
- * Returns the normalized phone number if valid, or null if invalid.
- */
+/** The stored form (05…) when the number is a Saudi mobile, otherwise null. */
 export function validateSaudiPhone(phone: string): string | null {
   const normalized = normalizeSaudiPhone(phone);
-  if (/^05\d{8}$/.test(normalized)) {
-    return normalized;
-  }
-  return null;
+  return /^05\d{8}$/.test(normalized) ? normalized : null;
 }
 
 /**
- * Zod middleware validator for Saudi phone numbers.
- * Accepts: 05... , 9665... , +9665...
- * Normalizes and stores as 05...
+ * Express middleware: refuses an invalid phone with the message the form shows
+ * under the field, and hands the route the normalised value.
  */
-export function saudiPhone(zodSchema: any) {
-  return (req: any, res: any, next: any) => {
-    const phone = req.body?.phone ?? req.body?.Phone ?? req.body?.phoneNumber;
+export function saudiPhone(req: any, res: any, next: any) {
+  const raw = req.body?.phone ?? req.body?.Phone ?? req.body?.phoneNumber;
 
-    if (!phone) {
-      // Let the schema validation handle missing required fields
-      return next();
-    }
+  if (raw === undefined || raw === null || raw === '') {
+    // A missing phone is a required-field error, which the route's schema owns.
+    return next();
+  }
 
-    const validated = validateSaudiPhone(phone);
-    if (!validated) {
-      res.status(400).json({
-        success: false,
-        error: 'رقم الجوال غير صالح. يجب أن يبدأ بـ 05 أو 9665 أو +9665 ويحتوي على 10 أرقام.',
-      });
-      return;
-    }
+  const validated = validateSaudiPhone(String(raw));
+  if (!validated) {
+    res.status(400).json({ success: false, error: PHONE_INVALID_MESSAGE, field: 'phone' });
+    return;
+  }
 
-    // Replace the phone value with the normalized version
-    req.body.phone = validated;
-    next();
-  };
+  req.body.phone = validated;
+  next();
 }
