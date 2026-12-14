@@ -12,6 +12,14 @@ type MonthlyPoint = { year: number; month: number; label: string; approved: numb
 
 type OfferStatusCounts = { draft: number; pending: number; approved: number; rejected: number };
 
+type OpportunityStatusCounts = {
+  opportunity: number;
+  lead: number;
+  offer_sent: number;
+  approved: number;
+  rejected: number;
+};
+
 type NeedsActionRow = {
   id: string;
   type: string;
@@ -63,6 +71,7 @@ type DashboardData = {
   approvedDeltaPercent?: number | null;
   monthlyApproved?: MonthlyPoint[];
   offerStatusCounts?: OfferStatusCounts;
+  opportunityStatusCounts?: OpportunityStatusCounts;
   needsAction?: NeedsActionRow[];
   todaysWork?: TodayWorkRow[];
   repsToday?: RepTodayRow[];
@@ -403,6 +412,103 @@ function OfferStatusChart({ counts }: { counts: OfferStatusCounts }) {
   );
 }
 
+/* حالة الفرص: five labelled figures, each with its count and a bar whose
+   length is proportional to the largest figure. Colour follows the stage of
+   the opportunity, and every bar carries its Arabic label, so colour is never
+   the only signal. */
+function OpportunityStatusChart({ counts }: { counts: OpportunityStatusCounts }) {
+  const rows = [
+    {
+      key: 'opportunity',
+      label: 'فرصة',
+      value: counts.opportunity,
+      colour: 'var(--text-faint)',
+    },
+    { key: 'lead', label: 'عميل محتمل', value: counts.lead, colour: 'var(--text-muted)' },
+    { key: 'offer_sent', label: 'عرض مرسل', value: counts.offer_sent, colour: 'var(--warn)' },
+    { key: 'approved', label: 'معتمد', value: counts.approved, colour: 'var(--ok)' },
+    { key: 'rejected', label: 'مرفوض', value: counts.rejected, colour: 'var(--danger)' },
+  ];
+  const max = rows.reduce((m, r) => Math.max(m, r.value), 0);
+  const total = rows.reduce((sum, r) => sum + r.value, 0);
+
+  return (
+    <section className="t-card" aria-labelledby="chart-opportunity-title">
+      <div className="t-card-head">
+        <h2 className="t-card-title" id="chart-opportunity-title">
+          حالة الفرص
+        </h2>
+        <span className="t-card-meta">
+          <span className="t-cell-num">{total}</span> فرصة
+        </span>
+      </div>
+
+      <div className="t-card-body">
+        {total === 0 ? (
+          <div className="t-empty">
+            <div className="t-empty-title">لا توجد فرص بعد</div>
+            <div>سجّل أول فرصة من شاشة الفرص ليظهر هنا.</div>
+          </div>
+        ) : (
+          <ul
+            style={{
+              listStyle: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 'var(--space-3)',
+            }}
+          >
+            {rows.map((row) => (
+              <li
+                key={row.key}
+                style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'baseline',
+                    justifyContent: 'space-between',
+                    gap: 'var(--space-3)',
+                  }}
+                >
+                  <span style={{ fontSize: 'var(--text-15)' }}>{row.label}</span>
+                  <span
+                    className="t-cell-num"
+                    style={{ fontWeight: 'var(--weight-bold)', fontSize: 'var(--text-15)' }}
+                  >
+                    {row.value}
+                  </span>
+                </div>
+                <div
+                  style={{
+                    height: '8px',
+                    background: 'var(--surface-muted)',
+                    borderRadius: 'var(--radius-sm)',
+                    overflow: 'hidden',
+                  }}
+                  role="presentation"
+                >
+                  <div
+                    style={{
+                      width:
+                        max > 0 && row.value > 0
+                          ? `${Math.max((row.value / max) * 100, 4)}%`
+                          : '0%',
+                      height: '100%',
+                      background: row.colour,
+                      borderRadius: 'var(--radius-sm)',
+                    }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
 /* ---------------------------------------------------------------- page */
 
 const PERIOD_YEARS_BACK = 3;
@@ -555,6 +661,13 @@ export default function DashboardPage() {
     approved: 0,
     rejected: 0,
   };
+  const opportunityCounts: OpportunityStatusCounts = data.opportunityStatusCounts ?? {
+    opportunity: 0,
+    lead: 0,
+    offer_sent: 0,
+    approved: 0,
+    rejected: 0,
+  };
   const todaysWork = data.todaysWork ?? [];
   const needsAction = data.needsAction ?? [];
   const repsToday = data.repsToday ?? [];
@@ -691,6 +804,7 @@ export default function DashboardPage() {
       >
         <MonthlyApprovedChart points={monthly} />
         <OfferStatusChart counts={statusCounts} />
+        <OpportunityStatusChart counts={opportunityCounts} />
       </div>
 
       <section className="t-card" aria-labelledby="today-work-title">
