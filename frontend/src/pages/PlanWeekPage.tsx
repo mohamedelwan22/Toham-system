@@ -10,6 +10,9 @@ interface District {
   targetDate: string | null;
   plannedVisitDate: string | null;
   repId: string | null;
+  /** upcoming / due / late / done, decided by the API from the reminder. */
+  reminderStatus?: string | null;
+  reminder?: { scheduledFor: string; doneAt: string | null } | null;
 }
 
 export default function PlanWeekPage() {
@@ -21,8 +24,8 @@ export default function PlanWeekPage() {
     },
   });
 
-  if (isLoading) return <div>Loading districts...</div>;
-  if (error) return <div>Error loading districts</div>;
+  if (isLoading) return <div className="t-hint">جارٍ تحميل الأحياء…</div>;
+  if (error) return <div className="t-hint">تعذر تحميل الأحياء.</div>;
 
   return <PlanWeekScreen districts={districts ?? []} />;
 }
