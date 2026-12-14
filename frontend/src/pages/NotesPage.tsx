@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import '../styles/toham.css';
 
 interface Note {
   id: string;
@@ -22,6 +23,78 @@ interface NoteFormValues {
   reminderDate: string;
 }
 
+const emptyForm = (): NoteFormValues => ({
+  clientName: '',
+  phone: '',
+  requiredAction: '',
+  reminderDate: new Date().toISOString().slice(0, 10),
+});
+
+const noteCount = (n: number) =>
+  n === 1 ? 'ملاحظة واحدة' : n === 2 ? 'ملاحظتان' : `${n} ملاحظات`;
+
+// Dates are shown Gregorian, Latin digits, dd/MM/yyyy, matching the date inputs.
+const formatDate = (value: string | Date) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${day}/${month}/${date.getFullYear()}`;
+};
+
+function serverError(err: unknown, fallback: string): string {
+  const e = err as { response?: { data?: { error?: string } } };
+  return e?.response?.data?.error ?? fallback;
+}
+
+const IconPlus = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+const IconCheck = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M20 6 9 17l-5-5" />
+  </svg>
+);
+
+const IconTrash = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+  </svg>
+);
+
 export default function NotesPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -36,24 +109,19 @@ export default function NotesPage() {
   });
 
   const [formOpen, setFormOpen] = useState(false);
-  const [formData, setFormData] = useState<NoteFormValues>({
-    clientName: '',
-    phone: '',
-    requiredAction: '',
-    reminderDate: new Date().toISOString().slice(0, 10),
-  });
+  const [formData, setFormData] = useState<NoteFormValues>(emptyForm());
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleInputChange = (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setFormData({
       ...formData,
       [e.target.name]: e.target.value,
     });
   };
 
-  const handleAddNote = async (e: React.FormEvent) => {
+  const handleAddNote = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      const note = await api.post('/notes', {
+      await api.post('/notes', {
         clientName: formData.clientName,
         phone: formData.phone,
         requiredAction: formData.requiredAction,
@@ -62,14 +130,9 @@ export default function NotesPage() {
       });
       queryClient.invalidateQueries({ queryKey: ['notes'] });
       setFormOpen(false);
-      setFormData({
-        clientName: '',
-        phone: '',
-        requiredAction: '',
-        reminderDate: new Date().toISOString().slice(0, 10),
-      });
-    } catch (err: any) {
-      alert(err?.response?.data?.error || 'Error creating note');
+      setFormData(emptyForm());
+    } catch (err) {
+      alert(serverError(err, 'تعذر إنشاء الملاحظة'));
     }
   };
 
@@ -78,162 +141,267 @@ export default function NotesPage() {
       await api.patch(`/notes/${noteId}/done`, {});
       queryClient.invalidateQueries({ queryKey: ['notes'] });
     } catch (err) {
-      alert('Error updating note');
+      alert('تعذر تحديث الملاحظة');
     }
   };
 
   const handleDeleteNote = async (noteId: string) => {
-    if (!confirm('Are you sure you want to delete this note?')) return;
+    if (!confirm('هل تريد حذف هذه الملاحظة؟ لا يمكن التراجع عن الحذف.')) return;
     try {
       await api.delete(`/notes/${noteId}`);
       queryClient.invalidateQueries({ queryKey: ['notes'] });
     } catch (err) {
-      alert('Error deleting note');
+      alert('تعذر حذف الملاحظة');
     }
   };
 
-  if (isLoading) return <p>Loading...</p>;
-  if (error) return <p className="err">Error loading notes</p>;
+  if (isLoading) {
+    return (
+      <div className="t-page" aria-busy="true">
+        <div className="t-header">
+          <div className="t-header-text">
+            <h1 className="t-title">الملاحظات</h1>
+            <p className="t-sub">متابعات العملاء وتواريخ تذكيرها.</p>
+          </div>
+        </div>
+
+        <div className="t-card">
+          <div className="t-card-head">
+            <span className="t-skeleton t-skeleton-title" />
+          </div>
+          <div className="t-table-wrap">
+            <table className="t-table">
+              <tbody>
+                {[0, 1, 2, 3, 4].map((row) => (
+                  <tr key={row}>
+                    {[0, 1, 2, 3, 4].map((cell) => (
+                      <td key={cell}>
+                        <span
+                          className={`t-skeleton ${
+                            cell > 2 ? 't-skeleton-cell-sm' : 't-skeleton-cell'
+                          }`}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) return <p className="t-error">تعذر تحميل الملاحظات</p>;
 
   const safeNotes = notes ?? [];
 
   return (
-    <div style={{ padding: '20px', fontFamily: 'inherit' }}>
-      <h3 style={{ margin: '0 0 16px 0' }}>Notes</h3>
-
-      {/* Add Note Form */}
-      {formOpen ? (
-        <div style={{ margin: '16px 0', padding: '16px', background: '#f5f5f5' }}>
-          <h4>Add Note</h4>
-          <form onSubmit={handleAddNote} style={{ margin: '16px 0' }}>
-            <input
-              placeholder='Client Name'
-              value={formData.clientName}
-              onChange={handleInputChange}
-              name="clientName"
-              style={{ width: '100%', padding: '8px', margin: '4px 0' }}
-              required
-            />
-            <input
-              placeholder='Phone'
-              value={formData.phone}
-              onChange={handleInputChange}
-              name="phone"
-              type="tel"
-              minLength={9}
-              inputMode="tel"
-              style={{ width: '100%', padding: '8px', margin: '4px 0' }}
-              required
-            />
-            <input
-              placeholder='Required Action'
-              value={formData.requiredAction}
-              onChange={handleInputChange}
-              name="requiredAction"
-              style={{ width: '100%', padding: '8px', margin: '4px 0' }}
-              required
-            />
-            <input
-              placeholder='Reminder Date'
-              value={formData.reminderDate}
-              onChange={handleInputChange}
-              name="reminderDate"
-              type="date"
-              style={{ width: '100%', padding: '8px', margin: '4px 0' }}
-              required
-            />
-            <button type="submit" style={{ padding: '8px 16px' }}>Save</button>
-            <button type="button" onClick={() => setFormOpen(false)} style={{ padding: '8px 16px', marginLeft: '8px' }}>
-              Cancel
-            </button>
-          </form>
+    <div className="t-page">
+      <div className="t-header">
+        <div className="t-header-text">
+          <h1 className="t-title">الملاحظات</h1>
+          <p className="t-sub">متابعات العملاء وتواريخ تذكيرها.</p>
         </div>
-      ) : (
-        <button style={{ padding: '8px 16px' }} onClick={() => setFormOpen(true)}>
-          Add Note
-        </button>
+        {!formOpen && (
+          <div className="t-actions">
+            <button type="button" className="t-btn t-btn-primary" onClick={() => setFormOpen(true)}>
+              <IconPlus />
+              إضافة ملاحظة
+            </button>
+          </div>
+        )}
+      </div>
+
+      {formOpen && (
+        <form className="t-card t-reveal" onSubmit={handleAddNote}>
+          <div className="t-card-head">
+            <h2 className="t-card-title">ملاحظة جديدة</h2>
+          </div>
+
+          <div className="t-card-body">
+            <div className="t-form-grid">
+              <div className="t-field">
+                <label className="t-label" htmlFor="note-client">
+                  اسم العميل
+                  <span className="t-required" aria-hidden="true">
+                    *
+                  </span>
+                </label>
+                <input
+                  id="note-client"
+                  className="t-input"
+                  name="clientName"
+                  value={formData.clientName}
+                  onChange={handleInputChange}
+                  required
+                />
+              </div>
+
+              <div className="t-field">
+                <label className="t-label" htmlFor="note-phone">
+                  الجوال
+                  <span className="t-required" aria-hidden="true">
+                    *
+                  </span>
+                </label>
+                <input
+                  id="note-phone"
+                  className="t-input"
+                  name="phone"
+                  type="tel"
+                  minLength={9}
+                  inputMode="tel"
+                  dir="ltr"
+                  value={formData.phone}
+                  onChange={handleInputChange}
+                  required
+                />
+              </div>
+
+              <div className="t-field t-field-wide">
+                <label className="t-label" htmlFor="note-action">
+                  الإجراء المطلوب
+                  <span className="t-required" aria-hidden="true">
+                    *
+                  </span>
+                </label>
+                <textarea
+                  id="note-action"
+                  className="t-input t-textarea"
+                  name="requiredAction"
+                  rows={4}
+                  value={formData.requiredAction}
+                  onChange={handleInputChange}
+                  required
+                />
+              </div>
+
+              <div className="t-field">
+                <label className="t-label" htmlFor="note-date">
+                  تاريخ التذكير
+                  <span className="t-required" aria-hidden="true">
+                    *
+                  </span>
+                </label>
+                <input
+                  id="note-date"
+                  className="t-input"
+                  name="reminderDate"
+                  type="date"
+                  dir="ltr"
+                  value={formData.reminderDate}
+                  onChange={handleInputChange}
+                  required
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="t-card-foot">
+            <button type="button" className="t-btn t-btn-ghost" onClick={() => setFormOpen(false)}>
+              إلغاء
+            </button>
+            <button type="submit" className="t-btn t-btn-primary">
+              حفظ
+            </button>
+          </div>
+        </form>
       )}
 
-      {/* Notes List */}
-      <div style={{ margin: '16px 0' }}>
+      <div className="t-card">
+        <div className="t-card-head">
+          <h2 className="t-card-title">قائمة الملاحظات</h2>
+          <span className="t-card-meta">{noteCount(safeNotes.length)}</span>
+        </div>
+
         {safeNotes.length === 0 ? (
-          <p>No notes</p>
+          <div className="t-empty">
+            <div className="t-empty-title">لا توجد ملاحظات بعد</div>
+            <div>سجّل متابعة عميل مع تاريخ تذكير، وستظهر هنا مرتّبة بالأقرب موعدًا.</div>
+            <div className="t-empty-action">
+              <button type="button" className="t-btn" onClick={() => setFormOpen(true)}>
+                <IconPlus />
+                إضافة ملاحظة
+              </button>
+            </div>
+          </div>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid #ddd' }}>
-                <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'left' }}>Client</th>
-                <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'right' }}>Phone</th>
-                <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'right' }}>Reminder Date</th>
-                <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'center' }}>Status</th>
-                <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'center' }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {safeNotes.map((note) => {
-                const due = new Date(note.reminderDate);
-                due.setHours(0, 0, 0, 0);
-                const today = new Date();
-                today.setHours(0, 0, 0, 0);
-                const isLate = due < today;
-                return (
-                <tr key={note.id} style={{ borderBottom: '1px solid #ddd' }}>
-                  <td style={{ padding: '8px' }}>{note.clientName}</td>
-                  <td style={{ padding: '8px', textAlign: 'right' }}>{note.phone}</td>
-                  <td style={{ padding: '8px', textAlign: 'right' }}>
-                    {new Date(note.reminderDate).toLocaleDateString('ar-SA')}
-                  </td>
-                  <td style={{ padding: '8px', textAlign: 'center' }}>
-                    <span
-                      style={{
-                        padding: '4px 8px',
-                        borderRadius: '4px',
-                        color: note.status === 'done' ? 'green' : isLate ? 'red' : 'orange',
-                        background:
-                          note.status === 'done'
-                            ? 'lightgreen'
-                          : isLate
-                            ? 'lightcoral'
-                          : 'lightyellow',
-                      }}
-                    >
-                      {note.status === 'done' ? 'done' : isLate ? 'late' : 'upcoming'}
-                    </span>
-                  </td>
-                  <td style={{ padding: '8px', textAlign: 'center' }}>
-                    <button
-                      onClick={() => handleMarkDone(note.id)}
-                      style={{
-                        padding: '4px 8px',
-                        background: note.status === 'done' ? '#ccc' : '#4CAF50',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '4px',
-                        cursor: note.status === 'done' ? 'not-allowed' : 'pointer',
-                      }}
-                    >
-                      {note.status === 'done' ? 'Done' : 'Mark Done'}
-                    </button>
-                    <button
-                      onClick={() => handleDeleteNote(note.id)}
-                      style={{
-                        padding: '4px 8px',
-                        background: '#f44336',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '4px',
-                        cursor: 'pointer',
-                        marginLeft: '4px',
-                      }}
-                    >
-                      Delete
-                    </button>
-                  </td>
+          <div className="t-table-wrap">
+            <table className="t-table">
+              <thead>
+                <tr>
+                  <th>العميل</th>
+                  <th>الجوال</th>
+                  <th>الإجراء المطلوب</th>
+                  <th>تاريخ التذكير</th>
+                  <th>الحالة</th>
+                  <th className="t-col-actions">إجراءات</th>
                 </tr>
-                );
-              })}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {safeNotes.map((note) => {
+                  const due = new Date(note.reminderDate);
+                  due.setHours(0, 0, 0, 0);
+                  const today = new Date();
+                  today.setHours(0, 0, 0, 0);
+                  const isLate = due < today;
+                  const isDone = note.status === 'done';
+                  const badgeClass = isDone
+                    ? 't-badge t-badge-done'
+                    : isLate
+                      ? 't-badge t-badge-late'
+                      : 't-badge t-badge-upcoming';
+
+                  return (
+                    <tr key={note.id}>
+                      <td className="t-cell-strong" data-label="العميل">
+                        {note.clientName}
+                      </td>
+                      <td className="t-cell-num" data-label="الجوال">
+                        <span dir="ltr">{note.phone}</span>
+                      </td>
+                      <td className="t-cell-muted t-cell-block" data-label="الإجراء المطلوب">
+                        {note.requiredAction}
+                      </td>
+                      <td className="t-cell-muted t-cell-nowrap" data-label="تاريخ التذكير">
+                        {formatDate(note.reminderDate)}
+                      </td>
+                      <td data-label="الحالة">
+                        <span className={badgeClass}>
+                          {isDone ? 'منتهي' : isLate ? 'متأخر' : 'قريب'}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="t-row-actions">
+                          <button
+                            type="button"
+                            className="t-btn t-btn-sm"
+                            onClick={() => handleMarkDone(note.id)}
+                            disabled={isDone}
+                            aria-label={`تعليم ملاحظة ${note.clientName} كمنتهية`}
+                          >
+                            <IconCheck />
+                            {isDone ? 'منتهي' : 'تعليم كمنتهي'}
+                          </button>
+                          <button
+                            type="button"
+                            className="t-btn t-btn-danger t-btn-sm"
+                            onClick={() => handleDeleteNote(note.id)}
+                            aria-label={`حذف ملاحظة ${note.clientName}`}
+                          >
+                            <IconTrash />
+                            حذف
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
