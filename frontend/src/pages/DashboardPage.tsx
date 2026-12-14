@@ -153,16 +153,7 @@ function KpiCard({
   children?: ReactNode;
 }) {
   return (
-    <div
-      className="t-card"
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 'var(--space-2)',
-        padding: 'var(--space-4) var(--space-5)',
-        minWidth: 0,
-      }}
-    >
+    <div className="t-card t-kpi">
       <div className="t-label">{label}</div>
       <div
         style={{
@@ -238,7 +229,7 @@ function MonthlyApprovedChart({ points }: { points: MonthlyPoint[] }) {
               >
                 {points.map((point) => {
                   const ratio = max > 0 ? point.approved / max : 0;
-                  const showValue = ratio >= 0.7;
+                  const showValue = point.approved > 0;
                   const label = `${point.label}: ${money(point.approved)} ر.س`;
                   return (
                     <div
@@ -610,13 +601,7 @@ export default function DashboardPage() {
     return (
       <div className="t-page" aria-busy="true">
         {header}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
-            gap: 'var(--space-4)',
-          }}
-        >
+        <div className="t-kpi-grid">
           {[0, 1, 2, 3, 4, 5].map((card) => (
             <div className="t-card" key={card} style={{ padding: 'var(--space-4)' }}>
               <span className="t-skeleton t-skeleton-cell-sm" />
@@ -680,13 +665,7 @@ export default function DashboardPage() {
     <div className="t-page">
       {header}
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
-          gap: 'var(--space-4)',
-        }}
-      >
+      <div className="t-kpi-grid">
         <KpiCard
           label="المبلغ المعتمد"
           value={<Money value={data.approvedTotal} />}
@@ -851,7 +830,7 @@ export default function DashboardPage() {
               <tbody>
                 {todaysWork.map((row) => (
                   <tr key={row.id}>
-                    <td data-label="النوع">
+                    <td className="t-cell-meta" data-label="النوع">
                       <span
                         className="t-badge"
                         style={{
@@ -863,14 +842,14 @@ export default function DashboardPage() {
                         {WORK_TYPE_LABELS[row.type] ?? row.type}
                       </span>
                     </td>
-                    <td className="t-cell-block" data-label="العميل أو الحي">
+                    <td className="t-cell-name" data-label="العميل أو الحي">
                       <div className="t-cell-strong">{row.title}</div>
                       {row.subtitle && <div className="t-cell-muted">{row.subtitle}</div>}
                     </td>
-                    <td className="t-cell-muted t-cell-nowrap" data-label="الموعد">
+                    <td className="t-cell-date" data-label="الموعد">
                       {row.time}
                     </td>
-                    <td data-label="الحالة">
+                    <td className="t-cell-status" data-label="الحالة">
                       <WorkStatusBadge status={row.status} />
                     </td>
                   </tr>
@@ -911,19 +890,19 @@ export default function DashboardPage() {
               <tbody>
                 {needsAction.map((row) => (
                   <tr key={row.id}>
-                    <td className="t-cell-strong" data-label="الفرصة">
+                    <td className="t-cell-name" data-label="الفرصة">
                       {row.opportunityName ?? row.clientName}
                     </td>
-                    <td className="t-cell-muted" data-label="الحي">
+                    <td className="t-cell-meta" data-label="الحي">
                       {row.districtName || '—'}
                     </td>
-                    <td data-label="الحالة">
+                    <td className="t-cell-status" data-label="الحالة">
                       <StatusBadge status={row.status} />
                     </td>
-                    <td className="t-cell-muted t-cell-nowrap" data-label="آخر إجراء">
+                    <td className="t-cell-date" data-label="آخر إجراء">
                       {row.lastActionText}
                     </td>
-                    <td data-label="المطلوب">
+                    <td className="t-cell-meta" data-label="المطلوب">
                       <span
                         className="t-badge"
                         style={{
@@ -967,7 +946,7 @@ export default function DashboardPage() {
               <tbody>
                 {repsToday.map((rep) => (
                   <tr key={rep.repId}>
-                    <td className="t-cell-strong" data-label="المندوب">
+                    <td className="t-cell-name" data-label="المندوب">
                       {rep.name}
                     </td>
                     <td className="t-cell-num" data-label="زيارات اليوم">

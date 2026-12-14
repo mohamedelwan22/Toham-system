@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { api, errorMessage, type OpportunityStatus } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import StatusBadge from '../components/StatusBadge';
+import FilterBar, { type ActiveFilter } from '../components/FilterBar';
 import DateField from '../components/DateField';
 import { PHONE_INVALID_MESSAGE, normalizeSaudiPhone, validateSaudiPhone } from '../lib/zodSchema';
 import '../styles/toham.css';
@@ -406,6 +407,26 @@ export default function OpportunitiesPage() {
     setSearchParams(next, { replace: true });
   };
 
+  const clearStatus = () => {
+    setStatus(OPEN_FILTER);
+    const next = new URLSearchParams(searchParams);
+    next.delete('status');
+    setSearchParams(next, { replace: true });
+  };
+
+  const activeFilters: ActiveFilter[] =
+    status !== OPEN_FILTER
+      ? [
+          {
+            key: 'status',
+            label: `الحالة: ${
+              STATUS_OPTIONS.find((option) => option.value === status)?.label ?? 'كل الحالات'
+            }`,
+            onClear: clearStatus,
+          },
+        ]
+      : [];
+
   if (list.isLoading) {
     return (
       <div className="t-page" aria-busy="true">
@@ -706,60 +727,54 @@ export default function OpportunitiesPage() {
       <div className="t-card">
         <div className="t-card-head">
           <h2 className="t-card-title">قائمة الفرص</h2>
-          <span className="t-card-meta">
-            {opportunityCount}
-            {pageLabel}
-          </span>
-        </div>
-
-        <div className="t-card-body">
-          <div
-            style={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              alignItems: 'flex-end',
-              gap: 'var(--space-4)',
-            }}
-          >
-          <div className="t-field" style={{ maxWidth: 280 }}>
-            <label className="t-label" htmlFor="opp-status-filter">
-              تصفية بالحالة
-            </label>
-            <select
-              id="opp-status-filter"
-              className="t-input"
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value);
-                const next = new URLSearchParams(searchParams);
-                if (e.target.value && e.target.value !== OPEN_FILTER) {
-                  next.set('status', e.target.value);
-                } else {
-                  next.delete('status');
-                }
-                setSearchParams(next, { replace: true });
-              }}
-            >
-              <option value={OPEN_FILTER}>الفرص المفتوحة</option>
-              <option value="all">كل الحالات</option>
-              {STATUS_OPTIONS.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="t-field">
+          <div className="t-actions">
+            <span className="t-card-meta">
+              {opportunityCount}
+              {pageLabel}
+            </span>
             <button
               type="button"
-              className="t-btn"
+              className="t-btn t-btn-sm"
               aria-pressed={showHidden}
               onClick={() => setShowHidden((value) => !value)}
             >
-              {showHidden ? 'عرض الفرص الظاهرة' : 'عرض الفرص المخفية'}
+              <IconEye />
+              {showHidden ? 'الفرص الظاهرة' : 'الفرص المخفية'}
             </button>
           </div>
-          </div>
+        </div>
+
+        <div className="t-card-body">
+          <FilterBar active={activeFilters} onClearAll={status !== OPEN_FILTER ? clearStatus : undefined}>
+            <div className="t-field">
+              <label className="t-label" htmlFor="opp-status-filter">
+                الحالة
+              </label>
+              <select
+                id="opp-status-filter"
+                className="t-input"
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                  const next = new URLSearchParams(searchParams);
+                  if (e.target.value && e.target.value !== OPEN_FILTER) {
+                    next.set('status', e.target.value);
+                  } else {
+                    next.delete('status');
+                  }
+                  setSearchParams(next, { replace: true });
+                }}
+              >
+                <option value={OPEN_FILTER}>الفرص المفتوحة</option>
+                <option value="all">كل الحالات</option>
+                {STATUS_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </FilterBar>
         </div>
 
         {focusLeadId && (
@@ -835,7 +850,7 @@ export default function OpportunitiesPage() {
 
                     return (
                       <tr key={row.id}>
-                        <td className="t-cell-strong" data-label="الفرصة">
+                        <td className="t-cell-name" data-label="الفرصة">
                           <div>
                             {row.name}
                             {row.hidden && <span className="t-badge t-badge-late">مخفية</span>}
@@ -844,22 +859,23 @@ export default function OpportunitiesPage() {
                             )}
                           </div>
                         </td>
-                        <td className="t-cell-muted" data-label="الحي">
+                        <td className="t-cell-meta" data-label="الحي">
                           {row.district?.name}
                         </td>
-                        <td className="t-cell-muted t-cell-nowrap" data-label="تاريخ الزيارة">
+                        <td className="t-cell-date" data-label="تاريخ الزيارة">
                           {formatDate(row.visitDate)}
                         </td>
-                        <td className="t-cell-muted t-cell-block" data-label="النتيجة">
+                        <td className="t-cell-meta" data-label="النتيجة">
                           {row.result}
                         </td>
-                        <td data-label="الحالة">
+                        <td className="t-cell-status" data-label="الحالة">
                           <StatusBadge status={row.status} />
                         </td>
-                        <td>
+                        <td className="t-cell-actions">
                           <div className="t-row-actions">
                             <select
                               className="t-input"
+                              style={{ maxWidth: 150, minHeight: 36 }}
                               value={row.status}
                               onChange={(e) => handleStatusChange(row, e.target.value)}
                               disabled={savingStatus || deleting}
@@ -901,7 +917,7 @@ export default function OpportunitiesPage() {
                             )}
                             <button
                               type="button"
-                              className="t-btn t-btn-ghost t-btn-sm"
+                              className="t-btn t-btn-sm"
                               onClick={() => handleHide(row)}
                               disabled={hiding || deleting || savingStatus}
                               aria-label={`${row.hidden ? 'إظهار' : 'إخفاء'} فرصة ${row.name}`}
