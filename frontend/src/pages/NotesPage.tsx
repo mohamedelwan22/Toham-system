@@ -13,6 +13,8 @@ interface Note {
   reminderDate: Date;
   offerId: string | null;
   status: string;
+  /** upcoming / due / late / done, decided by the API on calendar days. */
+  displayStatus?: string;
   createdBy: string;
   createdAt: Date;
 }
@@ -342,17 +344,33 @@ export default function NotesPage() {
               </thead>
               <tbody>
                 {safeNotes.map((note) => {
-                  const due = new Date(note.reminderDate);
-                  due.setHours(0, 0, 0, 0);
-                  const today = new Date();
-                  today.setHours(0, 0, 0, 0);
-                  const isLate = due < today;
-                  const isDone = note.status === 'done';
+                  // A note dated today is due today, not late: the day comes
+                  // from the API, which compares calendar days, and the local
+                  // fallback does the same instead of comparing against now.
+                  const day = String(note.reminderDate).slice(0, 10);
+                  const localToday = new Date();
+                  const todayDay = `${localToday.getFullYear()}-${String(
+                    localToday.getMonth() + 1
+                  ).padStart(2, '0')}-${String(localToday.getDate()).padStart(2, '0')}`;
+                  const state =
+                    note.status === 'done'
+                      ? 'done'
+                      : note.displayStatus ??
+                        (day < todayDay ? 'late' : day === todayDay ? 'due' : 'upcoming');
+                  const isDone = state === 'done';
+                  const isLate = state === 'late';
                   const badgeClass = isDone
                     ? 't-badge t-badge-done'
                     : isLate
                       ? 't-badge t-badge-late'
                       : 't-badge t-badge-upcoming';
+                  const statusLabel = isDone
+                    ? 'منتهي'
+                    : isLate
+                      ? 'متأخرة'
+                      : state === 'due'
+                        ? 'مستحقة'
+                        : 'قادمة';
 
                   return (
                     <tr key={note.id}>
@@ -369,9 +387,7 @@ export default function NotesPage() {
                         {formatDate(note.reminderDate)}
                       </td>
                       <td data-label="الحالة">
-                        <span className={badgeClass}>
-                          {isDone ? 'منتهي' : isLate ? 'متأخر' : 'قريب'}
-                        </span>
+                        <span className={badgeClass}>{statusLabel}</span>
                       </td>
                       <td>
                         <div className="t-row-actions">
