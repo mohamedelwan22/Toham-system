@@ -757,7 +757,9 @@ export default function OpportunitiesPage() {
                         <td className="t-cell-strong" data-label="الفرصة">
                           <div>
                             {row.name}
-                            {row.lead && <div className="t-hint">{row.lead.clientName}</div>}
+                            {row.lead && row.lead.clientName !== row.name && (
+                              <div className="t-hint">{row.lead.clientName}</div>
+                            )}
                           </div>
                         </td>
                         <td className="t-cell-muted" data-label="الحي">
