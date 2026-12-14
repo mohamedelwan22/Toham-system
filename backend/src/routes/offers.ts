@@ -106,6 +106,15 @@ router.get('/', async (req, res) => {
 
   const where: Prisma.OfferWhereInput = { lead: leadWhere };
   if (status && status !== 'all') where.status = status as Prisma.OfferWhereInput['status'];
+
+  // نفس قاعدة قائمة الفرص: الافتراضي يعرض الظاهرة وحدها، hidden=true يعرض
+  // المخفية وحدها، وhidden=all يعرض الاثنين (فلا يُضاف شرط).
+  const hiddenFilter = String(req.query.hidden ?? '');
+  if (hiddenFilter === 'true') {
+    where.hidden = true;
+  } else if (hiddenFilter !== 'all') {
+    where.hidden = false;
+  }
   if (from || to) {
     where.offerDate = {
       ...(from ? { gte: dayBound(from) } : {}),
@@ -747,6 +756,114 @@ router.post('/:id/payments', async (req, res) => {
   });
 
   res.status(201).json({ success: true, data: payment });
+});
+
+router.patch('/:id/hide', async (req, res) => {
+  const auth = req.auth!;
+  const offer = await prisma.offer.findUnique({
+    where: { id: req.params.id },
+    include: { lead: { select: { repId: true } } },
+  });
+  if (!offer) {
+    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    return;
+  }
+  if (!canAccessRep(auth, offer.lead.repId)) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+
+  const updated = await prisma.offer.update({
+    where: { id: offer.id },
+    data: { hidden: !offer.hidden },
+  });
+
+  await audit({
+    userId: auth.userId,
+    action: updated.hidden ? 'hide' : 'show',
+    entity: 'offer',
+    entityId: offer.id,
+    newValue: { hidden: updated.hidden },
+  });
+
+  res.json({ success: true, data: updated });
+});
+
+// حذف العرض: يمحو العرض مع متابعاته وتعميده، ويعيد الفرصة إلى «عميل محتمل»
+// فقط لو ما بقاش لها عرض تاني. دفعة محصّلة واحدة توقف الحذف، لأن سجل فلوس
+// اتقبضت ما يتمحاش: المسار وقتها إخفاء العرض.
+router.delete('/:id', async (req, res) => {
+  const auth = req.auth!;
+  const offer = await loadOffer(req.params.id);
+  if (!offer) {
+    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    return;
+  }
+  if (!canAccessRep(auth, offer.lead.repId)) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+
+  if (offer.payments.length > 0) {
+    res.status(409).json({
+      success: false,
+      error:
+        'هذا العرض عليه دفعات محصّلة مسجلة، فلا يمكن حذفه. أخفِ العرض بدل حذفه حتى لا يُمحى سجل التحصيل.',
+    });
+    return;
+  }
+
+  try {
+    const outcome = await prisma.$transaction(async (tx) => {
+      // الفحص جوّه المعاملة: دفعة تتسجل في اللحظة نفسها توقف الحذف بدل ما تتمحى.
+      const payments = await tx.payment.count({ where: { offerId: offer.id } });
+      if (payments > 0) throw new Error('OFFER_HAS_PAYMENTS');
+
+      await tx.followup.deleteMany({ where: { offerId: offer.id } });
+      await tx.approval.deleteMany({ where: { offerId: offer.id } });
+      // ملاحظة الرفض تحمل سبب العميل، فتفضل موجودة من غير ربط بالعرض.
+      await tx.note.updateMany({ where: { offerId: offer.id }, data: { offerId: null } });
+      await tx.offer.delete({ where: { id: offer.id } });
+
+      const remaining = await tx.offer.count({ where: { leadId: offer.leadId } });
+      let opportunityReturned = false;
+      if (remaining === 0) {
+        const moved = await tx.opportunity.updateMany({
+          where: { leadId: offer.leadId },
+          data: { status: 'lead', hidden: false },
+        });
+        opportunityReturned = moved.count > 0;
+      }
+
+      return { opportunityReturned, remaining };
+    });
+
+    await audit({
+      userId: auth.userId,
+      action: 'delete',
+      entity: 'offer',
+      entityId: offer.id,
+      oldValue: {
+        offerNo: offer.offerNo,
+        status: offer.status,
+        amount: String(offer.amount),
+        followups: offer.followups.length,
+        opportunityReturned: outcome.opportunityReturned,
+      },
+    });
+
+    res.json({ success: true, data: { id: offer.id, ...outcome } });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'OFFER_HAS_PAYMENTS') {
+      res.status(409).json({
+        success: false,
+        error:
+          'هذا العرض عليه دفعات محصّلة مسجلة، فلا يمكن حذفه. أخفِ العرض بدل حذفه حتى لا يُمحى سجل التحصيل.',
+      });
+      return;
+    }
+    throw error;
+  }
 });
 
 export default router;
