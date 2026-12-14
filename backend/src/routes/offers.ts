@@ -214,6 +214,14 @@ router.post('/:id/followups', async (req, res) => {
     });
     return;
   }
+  // القرار اتاخد: المتابعة الإضافية هي المسار الوحيد، ولا يُعاد فتح العرض.
+  if (isOfferDecided(offer.status)) {
+    res.status(409).json({
+      success: false,
+      error: 'تم اتخاذ قرار في هذا العرض، سجّل متابعة إضافية بدلًا من المتابعة الإلزامية',
+    });
+    return;
+  }
 
   // T012: Follow-up sequence enforcement (1 → 2 → 3)
   // Calculate next sequence number
@@ -289,6 +297,61 @@ router.post('/:id/followups', async (req, res) => {
     entity: 'offer',
     entityId: offer.id,
     newValue: { seq: nextSeq },
+  });
+
+  res.status(201).json({ success: true, data: followup });
+});
+
+// The rep records any number of extra follow-ups on any offer, including one
+// whose decision is already taken. The mandatory 1 -> 2 -> 3 sequence stays the
+// only way to reach the first three, so this route is refused while they are
+// incomplete; past them it continues the numbering and never reopens the offer.
+router.post('/:id/followups/extra', async (req, res) => {
+  const auth = req.auth!;
+  const parsed = followupSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      error: parsed.error.issues[0]?.message ?? 'بيانات غير مكتملة',
+    });
+    return;
+  }
+
+  const offer = await loadOffer(req.params.id);
+  if (!offer) {
+    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    return;
+  }
+  if (!canAccessRep(auth, offer.lead.repId)) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+
+  const maxSeq = offer.followups.reduce((max, f) => Math.max(max, f.seq), 0);
+  if (!isOfferDecided(offer.status) && maxSeq < 3) {
+    res.status(409).json({
+      success: false,
+      error: 'أكمل المتابعات الإلزامية الثلاثة الأولى قبل تسجيل متابعة إضافية',
+    });
+    return;
+  }
+
+  const followup = await prisma.followup.create({
+    data: {
+      offerId: offer.id,
+      seq: maxSeq + 1,
+      date: new Date(parsed.data.date),
+      text: parsed.data.text,
+      createdBy: auth.userId,
+    },
+  });
+
+  await audit({
+    userId: auth.userId,
+    action: 'followup_extra',
+    entity: 'offer',
+    entityId: offer.id,
+    newValue: { seq: followup.seq },
   });
 
   res.status(201).json({ success: true, data: followup });
