@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { api, errorMessage, type OfferStatus, type OpportunityStatus } from '../lib/api';
 import DateField from '../components/DateField';
 import Rule72Chip from '../components/Rule72Chip';
+import MandatoryChip from '../components/MandatoryChip';
 import '../styles/toham.css';
 
 type OfferRow = {
@@ -33,6 +34,7 @@ type OfferRow = {
   deadlineAt?: string | null;
   remainingSeconds?: number | null;
   ruleHours?: number;
+  mandatoryRemaining?: number;
 };
 
 type OpportunityRow = {
@@ -808,6 +810,10 @@ export default function OffersPage() {
                               sentAt={offer.sentAt}
                               remainingSeconds={offer.remainingSeconds}
                               ruleHours={offer.ruleHours}
+                            />
+                            <MandatoryChip
+                              status={offer.status}
+                              mandatoryRemaining={offer.mandatoryRemaining}
                             />
                           </div>
                         </td>
