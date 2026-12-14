@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { api, errorMessage, type OpportunityStatus } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import StatusBadge from '../components/StatusBadge';
+import DateField from '../components/DateField';
 import '../styles/toham.css';
 
 type Row = {
@@ -460,11 +461,10 @@ export default function OpportunitiesPage() {
                       *
                     </span>
                   </label>
-                  <input
+                  <DateField
                     id="opp-visit"
                     className={`t-input${errors.visitDate ? ' t-input-invalid' : ''}`}
                     name="visitDate"
-                    type="date"
                     dir="ltr"
                     min={registrationDay}
                     max={registrationDay}
