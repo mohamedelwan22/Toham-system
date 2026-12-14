@@ -138,6 +138,32 @@
   font-size: 12px;
   color: #52525b;
 }
+/* The short date only appears at phone widths, where the full one wraps. */
+.chip-short {
+  display: none;
+}
+/* An empty date field belongs to the browser, which prints "mm/dd/yyyy" from
+   its own locale whatever the element's lang says. So the empty state is ours:
+   the browser text is hidden and an Arabic prompt takes its place. The native
+   picker and the segments it shows once the field is focused stay as they are. */
+.date-field {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.date-field-empty::-webkit-datetime-edit {
+  color: transparent;
+}
+.date-field-prompt {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  font-size: inherit;
+  pointer-events: none;
+  white-space: nowrap;
+}
 .avatar {
   width: 34px;
   height: 34px;
@@ -420,6 +446,29 @@
 @media (max-width: 767px) {
   .main {
     padding: 18px 16px 50px;
+  }
+
+  /* The top bar holds one line on a phone: the breadcrumb keeps only the
+     current screen and the date drops the weekday and the year. Nothing is
+     set smaller than the brand's scale, and the burger stays 44px. */
+  .crumbs-root,
+  .chip-full {
+    display: none;
+  }
+
+  .chip-short {
+    display: inline;
+  }
+
+  .crumbs,
+  .chip {
+    white-space: nowrap;
+  }
+
+  .crumbs {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
