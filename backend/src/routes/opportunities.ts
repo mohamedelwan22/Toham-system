@@ -201,4 +201,61 @@ router.patch('/:id/hide', async (req, res) => {
   res.json({ success: true, data: updated });
 });
 
+const statusSchema = z.object({
+  status: z.enum(['opportunity', 'lead', 'offer_sent', 'approved', 'rejected'], {
+    errorMap: () => ({ message: 'حالة الفرصة غير صالحة' }),
+  }),
+});
+
+router.patch('/:id/status', async (req, res) => {
+  const auth = req.auth!;
+  const parsed = statusSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      error: parsed.error.issues[0]?.message ?? 'بيانات غير مكتملة',
+    });
+    return;
+  }
+
+  const opportunity = await prisma.opportunity.findUnique({
+    where: { id: req.params.id },
+  });
+  if (!opportunity) {
+    res.status(404).json({ success: false, error: 'الفرصة غير موجودة' });
+    return;
+  }
+  if (auth.role !== 'admin' && opportunity.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+
+  const updated = await prisma.opportunity.update({
+    where: { id: opportunity.id },
+    data: { status: parsed.data.status },
+  });
+
+  res.json({ success: true, data: updated });
+});
+
+router.delete('/:id', async (req, res) => {
+  const auth = req.auth!;
+  const opportunity = await prisma.opportunity.findUnique({
+    where: { id: req.params.id },
+  });
+  if (!opportunity) {
+    res.status(404).json({ success: false, error: 'الفرصة غير موجودة' });
+    return;
+  }
+  if (auth.role !== 'admin' && opportunity.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+
+  // leadId is a nullable FK on Opportunity: deleting the opportunity keeps the lead
+  await prisma.opportunity.delete({ where: { id: opportunity.id } });
+
+  res.json({ success: true, data: { id: opportunity.id } });
+});
+
 export default router;
