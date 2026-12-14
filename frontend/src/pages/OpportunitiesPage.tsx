@@ -6,6 +6,7 @@ import { api, errorMessage, type OpportunityStatus } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import StatusBadge from '../components/StatusBadge';
 import DateField from '../components/DateField';
+import { PHONE_INVALID_MESSAGE, normalizeSaudiPhone, validateSaudiPhone } from '../lib/zodSchema';
 import '../styles/toham.css';
 
 type Row = {
@@ -22,6 +23,19 @@ type ClientForm = {
   clientName: string;
   phone: string;
 };
+
+type ClientErrors = Partial<Record<keyof ClientForm, string>>;
+
+// FR-04 / FR-05: the conversion is the only place a client's phone is typed,
+// and it is checked here at the field, with the API applying the same rule.
+const clientSchema = z.object({
+  clientName: z.string().trim().min(1, 'اسم العميل مطلوب'),
+  phone: z
+    .string()
+    .trim()
+    .min(1, 'جوال العميل مطلوب')
+    .refine((value) => validateSaudiPhone(value) !== null, PHONE_INVALID_MESSAGE),
+});
 
 // FR-02 / FR-03: a visit carries exactly five fields — name, district, visit
 // date, result, and the rep (from the session, never typed). No client name and
@@ -158,6 +172,7 @@ export default function OpportunitiesPage() {
   const [showForm, setShowForm] = useState(false);
   const [convertFor, setConvertFor] = useState<Row | null>(null);
   const [client, setClient] = useState<ClientForm>({ clientName: '', phone: '' });
+  const [clientErrors, setClientErrors] = useState<ClientErrors>({});
   const [rowError, setRowError] = useState<string | null>(null);
 
   const districts = useQuery({
@@ -212,10 +227,15 @@ export default function OpportunitiesPage() {
   });
 
   const convert = useMutation({
-    mutationFn: async () => api.post(`/opportunities/${convertFor?.id}/convert`, client),
+    mutationFn: async () =>
+      api.post(`/opportunities/${convertFor?.id}/convert`, {
+        clientName: client.clientName.trim(),
+        phone: normalizeSaudiPhone(client.phone),
+      }),
     onSuccess: () => {
       setConvertFor(null);
       setClient({ clientName: '', phone: '' });
+      setClientErrors({});
       queryClient.invalidateQueries({ queryKey: ['opportunities'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
@@ -283,8 +303,31 @@ export default function OpportunitiesPage() {
 
   const handleConvert = (e: FormEvent) => {
     e.preventDefault();
+    const parsed = clientSchema.safeParse(client);
+    if (!parsed.success) {
+      const next: ClientErrors = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0] as keyof ClientForm;
+        if (!next[key]) next[key] = issue.message;
+      }
+      setClientErrors(next);
+      return;
+    }
+    setClientErrors({});
     convert.mutate();
   };
+
+  // The API answers a bad phone with the field it belongs to, so the message
+  // lands under the input instead of in a banner at the top.
+  const serverField = (convert.error as { response?: { data?: { field?: string } } } | null)
+    ?.response?.data?.field;
+  const phoneError =
+    clientErrors.phone ?? (serverField === 'phone' ? errorMessage(convert.error) : undefined);
+  const clientNameError =
+    clientErrors.clientName ??
+    (serverField === 'clientName' ? errorMessage(convert.error) : undefined);
+  const generalConvertError =
+    convert.isError && !serverField ? errorMessage(convert.error) : null;
 
   const openConvert = (row: Row) => {
     setShowForm(false);
@@ -537,9 +580,9 @@ export default function OpportunitiesPage() {
 
           <div className="t-card-body">
             <div className="t-stack">
-              {convert.isError && (
+              {generalConvertError && (
                 <div className="t-alert" role="alert">
-                  {errorMessage(convert.error)}
+                  {generalConvertError}
                 </div>
               )}
 
@@ -553,11 +596,21 @@ export default function OpportunitiesPage() {
                   </label>
                   <input
                     id="convert-client"
-                    className="t-input"
+                    className={`t-input${clientNameError ? ' t-input-invalid' : ''}`}
                     value={client.clientName}
-                    onChange={(e) => setClient({ ...client, clientName: e.target.value })}
+                    onChange={(e) => {
+                      setClient({ ...client, clientName: e.target.value });
+                      setClientErrors((prev) => ({ ...prev, clientName: undefined }));
+                    }}
+                    aria-invalid={Boolean(clientNameError)}
+                    aria-describedby={clientNameError ? 'convert-client-error' : undefined}
                     required
                   />
+                  {clientNameError && (
+                    <span className="t-field-error" id="convert-client-error">
+                      {clientNameError}
+                    </span>
+                  )}
                 </div>
 
                 <div className="t-field">
@@ -569,15 +622,25 @@ export default function OpportunitiesPage() {
                   </label>
                   <input
                     id="convert-phone"
-                    className="t-input"
+                    className={`t-input${phoneError ? ' t-input-invalid' : ''}`}
                     type="tel"
                     inputMode="tel"
                     dir="ltr"
                     minLength={9}
                     value={client.phone}
-                    onChange={(e) => setClient({ ...client, phone: e.target.value })}
+                    onChange={(e) => {
+                      setClient({ ...client, phone: e.target.value });
+                      setClientErrors((prev) => ({ ...prev, phone: undefined }));
+                    }}
+                    aria-invalid={Boolean(phoneError)}
+                    aria-describedby={phoneError ? 'convert-phone-error' : undefined}
                     required
                   />
+                  {phoneError && (
+                    <span className="t-field-error" id="convert-phone-error">
+                      {phoneError}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
