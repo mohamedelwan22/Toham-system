@@ -3,6 +3,12 @@ import { z } from 'zod';
 import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { audit } from '../lib/audit';
+import {
+  appTimezone,
+  checkVisitDate,
+  registrationDate,
+  VISIT_DATE_REQUIRED,
+} from '../lib/visitDate';
 
 const router = Router();
 router.use(requireAuth);
@@ -51,21 +57,62 @@ router.get('/', async (req, res) => {
   });
 });
 
-const createSchema = z.object({
-  name: z.string().min(1, 'اسم الفرصة مطلوب'),
-  districtId: z.string().uuid(),
-  visitDate: z.string().min(1),
-  result: z.string().min(1, 'نتيجة الزيارة مطلوبة'),
+// FR-02: the visit date is the registration date, so the server owns what
+// "today" means. The form asks instead of trusting the device clock, which can
+// sit in another timezone or another day.
+router.get('/registration-date', (_req, res) => {
+  res.json({ success: true, data: { date: registrationDate(), timezone: appTimezone() } });
 });
+
+// FR-03: an opportunity carries no client data. A payload that brings a client
+// name or phone is refused instead of quietly dropped, so the rep learns the
+// client is recorded at conversion (FR-04), not before it.
+const CLIENT_FIELD_KEYS = [
+  'clientName',
+  'client_name',
+  'phone',
+  'clientPhone',
+  'client_phone',
+  'mobile',
+  'clientMobile',
+  'client_mobile',
+];
+const CLIENT_FIELDS_REJECTED = 'لا يمكن تسجيل اسم العميل أو جواله قبل تحويل الفرصة إلى عميل محتمل';
+
+// Exactly the five fields of FR-02. `.strict()` is deliberate: status, repId and
+// anything else are refused, so a create cannot skip the state machine (III) or
+// plant a row on another rep.
+const createSchema = z
+  .object({
+    name: z.string({ required_error: 'اسم الفرصة مطلوب' }).trim().min(1, 'اسم الفرصة مطلوب'),
+    districtId: z.string({ required_error: 'اختر الحي' }).uuid('اختر الحي'),
+    visitDate: z
+      .string({ required_error: VISIT_DATE_REQUIRED })
+      .min(1, VISIT_DATE_REQUIRED),
+    result: z
+      .string({ required_error: 'نتيجة الزيارة مطلوبة' })
+      .trim()
+      .min(1, 'نتيجة الزيارة مطلوبة'),
+  })
+  .strict();
 
 router.post('/', async (req, res) => {
   const auth = req.auth!;
-  const parsed = createSchema.safeParse(req.body);
+  const body = (req.body ?? {}) as Record<string, unknown>;
+
+  if (CLIENT_FIELD_KEYS.some((key) => key in body)) {
+    res.status(400).json({ success: false, error: CLIENT_FIELDS_REJECTED });
+    return;
+  }
+
+  const parsed = createSchema.safeParse(body);
   if (!parsed.success) {
-    res.status(400).json({
-      success: false,
-      error: parsed.error.issues[0]?.message ?? 'بيانات غير مكتملة',
-    });
+    const first = parsed.error.issues[0];
+    const error =
+      first?.code === 'unrecognized_keys'
+        ? `حقول غير معروفة في الطلب: ${first.keys.join('، ')}`
+        : (first?.message ?? 'بيانات غير مكتملة');
+    res.status(400).json({ success: false, error });
     return;
   }
 
@@ -75,11 +122,29 @@ router.post('/', async (req, res) => {
     return;
   }
 
+  const visit = checkVisitDate(parsed.data.visitDate);
+  if (!visit.ok) {
+    res.status(400).json({ success: false, error: visit.error });
+    return;
+  }
+
+  // XIX: the district has to be one of the rep's own. Another rep's district and
+  // a district that does not exist answer the same way, so the reply reveals
+  // nothing about other reps' records.
+  const district = await prisma.district.findUnique({
+    where: { id: parsed.data.districtId },
+    select: { id: true, repId: true },
+  });
+  if (!district || (auth.role !== 'admin' && district.repId !== repId)) {
+    res.status(400).json({ success: false, error: 'اختر حيًا من قائمة أحيائك' });
+    return;
+  }
+
   const opportunity = await prisma.opportunity.create({
     data: {
       name: parsed.data.name,
       districtId: parsed.data.districtId,
-      visitDate: new Date(parsed.data.visitDate),
+      visitDate: visit.date,
       result: parsed.data.result,
       repId,
     },
@@ -90,7 +155,12 @@ router.post('/', async (req, res) => {
     action: 'create',
     entity: 'opportunity',
     entityId: opportunity.id,
-    newValue: { name: opportunity.name },
+    newValue: {
+      name: opportunity.name,
+      districtId: opportunity.districtId,
+      visitDate: parsed.data.visitDate,
+      result: opportunity.result,
+    },
   });
 
   res.status(201).json({ success: true, data: opportunity });
