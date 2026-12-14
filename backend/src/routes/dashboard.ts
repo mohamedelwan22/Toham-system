@@ -3,6 +3,8 @@ import { Prisma } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { elapsedHours, latestActionAt, reminderDue } from '../lib/rule72';
+import { clockInZone, storedDay, todayBounds } from '../lib/day';
+import { reminderState } from '../lib/districtReminder';
 
 const router = Router();
 router.use(requireAuth);
@@ -42,27 +44,6 @@ type RepTodayRow = {
   notesDueToday: number;
   approvedTotal: number;
 };
-
-function startOfDay(d: Date): Date {
-  const c = new Date(d);
-  c.setHours(0, 0, 0, 0);
-  return c;
-}
-
-function endOfDay(d: Date): Date {
-  const c = new Date(d);
-  c.setHours(23, 59, 59, 999);
-  return c;
-}
-
-/** Note.reminderDate is a @db.Date column, so Postgres compares it as a date and
- *  Prisma sends a bound's UTC calendar date. The old bound, endOfDay(now),
- *  truncated back to today, so a note dated today failed `lt` and only overdue
- *  notes were counted. The bound is tomorrow's date, which is a plain calendar
- *  date and needs no local midnight. */
-function startOfNextDay(d: Date): Date {
-  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + 1));
-}
 
 function startOfMonth(year: number, month: number): Date {
   return new Date(year, month - 1, 1, 0, 0, 0, 0);
@@ -152,8 +133,10 @@ router.get('/', async (req, res) => {
   const chartMonths = lastNMonths(year, month, CHART_MONTHS);
   const chartStart = startOfMonth(chartMonths[0].year, chartMonths[0].month);
 
-  const todayStart = startOfDay(now);
-  const todayEnd = endOfDay(now);
+  // Calendar-day bounds in the business timezone. Date columns compare against
+  // `todayStart`/`todayEnd` as calendar dates, and the day's instants decide
+  // what still counts as today for a timestamp.
+  const { today, start: todayStart, end: todayEnd, dayStart, dayEnd } = todayBounds(now);
 
   // Every read below is scoped at the query level, never in the browser.
   const offerScope: Prisma.OfferWhereInput = scopedRepId ? { lead: { repId: scopedRepId } } : {};
@@ -165,13 +148,13 @@ router.get('/', async (req, res) => {
     : {};
   const districtScope: Prisma.DistrictWhereInput = scopedRepId ? { repId: scopedRepId } : {};
 
-  // Derive due/late from reminderDate at read time (same logic as notes list displayStatus)
-  const isDueOrLate = (note: { status: string; reminderDate: Date }): string =>
-    note.status !== 'done' && note.reminderDate < now
-      ? note.status === 'upcoming'
-        ? 'late'
-        : 'due'
-      : note.status;
+  // Due/late come from the calendar day of reminderDate, never from a
+  // timestamp comparison: a note dated today is due today, not overdue.
+  const isDueOrLate = (note: { status: string; reminderDate: Date }): string => {
+    if (note.status === 'done') return 'done';
+    const day = storedDay(note.reminderDate);
+    return day < today ? 'late' : day === today ? 'due' : 'upcoming';
+  };
 
   const periodTarget: Promise<Prisma.Decimal | null> = scopedRepId
     ? prisma.target
@@ -235,27 +218,39 @@ router.get('/', async (req, res) => {
       },
     }),
     prisma.opportunity.findMany({
-      where: { ...oppScope, visitDate: { gte: todayStart, lte: todayEnd } },
+      where: { ...oppScope, visitDate: { gte: todayStart, lt: todayEnd } },
       include: { district: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
       take: 10,
     }),
     prisma.district.findMany({
-      where: { ...districtScope, plannedVisitDate: { gte: todayStart, lte: todayEnd } },
-      select: { id: true, name: true, city: true, plannedVisitDate: true },
+      where: { ...districtScope, plannedVisitDate: { gte: todayStart, lt: todayEnd } },
+      select: {
+        id: true,
+        name: true,
+        city: true,
+        plannedVisitDate: true,
+        reminder: { select: { scheduledFor: true, doneAt: true } },
+      },
       orderBy: { name: 'asc' },
     }),
     prisma.note.findMany({
-      where: { ...noteScope, status: { not: 'done' }, reminderDate: { lt: startOfNextDay(now) } },
+      where: { ...noteScope, status: { not: 'done' }, reminderDate: { lt: todayEnd } },
       select: { status: true, reminderDate: true },
     }),
     prisma.note.findMany({
       where: {
         ...noteScope,
         status: { not: 'done' },
-        reminderDate: { gte: todayStart, lte: todayEnd },
+        reminderDate: { gte: todayStart, lt: todayEnd },
       },
-      select: { id: true, clientName: true, requiredAction: true, status: true },
+      select: {
+        id: true,
+        clientName: true,
+        requiredAction: true,
+        status: true,
+        reminderDate: true,
+      },
       orderBy: { clientName: 'asc' },
     }),
     prisma.opportunity.groupBy({ by: ['status'], where: oppScope, _count: { _all: true } }),
@@ -384,13 +379,16 @@ router.get('/', async (req, res) => {
   }
 
   for (const district of plannedDistricts) {
+    // T020: the planned-visit reminder is the row's own state, so a visit that
+    // is still ahead reads "قادمة" and one nobody attended reads "متأخرة".
+    const state = reminderState(district.reminder, today, now) ?? 'due';
     todaysWork.push({
       id: district.id,
       type: 'planned',
       title: district.name,
       subtitle: district.city,
-      time: 'اليوم',
-      status: 'due',
+      time: district.reminder ? clockInZone(district.reminder.scheduledFor) : 'اليوم',
+      status: state === 'late' ? 'late' : state === 'upcoming' ? 'upcoming' : 'due',
     });
   }
 
@@ -401,7 +399,7 @@ router.get('/', async (req, res) => {
       title: note.clientName,
       subtitle: note.requiredAction,
       time: 'اليوم',
-      status: note.status === 'late' ? 'late' : 'due',
+      status: isDueOrLate(note) === 'late' ? 'late' : 'due',
     });
   }
 
@@ -409,7 +407,7 @@ router.get('/', async (req, res) => {
     const base = latestActionAt(offer.sentAt, offer.followups);
     if (!base) continue;
     const deadline = new Date(base.getTime() + 72 * HOUR);
-    if (deadline < todayStart || deadline > todayEnd) continue;
+    if (deadline < dayStart || deadline >= dayEnd) continue;
     todaysWork.push({
       id: offer.id,
       type: 'followup',
@@ -442,13 +440,13 @@ router.get('/', async (req, res) => {
           where: {
             repId: { in: repIds },
             hidden: false,
-            visitDate: { gte: todayStart, lte: todayEnd },
+            visitDate: { gte: todayStart, lt: todayEnd },
           },
           select: { repId: true },
         }),
         prisma.offer.findMany({
           where: {
-            sentAt: { gte: todayStart, lte: todayEnd },
+            sentAt: { gte: dayStart, lt: dayEnd },
             lead: { repId: { in: repIds } },
           },
           select: { lead: { select: { repId: true } } },
@@ -457,7 +455,7 @@ router.get('/', async (req, res) => {
           where: {
             creator: { rep: { id: { in: repIds } } },
             status: { not: 'done' },
-            reminderDate: { gte: todayStart, lte: todayEnd },
+            reminderDate: { gte: todayStart, lt: todayEnd },
           },
           select: { creator: { select: { rep: { select: { id: true } } } } },
         }),
