@@ -1,7 +1,9 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
 import { api, errorMessage, type OpportunityStatus } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import StatusBadge from '../components/StatusBadge';
 import '../styles/toham.css';
 
@@ -15,17 +17,23 @@ type Row = {
   lead: { id: string; clientName: string } | null;
 };
 
-type OpportunityForm = {
-  name: string;
-  districtId: string;
-  result: string;
-  visitDate: string;
-};
-
 type ClientForm = {
   clientName: string;
   phone: string;
 };
+
+// FR-02 / FR-03: a visit carries exactly five fields — name, district, visit
+// date, result, and the rep (from the session, never typed). No client name and
+// no phone: those are recorded at conversion (FR-04).
+const opportunitySchema = z.object({
+  name: z.string().trim().min(1, 'اسم الفرصة مطلوب'),
+  districtId: z.string().min(1, 'اختر الحي'),
+  visitDate: z.string().min(1, 'تاريخ الزيارة مطلوب'),
+  result: z.string().trim().min(1, 'نتيجة الزيارة مطلوبة'),
+});
+
+type OpportunityForm = z.infer<typeof opportunitySchema>;
+type OpportunityErrors = Partial<Record<keyof OpportunityForm, string>>;
 
 const STATUS_OPTIONS: Array<{ value: OpportunityStatus; label: string }> = [
   { value: 'opportunity', label: 'فرصة' },
@@ -35,12 +43,31 @@ const STATUS_OPTIONS: Array<{ value: OpportunityStatus; label: string }> = [
   { value: 'rejected', label: 'مرفوض' },
 ];
 
-const emptyForm = (): OpportunityForm => ({
+const emptyForm = (visitDate: string): OpportunityForm => ({
   name: '',
   districtId: '',
   result: '',
-  visitDate: '',
+  visitDate,
 });
+
+// The device clock is only a fallback. The server's registration day is the
+// authority (FR-02), because the phone can sit in another timezone or another day.
+const localDay = () => {
+  const now = new Date();
+  const day = String(now.getDate()).padStart(2, '0');
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  return `${now.getFullYear()}-${month}-${day}`;
+};
+
+// YYYY-MM-DD -> dd/mm/yyyy without going through Date, so the printed day is the
+// day that was stored and never shifts with the timezone.
+const formatDay = (value: string) => {
+  const [year, month, day] = value.split('-');
+  return year && month && day ? `${day}/${month}/${year}` : value;
+};
+
+const visitDateRuleMessage = (day: string) =>
+  `تاريخ الزيارة لازم يكون تاريخ التسجيل نفسه (${formatDay(day)}). سجّل الزيارة في يومها.`;
 
 // An offer only makes sense once the opportunity has a client behind it.
 const OFFER_STATUSES: OpportunityStatus[] = ['lead', 'offer_sent', 'approved', 'rejected'];
@@ -124,7 +151,9 @@ export default function OpportunitiesPage() {
   const focusLeadId = searchParams.get('leadId');
 
   const [status, setStatus] = useState('all');
-  const [form, setForm] = useState<OpportunityForm>(emptyForm());
+  const { user } = useAuth();
+  const [form, setForm] = useState<OpportunityForm>(emptyForm(''));
+  const [errors, setErrors] = useState<OpportunityErrors>({});
   const [showForm, setShowForm] = useState(false);
   const [convertFor, setConvertFor] = useState<Row | null>(null);
   const [client, setClient] = useState<ClientForm>({ clientName: '', phone: '' });
@@ -135,6 +164,20 @@ export default function OpportunitiesPage() {
     queryFn: async () =>
       (await api.get('/districts')).data.data as Array<{ id: string; name: string }>,
   });
+
+  // FR-02: the visit date is the registration date, and the server owns what
+  // "today" is, so the default comes from the API instead of the device clock.
+  const registrationDate = useQuery({
+    queryKey: ['registration-date'],
+    queryFn: async () =>
+      (await api.get('/opportunities/registration-date')).data.data as {
+        date: string;
+        timezone: string;
+      },
+    staleTime: 0,
+    refetchOnMount: 'always',
+  });
+  const registrationDay = registrationDate.data?.date ?? localDay();
 
   const list = useQuery({
     queryKey: ['opportunities', focusLeadId ? 'all' : status],
@@ -157,9 +200,10 @@ export default function OpportunitiesPage() {
   const offerByLead = new Map((offers.data ?? []).map((offer) => [offer.leadId, offer]));
 
   const create = useMutation({
-    mutationFn: async () => api.post('/opportunities', form),
+    mutationFn: async (values: OpportunityForm) => api.post('/opportunities', values),
     onSuccess: () => {
-      setForm(emptyForm());
+      setForm(emptyForm(registrationDay));
+      setErrors({});
       setShowForm(false);
       queryClient.invalidateQueries({ queryKey: ['opportunities'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -198,12 +242,42 @@ export default function OpportunitiesPage() {
   });
 
   const handleFormChange = (e: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    setForm({ ...form, [e.target.name]: e.target.value });
+    const name = e.target.name as keyof OpportunityForm;
+    setForm({ ...form, [name]: e.target.value });
+    setErrors({ ...errors, [name]: undefined });
+  };
+
+  // The form opens on the registration day: a visit is recorded on the day it
+  // happened, so that day is the only one the field accepts (T022).
+  const openForm = () => {
+    setConvertFor(null);
+    setErrors({});
+    setForm(emptyForm(registrationDate.data?.date ?? localDay()));
+    setShowForm(true);
   };
 
   const handleCreate = (e: FormEvent) => {
     e.preventDefault();
-    create.mutate();
+
+    const parsed = opportunitySchema.safeParse(form);
+    if (!parsed.success) {
+      const next: OpportunityErrors = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0] as keyof OpportunityForm;
+        if (!next[key]) next[key] = issue.message;
+      }
+      setErrors(next);
+      return;
+    }
+
+    // T022: the visit date must be the registration day exactly.
+    if (parsed.data.visitDate !== registrationDay) {
+      setErrors({ visitDate: visitDateRuleMessage(registrationDay) });
+      return;
+    }
+
+    setErrors({});
+    create.mutate(parsed.data);
   };
 
   const handleConvert = (e: FormEvent) => {
@@ -299,10 +373,7 @@ export default function OpportunitiesPage() {
             <button
               type="button"
               className="t-btn t-btn-primary"
-              onClick={() => {
-                setShowForm(true);
-                setConvertFor(null);
-              }}
+              onClick={openForm}
             >
               <IconPlus />
               فرصة جديدة
@@ -312,9 +383,10 @@ export default function OpportunitiesPage() {
       </div>
 
       {showForm && (
-        <form className="t-card t-reveal" onSubmit={handleCreate}>
+        <form className="t-card t-reveal" onSubmit={handleCreate} noValidate>
           <div className="t-card-head">
             <h2 className="t-card-title">فرصة جديدة</h2>
+            <span className="t-card-meta">تاريخ الزيارة هو تاريخ التسجيل</span>
           </div>
 
           <div className="t-card-body">
@@ -335,13 +407,19 @@ export default function OpportunitiesPage() {
                   </label>
                   <input
                     id="opp-name"
-                    className="t-input"
+                    className={`t-input${errors.name ? ' t-input-invalid' : ''}`}
                     name="name"
                     value={form.name}
                     onChange={handleFormChange}
-                    required
+                    aria-invalid={Boolean(errors.name)}
+                    aria-describedby={errors.name ? 'opp-name-error' : undefined}
                     autoFocus
                   />
+                  {errors.name && (
+                    <span className="t-field-error" id="opp-name-error">
+                      {errors.name}
+                    </span>
+                  )}
                 </div>
 
                 <div className="t-field">
@@ -353,11 +431,12 @@ export default function OpportunitiesPage() {
                   </label>
                   <select
                     id="opp-district"
-                    className="t-input"
+                    className={`t-input${errors.districtId ? ' t-input-invalid' : ''}`}
                     name="districtId"
                     value={form.districtId}
                     onChange={handleFormChange}
-                    required
+                    aria-invalid={Boolean(errors.districtId)}
+                    aria-describedby={errors.districtId ? 'opp-district-error' : undefined}
                   >
                     <option value="">اختر الحي</option>
                     {districts.data?.map((district) => (
@@ -366,6 +445,12 @@ export default function OpportunitiesPage() {
                       </option>
                     ))}
                   </select>
+                  {districts.isLoading && <span className="t-hint">جارٍ تحميل الأحياء…</span>}
+                  {errors.districtId && (
+                    <span className="t-field-error" id="opp-district-error">
+                      {errors.districtId}
+                    </span>
+                  )}
                 </div>
 
                 <div className="t-field">
@@ -377,14 +462,26 @@ export default function OpportunitiesPage() {
                   </label>
                   <input
                     id="opp-visit"
-                    className="t-input"
+                    className={`t-input${errors.visitDate ? ' t-input-invalid' : ''}`}
                     name="visitDate"
                     type="date"
                     dir="ltr"
+                    min={registrationDay}
+                    max={registrationDay}
                     value={form.visitDate}
                     onChange={handleFormChange}
-                    required
+                    aria-invalid={Boolean(errors.visitDate)}
+                    aria-describedby={errors.visitDate ? 'opp-visit-error' : 'opp-visit-hint'}
                   />
+                  {errors.visitDate ? (
+                    <span className="t-field-error" id="opp-visit-error">
+                      {errors.visitDate}
+                    </span>
+                  ) : (
+                    <span className="t-hint" id="opp-visit-hint">
+                      يُسجَّل بيومه، وهو تاريخ التسجيل نفسه.
+                    </span>
+                  )}
                 </div>
 
                 <div className="t-field">
@@ -396,12 +493,25 @@ export default function OpportunitiesPage() {
                   </label>
                   <input
                     id="opp-result"
-                    className="t-input"
+                    className={`t-input${errors.result ? ' t-input-invalid' : ''}`}
                     name="result"
                     value={form.result}
                     onChange={handleFormChange}
-                    required
+                    aria-invalid={Boolean(errors.result)}
+                    aria-describedby={errors.result ? 'opp-result-error' : undefined}
                   />
+                  {errors.result && (
+                    <span className="t-field-error" id="opp-result-error">
+                      {errors.result}
+                    </span>
+                  )}
+                </div>
+
+                <div className="t-field t-field-wide">
+                  <span className="t-label">المندوب</span>
+                  <span className="t-hint" id="opp-rep-hint">
+                    {user?.name ?? '—'} — يُسجَّل من الجلسة ولا يُكتب هنا.
+                  </span>
                 </div>
               </div>
             </div>
@@ -552,7 +662,7 @@ export default function OpportunitiesPage() {
             <div className="t-empty-title">لا توجد فرص مطابقة</div>
             <div>سجّل زيارة كفرصة، أو غيّر التصفية لعرض حالات أخرى.</div>
             <div className="t-empty-action">
-              <button type="button" className="t-btn" onClick={() => setShowForm(true)}>
+              <button type="button" className="t-btn" onClick={openForm}>
                 <IconPlus />
                 فرصة جديدة
               </button>
