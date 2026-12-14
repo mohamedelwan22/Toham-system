@@ -151,8 +151,22 @@
   display: block;
   min-width: 0;
 }
-.date-field-empty::-webkit-datetime-edit {
+.date-field-empty::-webkit-datetime-edit,
+.date-field-covered::-webkit-datetime-edit {
   color: transparent;
+}
+/* A filled field prints dd/MM/yyyy like the rest of the app, over the
+   browser's own locale text, until the field takes focus. */
+.date-field-value {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: inherit;
+  font-size: inherit;
+  pointer-events: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .date-field-prompt {
   position: absolute;
