@@ -1,5 +1,11 @@
+import { useQuery } from '@tanstack/react-query';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+
+type DashboardData = {
+  notesDue: number;
+};
 
 const NAV = [
   { to: '/', label: 'لوحة التحكم' },
@@ -18,6 +24,14 @@ const TODAY = new Intl.DateTimeFormat('ar-SA', {
 export default function Layout() {
   const { user, logout } = useAuth();
   const location = useLocation();
+  const { data: notesDue } = useQuery({
+    queryKey: ['dashboard'],
+    queryFn: async () => {
+      const res = await api.get('/dashboard');
+      return res.data.data as DashboardData;
+    },
+    select: (data) => data.notesDue,
+  });
 
   return (
     <div className="layout">
@@ -38,6 +52,11 @@ export default function Layout() {
               className={({ isActive }) => (isActive ? 'active' : '')}
             >
               {item.label}
+              {item.to === '/notes' && notesDue !== undefined && notesDue > 0 && (
+                <span className="count" aria-label={`${notesDue} تذكيرات مستحقة`}>
+                  {notesDue}
+                </span>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -49,7 +68,7 @@ export default function Layout() {
       <main className="main">
         <div className="topbar">
           <div className="crumbs">
-            الرئيسية / <b>{location.pathname === '/' ? 'لوحة التحكم' : 'الفرص'}</b>
+            الرئيسية / <b>{NAV.find((n) => n.to === location.pathname)?.label ?? 'الفرص'}</b>
           </div>
           <div className="right">
             <span className="chip">{TODAY}</span>
