@@ -1,5 +1,6 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { api } from '../lib/api';
 import { PlanWeekScreen } from '../components/dashboard/PlanWeekScreen';
 
 interface District {
@@ -15,8 +16,8 @@ export default function PlanWeekPage() {
   const { data: districts, isLoading, error } = useQuery({
     queryKey: ['districts'],
     queryFn: async () => {
-      const res = await fetch('/api/districts');
-      return res.json();
+      const res = await api.get('/districts');
+      return res.data.data as District[];
     },
   });
 
