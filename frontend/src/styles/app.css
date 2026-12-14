@@ -6,15 +6,15 @@
   width: 240px;
   flex: 0 0 240px;
   background: var(--surface);
-  margin: 14px;
+  margin: 16px;
   margin-left: 0;
   border-radius: 20px;
-  padding: 22px 14px;
+  padding: 24px 16px;
   display: flex;
   flex-direction: column;
   position: sticky;
-  top: 14px;
-  height: calc(100vh - 28px);
+  top: 16px;
+  height: calc(100vh - 32px);
 }
 /* The burger and the backdrop only exist below 900px, where the sidebar
    turns into an off-canvas drawer. Above that they stay out of the layout. */
@@ -108,14 +108,14 @@
   flex: 1;
   width: 100%;
   min-width: 0;
-  padding: 34px 24px 50px;
+  padding: 32px 24px 48px;
   max-width: none;
 }
 .topbar {
   display: flex;
   align-items: center;
-  margin-bottom: 26px;
-  gap: 10px;
+  margin-bottom: 24px;
+  gap: 8px;
 }
 .crumbs {
   font-size: 12px;
@@ -374,28 +374,21 @@
 }
 .login-card {
   width: 100%;
-  max-width: 380px;
-  background: var(--surface);
-  border-radius: 20px;
-  padding: 32px;
-  border: 1px solid var(--border);
+  max-width: 400px;
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-6);
 }
-.login-card h1 {
-  font-size: 21px;
-  font-weight: 800;
-  margin-bottom: 4px;
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block-end: var(--space-2);
 }
-.login-card p {
-  font-size: 12.5px;
-  color: var(--text-muted);
-  margin-bottom: 22px;
-}
-.login-card .field {
-  margin-bottom: 14px;
-}
-.login-card .btn {
-  width: 100%;
-  margin-top: 6px;
+
+.login-brand .t-title {
+  font-size: var(--text-24);
 }
 @media (max-width: 900px) {
   .burger {
