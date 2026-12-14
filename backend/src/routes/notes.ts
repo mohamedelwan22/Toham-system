@@ -17,7 +17,14 @@ router.get('/', async (req, res) => {
   const notes = await prisma.note.findMany({
     where,
     orderBy: { reminderDate: 'asc' },
-    include: { offer: { select: { offerNo: true } } },
+    include: {
+      offer: {
+        select: {
+          offerNo: true,
+          lead: { select: { opportunity: { select: { name: true } } } },
+        },
+      },
+    },
   });
 
   // A note dated today is due, not late. The old check compared the stored
@@ -30,6 +37,9 @@ router.get('/', async (req, res) => {
       n.status === 'done' ? 'done' : day < today ? 'late' : day === today ? 'due' : 'upcoming';
     return {
       ...n,
+      // التذكرة المرتبطة بعرض تتعرف باسم الفرصة، زي ما العرض نفسه بيتعرف
+      // باسمها. التذكرة اليدوية (بدون عرض) تفضل باسم العميل اللي اتكتب فيها.
+      opportunityName: n.offer?.lead?.opportunity?.name ?? null,
       displayStatus,
     };
   });

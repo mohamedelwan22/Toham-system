@@ -19,6 +19,7 @@ type ApprovalRow = {
   offerId: string;
   offerNo: string;
   clientName: string;
+  opportunityName: string | null;
   phone: string;
   districtId: string;
   districtName: string;
@@ -60,7 +61,12 @@ router.get('/', async (req, res) => {
     include: {
       offer: {
         include: {
-          lead: { include: { district: { select: { id: true, name: true } } } },
+          lead: {
+            include: {
+              district: { select: { id: true, name: true } },
+              opportunity: { select: { name: true } },
+            },
+          },
           payments: { select: { amount: true } },
         },
       },
@@ -75,6 +81,7 @@ router.get('/', async (req, res) => {
       offerId: approval.offerId,
       offerNo: approval.offer.offerNo,
       clientName: approval.offer.lead.clientName,
+      opportunityName: approval.offer.lead.opportunity?.name ?? null,
       phone: approval.offer.lead.phone,
       districtId: approval.offer.lead.district.id,
       districtName: approval.offer.lead.district.name,

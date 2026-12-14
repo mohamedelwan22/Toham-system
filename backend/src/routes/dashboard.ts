@@ -18,6 +18,7 @@ type NeedsActionRow = {
   id: string;
   type: 'offer';
   clientName: string;
+  opportunityName: string | null;
   districtName: string;
   status: string;
   lastActionText: string;
@@ -202,7 +203,13 @@ router.get('/', async (req, res) => {
     prisma.offer.findMany({
       where: { ...offerScope, status: { in: [...PENDING_STATUSES] } },
       include: {
-        lead: { select: { clientName: true, district: { select: { name: true } } } },
+        lead: {
+          select: {
+            clientName: true,
+            district: { select: { name: true } },
+            opportunity: { select: { name: true } },
+          },
+        },
         followups: { select: { seq: true, date: true } },
       },
     }),
@@ -212,7 +219,13 @@ router.get('/', async (req, res) => {
       orderBy: [{ createdAt: 'desc' }],
       take: 200,
       include: {
-        lead: { select: { clientName: true, district: { select: { name: true } } } },
+        lead: {
+          select: {
+            clientName: true,
+            district: { select: { name: true } },
+            opportunity: { select: { name: true } },
+          },
+        },
         approval: { select: { approvedAt: true } },
         payments: { select: { id: true } },
       },
@@ -319,6 +332,7 @@ router.get('/', async (req, res) => {
       id: row.offer.id,
       type: 'offer',
       clientName: row.offer.lead.clientName,
+      opportunityName: row.offer.lead.opportunity?.name ?? null,
       districtName: row.offer.lead.district.name,
       status: 'offer_sent',
       lastActionText: hoursText(row.hours),
@@ -331,6 +345,7 @@ router.get('/', async (req, res) => {
       id: offer.id,
       type: 'offer',
       clientName: offer.lead.clientName,
+      opportunityName: offer.lead.opportunity?.name ?? null,
       districtName: offer.lead.district.name,
       status: 'draft',
       lastActionText: relativeText(offer.lastActionAt ?? offer.createdAt, now),
@@ -345,6 +360,7 @@ router.get('/', async (req, res) => {
       id: offer.id,
       type: 'offer',
       clientName: offer.lead.clientName,
+      opportunityName: offer.lead.opportunity?.name ?? null,
       districtName: offer.lead.district.name,
       status: 'approved',
       lastActionText: relativeText(offer.approval?.approvedAt ?? offer.createdAt, now),
@@ -357,6 +373,7 @@ router.get('/', async (req, res) => {
       id: offer.id,
       type: 'offer',
       clientName: offer.lead.clientName,
+      opportunityName: offer.lead.opportunity?.name ?? null,
       districtName: offer.lead.district.name,
       status: 'rejected',
       lastActionText: relativeText(offer.closedAt ?? offer.lastActionAt ?? offer.createdAt, now),
@@ -411,7 +428,7 @@ router.get('/', async (req, res) => {
     todaysWork.push({
       id: offer.id,
       type: 'followup',
-      title: offer.lead.clientName,
+      title: offer.lead.opportunity?.name ?? offer.lead.clientName,
       subtitle: `متابعة العرض ${offer.offerNo}`,
       time: clockText(deadline),
       status: deadline <= now ? 'late' : 'upcoming',

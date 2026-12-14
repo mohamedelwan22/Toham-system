@@ -14,15 +14,36 @@ import {
 const router = Router();
 router.use(requireAuth);
 
+// القائمة الافتراضية تعرض الفرص المفتوحة فقط: الفرصة والعميل المحتمل. العرض
+// المُرسل والمعتمد والمرفوض انتقلت إلى قائمة العروض، فلا تعود للقائمة إلا
+// بطلبها بحالة صريحة (أو status=all لكل الحالات).
+const OPEN_OPPORTUNITY_STATUSES = ['opportunity', 'lead'] as const;
+
 router.get('/', async (req, res) => {
   const auth = req.auth!;
   const { districtId, status, from, to, page } = req.query as Record<string, string | undefined>;
 
   const where: Record<string, unknown> = {};
   if (auth.role !== 'admin') where.repId = auth.repId ?? '__none__';
-  if (auth.role !== 'admin' || req.query.hidden !== 'true') where.hidden = false;
+
+  // hidden=true يعرض المخفية وحدها، hidden=all يعرض الاثنين، وأي شيء آخر
+  // يعرض الظاهرة. القاعدة نفسها للمندوب والمدير حتى يستطيع المندوب إظهار
+  // ما أخفاه بنفسه.
+  const hiddenFilter = String(req.query.hidden ?? '');
+  if (hiddenFilter === 'all') {
+    where.hidden = { in: [true, false] };
+  } else if (hiddenFilter === 'true') {
+    where.hidden = true;
+  } else {
+    where.hidden = false;
+  }
+
   if (districtId) where.districtId = districtId;
-  if (status && status !== 'all') where.status = status;
+  if (!status || status === 'open') {
+    where.status = { in: [...OPEN_OPPORTUNITY_STATUSES] };
+  } else if (status !== 'all') {
+    where.status = status;
+  }
   if (from || to) {
     where.visitDate = {
       ...(from ? { gte: new Date(from) } : {}),
