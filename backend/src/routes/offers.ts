@@ -4,7 +4,14 @@ import { Prisma } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { audit } from '../lib/audit';
-import { elapsedHours, HOURS, latestActionAt, reminderDue } from '../lib/rule72';
+import {
+  elapsedHours,
+  HOURS,
+  mandatoryComplete,
+  mandatoryRemaining,
+  reminderDue,
+  RULE_HOURS,
+} from '../lib/rule72';
 import { isOfferDecided } from '../lib/offerStatus';
 import { canAccessRep } from '../lib/access';
 import { dayBound } from '../lib/day';
@@ -36,8 +43,6 @@ async function loadOffer(id: string) {
   });
 }
 
-const RULE_HOURS = 72;
-
 /**
  * The 72-hour deadline, worked out on the server. The screen shows a countdown,
  * and a countdown computed from the browser clock would disagree between two
@@ -47,11 +52,10 @@ const RULE_HOURS = 72;
  */
 function deadlineOf(
   sentAt: Date | null,
-  followups: Array<{ seq: number; date: Date }>,
   now: Date
 ): { serverNow: string; deadlineAt: string | null; remainingSeconds: number | null } {
-  const base = latestActionAt(sentAt, followups);
-  const deadline = base ? new Date(base.getTime() + RULE_HOURS * HOURS) : null;
+  // المهلة من وقت الإرسال فقط. المتابعات ليها عدّادها المستقل ومش بتصفّرها.
+  const deadline = sentAt ? new Date(sentAt.getTime() + RULE_HOURS * HOURS) : null;
   return {
     serverNow: now.toISOString(),
     deadlineAt: deadline ? deadline.toISOString() : null,
@@ -65,14 +69,14 @@ function decorate(
   offer: NonNullable<Awaited<ReturnType<typeof loadOffer>>>,
   now: Date = new Date()
 ) {
-  const base = latestActionAt(offer.sentAt, offer.followups);
-  const hours = elapsedHours(base, now);
-  const mandatoryDone = offer.followups.some((f) => f.seq >= 3);
+  const hours = elapsedHours(offer.sentAt, now);
+  const remainingFollowups = mandatoryRemaining(offer.followups);
+  const mandatoryDone = remainingFollowups === 0;
 
   // العرض المعتمد أو المرفوض مقفول: مفيش متابعة تالية، ولا مهلة 72 ساعة شغالة.
   const decided = isOfferDecided(offer.status);
   const nextSeq = decided ? null : offer.followups.length + 1;
-  const deadline = deadlineOf(offer.sentAt, offer.followups, now);
+  const deadline = deadlineOf(offer.sentAt, now);
 
   return {
     ...offer,
@@ -81,14 +85,12 @@ function decorate(
     reminderDue: decided ? false : reminderDue(offer.sentAt, offer.followups, now),
     mandatoryDone,
     nextSeq,
-    mandatoryRemaining: decided || mandatoryDone ? 0 : Math.max(0, 3 - offer.followups.length),
     ruleHours: RULE_HOURS,
+    mandatoryRemaining: remainingFollowups,
     ...deadline,
-    // العدّاد يقف في نفس لحظة ما تقف المهلة: قرار اتاخد، أو المتابعات
-    // الإلزامية الثلاثة اتسجلت (وقتها المهلة بتتصفّر مع كل متابعة وتنتهي
-    // بعد الثالثة). غير كده بيفضل شغال.
-    remainingSeconds: decided || mandatoryDone ? null : deadline.remainingSeconds,
-    deadlineAt: decided || mandatoryDone ? null : deadline.deadlineAt,
+    // عدّاد المهلة بيمشي من الإرسال لحد القرار، ومش بيقف لما المتابعات تكمل.
+    remainingSeconds: decided ? null : deadline.remainingSeconds,
+    deadlineAt: decided ? null : deadline.deadlineAt,
   };
 }
 
@@ -125,14 +127,17 @@ router.get('/', async (req, res) => {
   // المصدر ولا يختلف من جهاز لجهاز.
   const now = new Date();
   const rows = offers.map((offer) => {
-    const deadline = deadlineOf(offer.sentAt, offer.followups, now);
-    const stops = isOfferDecided(offer.status) || offer.followups.some((f) => f.seq >= 3);
+    const deadline = deadlineOf(offer.sentAt, now);
+    const decided = isOfferDecided(offer.status);
     return {
       ...offer,
       ruleHours: RULE_HOURS,
+      mandatoryRemaining: mandatoryRemaining(offer.followups),
+      mandatoryDone: mandatoryComplete(offer.followups),
+      reminderDue: !decided && reminderDue(offer.sentAt, offer.followups, now),
       ...deadline,
-      remainingSeconds: stops ? null : deadline.remainingSeconds,
-      deadlineAt: stops ? null : deadline.deadlineAt,
+      remainingSeconds: decided ? null : deadline.remainingSeconds,
+      deadlineAt: decided ? null : deadline.deadlineAt,
     };
   });
 
