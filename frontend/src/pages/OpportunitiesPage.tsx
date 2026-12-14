@@ -569,7 +569,7 @@ export default function OpportunitiesPage() {
                     <th>تاريخ الزيارة</th>
                     <th>النتيجة</th>
                     <th>الحالة</th>
-                    <th>إجراءات</th>{' '}
+                    <th>إجراءات</th>
                   </tr>
                 </thead>
                 <tbody>
