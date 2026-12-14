@@ -52,6 +52,9 @@ function serverError(err: unknown, fallback: string): string {
   return e?.response?.data?.error ?? fallback;
 }
 
+const districtCount = (n: number) =>
+  n === 1 ? 'مقاطعة واحدة' : n === 2 ? 'مقاطعتان' : `${n} مقاطعات`;
+
 const IconPlus = () => (
   <svg
     width="16"
@@ -84,6 +87,38 @@ const IconCheck = () => (
   </svg>
 );
 
+const IconPencil = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M4 20h4L20 8l-4-4L4 16v4z" />
+  </svg>
+);
+
+const IconTrash = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+  </svg>
+);
+
 const IconX = () => (
   <svg
     width="16"
@@ -111,6 +146,13 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
   const [fieldErrors, setFieldErrors] = useState<DistrictFormErrors>({});
   const [addError, setAddError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState<NewDistrictForm>(emptyDistrict());
+  const [editError, setEditError] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<string | null>(null);
 
   useEffect(() => {
     if (districts) {
@@ -185,6 +227,74 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
       setAddError(serverError(err, 'تعذر إضافة المقاطعة'));
     } finally {
       setAdding(false);
+    }
+  };
+
+  const startEdit = (district: District) => {
+    if (savingEdit) return;
+    setRowError(null);
+    setEditError(null);
+    setEditingId(district.id);
+    setEditForm({
+      name: district.name,
+      city: district.city,
+      targetDate: toDay(district.targetDate),
+      plannedVisitDate: toDay(district.plannedVisitDate),
+    });
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setEditError(null);
+    setEditForm(emptyDistrict());
+  };
+
+  const handleEditChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setEditForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleSaveEdit = async (e: FormEvent, districtId: string) => {
+    e.preventDefault();
+    setEditError(null);
+    if (!editForm.name.trim() || !editForm.city.trim() || !editForm.targetDate) {
+      setEditError('اسم المقاطعة والمدينة والتاريخ المستهدف مطلوبة.');
+      return;
+    }
+
+    setSavingEdit(true);
+    try {
+      await api.patch(`/districts/${districtId}`, {
+        name: editForm.name.trim(),
+        city: editForm.city.trim(),
+        targetDate: editForm.targetDate,
+        plannedVisitDate: editForm.plannedVisitDate || null,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['districts'] });
+      setEditingId(null);
+      setEditForm(emptyDistrict());
+    } catch (err) {
+      setEditError(serverError(err, 'تعذر حفظ بيانات المقاطعة'));
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteDistrict = async (district: District) => {
+    const ok = window.confirm(
+      `حذف مقاطعة «${district.name}» من ${district.city}؟ لا يمكن التراجع عن الحذف.`
+    );
+    if (!ok) return;
+
+    setRowError(null);
+    setDeletingId(district.id);
+    try {
+      await api.delete(`/districts/${district.id}`);
+      await queryClient.invalidateQueries({ queryKey: ['districts'] });
+    } catch (err) {
+      setRowError(serverError(err, 'تعذر حذف المقاطعة'));
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -327,6 +437,19 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
       )}
 
       <div className="t-card">
+        <div className="t-card-head">
+          <h2 className="t-card-title">المقاطعات</h2>
+          <span className="t-card-meta">{districtCount(districts.length)}</span>
+        </div>
+
+        {rowError && (
+          <div className="t-card-body">
+            <div className="t-alert" role="alert">
+              {rowError}
+            </div>
+          </div>
+        )}
+
         {districts.length === 0 ? (
           <div className="t-empty">
             <div className="t-empty-title">لا توجد مقاطعات بعد</div>
@@ -356,6 +479,84 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                   const value = selectedDates[district.id] ?? savedDate;
                   const dirty = value !== savedDate;
                   const saving = savingId === district.id;
+                  const editing = editingId === district.id;
+                  const deleting = deletingId === district.id;
+
+                  if (editing) {
+                    return (
+                      <tr key={district.id}>
+                        <td data-label="المقاطعة">
+                          <input
+                            className="t-input"
+                            name="name"
+                            value={editForm.name}
+                            onChange={handleEditChange}
+                            aria-label={`اسم المقاطعة — ${district.name}`}
+                          />
+                        </td>
+                        <td data-label="المدينة">
+                          <input
+                            className="t-input"
+                            name="city"
+                            value={editForm.city}
+                            onChange={handleEditChange}
+                            aria-label={`مدينة ${district.name}`}
+                          />
+                        </td>
+                        <td data-label="التاريخ المستهدف">
+                          <input
+                            className="t-input"
+                            name="targetDate"
+                            type="date"
+                            dir="ltr"
+                            value={editForm.targetDate}
+                            onChange={handleEditChange}
+                            aria-label={`التاريخ المستهدف — ${district.name}`}
+                          />
+                        </td>
+                        <td data-label="تاريخ الزيارة المخططة">
+                          <input
+                            className="t-input"
+                            name="plannedVisitDate"
+                            type="date"
+                            dir="ltr"
+                            value={editForm.plannedVisitDate}
+                            onChange={handleEditChange}
+                            aria-label={`تاريخ الزيارة المخططة — ${district.name}`}
+                          />
+                        </td>
+                        <td>
+                          <div className="t-row-actions">
+                            <button
+                              type="button"
+                              className="t-btn t-btn-accent t-btn-sm"
+                              onClick={(e) => handleSaveEdit(e, district.id)}
+                              disabled={savingEdit}
+                              aria-label={`حفظ تعديلات ${district.name}`}
+                            >
+                              <IconCheck />
+                              {savingEdit ? 'جارٍ الحفظ…' : 'حفظ'}
+                            </button>
+                            <button
+                              type="button"
+                              className="t-btn t-btn-ghost t-btn-sm"
+                              onClick={cancelEdit}
+                              disabled={savingEdit}
+                              aria-label={`إلغاء تعديل ${district.name}`}
+                            >
+                              <IconX />
+                              إلغاء
+                            </button>
+                          </div>
+                          {editError && (
+                            <div className="t-alert" role="alert">
+                              {editError}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  }
 
                   return (
                     <tr key={district.id}>
@@ -389,6 +590,26 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                           >
                             <IconCheck />
                             {saving ? 'جارٍ الحفظ…' : 'حفظ'}
+                          </button>
+                          <button
+                            type="button"
+                            className="t-btn t-btn-sm"
+                            onClick={() => startEdit(district)}
+                            disabled={deleting}
+                            aria-label={`تعديل بيانات مقاطعة ${district.name}`}
+                          >
+                            <IconPencil />
+                            تعديل
+                          </button>
+                          <button
+                            type="button"
+                            className="t-btn t-btn-danger t-btn-sm"
+                            onClick={() => handleDeleteDistrict(district)}
+                            disabled={deleting}
+                            aria-label={`حذف مقاطعة ${district.name}`}
+                          >
+                            <IconTrash />
+                            {deleting ? 'جارٍ الحذف…' : 'حذف'}
                           </button>
                         </div>
                       </td>
