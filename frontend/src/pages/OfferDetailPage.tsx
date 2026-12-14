@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../lib/api';
+import { isOfferDecided } from '../lib/offerStatus';
 import StatusBadge from '../components/StatusBadge';
 
 type Offer = {
@@ -14,7 +15,8 @@ type Offer = {
   elapsedHours: number | null;
   reminderDue: boolean;
   mandatoryRemaining: number;
-  nextSeq: number;
+  decided: boolean;
+  nextSeq: number | null;
   lead: {
     id: string;
     clientName: string;
@@ -23,7 +25,8 @@ type Offer = {
     district: { name: string };
   };
   followups: Array<{ id: string; seq: number; date: string; text: string }>;
-  approval: { approvedAmount: string; installmentsCount: number } | null;
+  approval: { approvedAmount: string; installmentsCount: number; approvedAt: string } | null;
+  rejectionCategory: string | null;
   payments: Array<{ id: string; seq: number; amount: string; date: string; method: string }>;
 };
 
@@ -36,6 +39,13 @@ type OpportunityRef = {
 
 const money = (v: string | number) =>
   new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(Number(v));
+
+const REJECTION_CATEGORY_LABELS: Record<string, string> = {
+  price_over_budget: 'السعر أعلى من الميزانية',
+  other_resource: 'مورد آخر',
+  project_delayed: 'تأجيل المشروع',
+  specs_mismatch: 'مواصفات غير مطابقة',
+};
 
 export default function OfferDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -122,6 +132,8 @@ export default function OfferDetailPage() {
   if (!offer.data) return null;
 
   const o = offer.data;
+  // العرض المعتمد أو المرفوض مقفول: مفيش متابعة مستحقة ولا فورم متابعة.
+  const decided = o.decided ?? isOfferDecided(o.status);
   const collected = o.payments.reduce((sum, p) => sum + Number(p.amount), 0);
   const approvedTotal = o.approval ? Number(o.approval.approvedAmount) : 0;
   const remaining = approvedTotal - collected;
@@ -159,7 +171,7 @@ export default function OfferDetailPage() {
         )}
       </p>
 
-      {o.reminderDue && (
+      {!decided && o.reminderDue && (
         <div className="alert">
           <div>
             <b>مرت {o.elapsedHours} ساعة دون تسجيل متابعة</b>
@@ -180,7 +192,7 @@ export default function OfferDetailPage() {
         <div className="stepper">
           {[1, 2, 3].map((seq) => {
             const done = o.followups.find((f) => f.seq === seq);
-            const isNext = !done && seq === o.nextSeq;
+            const isNext = !decided && !done && seq === o.nextSeq;
             return (
               <div key={seq} className={`step ${done ? 'done' : isNext ? 'now' : ''}`}>
                 <div className="dot">{done ? '✓' : seq}</div>
@@ -202,7 +214,12 @@ export default function OfferDetailPage() {
           </div>
         </div>
 
-        {!o.sentAt ? (
+        {decided ? (
+          <p className="t-hint" style={{ padding: '0 18px 18px' }}>
+            العرض {o.status === 'approved' ? 'معتمد' : 'مرفوض'} — القرار اتاخد، مفيش متابعات مطلوبة
+            بعد كده.
+          </p>
+        ) : !o.sentAt ? (
           <div style={{ padding: '0 18px 18px' }}>
             <button className="btn btn-primary" onClick={() => send.mutate()}>
               تم إرسال العرض
@@ -244,60 +261,80 @@ export default function OfferDetailPage() {
           <h2>القرار</h2>
         </div>
         <div style={{ padding: 18, display: 'grid', gap: 14 }}>
-          <div
-            style={{
-              display: 'grid',
-              gap: 12,
-              gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
-            }}
-          >
-            <div className="field">
-              <label>المبلغ المعتمد</label>
-              <input
-                value={approvedAmount}
-                onChange={(e) => setApprovedAmount(e.target.value)}
-                placeholder={o.amount}
-              />
+          {decided ? (
+            <div style={{ display: 'grid', gap: 6 }}>
+              {o.approval ? (
+                <p>
+                  <b>معتمد</b> بمبلغ {money(o.approval.approvedAmount)} ر.س على{' '}
+                  {o.approval.installmentsCount} دفعات · تاريخ القرار{' '}
+                  {new Date(o.approval.approvedAt).toLocaleDateString('ar-EG')}
+                </p>
+              ) : (
+                <p>
+                  <b>مرفوض</b> · تصنيف السبب:{' '}
+                  {REJECTION_CATEGORY_LABELS[o.rejectionCategory ?? ''] ?? 'غير محدد'}
+                </p>
+              )}
+              <p className="t-hint">القرار نهائي، ومينفعش يتغيّر من الشاشة.</p>
             </div>
-            <div className="field">
-              <label>عدد الدفعات</label>
-              <input value={installments} onChange={(e) => setInstallments(e.target.value)} />
-            </div>
-            <button
-              className="btn btn-primary"
-              style={{ alignSelf: 'end', justifySelf: 'end' }}
-              disabled={!approvedAmount || approve.isPending}
-              onClick={() => approve.mutate()}
-            >
-              تعميد
-            </button>
-          </div>
+          ) : (
+            <>
+              <div
+                style={{
+                  display: 'grid',
+                  gap: 12,
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+                }}
+              >
+                <div className="field">
+                  <label>المبلغ المعتمد</label>
+                  <input
+                    value={approvedAmount}
+                    onChange={(e) => setApprovedAmount(e.target.value)}
+                    placeholder={o.amount}
+                  />
+                </div>
+                <div className="field">
+                  <label>عدد الدفعات</label>
+                  <input value={installments} onChange={(e) => setInstallments(e.target.value)} />
+                </div>
+                <button
+                  className="btn btn-primary"
+                  style={{ alignSelf: 'end', justifySelf: 'end' }}
+                  disabled={!approvedAmount || approve.isPending}
+                  onClick={() => approve.mutate()}
+                >
+                  تعميد
+                </button>
+              </div>
 
-          <div className="field">
-            <label>تصنيف سبب الرفض (إلزامي)</label>
-            <select value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">اختر التصنيف…</option>
-              <option value="price_over_budget">السعر أعلى من الميزانية</option>
-              <option value="other_resource">مورد آخر</option>
-              <option value="project_delayed">تأجيل المشروع</option>
-              <option value="specs_mismatch">مواصفات غير مطابقة</option>
-            </select>
-          </div>
-          <div className="field">
-            <label>سبب الرفض (إلزامي عند الرفض)</label>
-            <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
-          </div>
-          <div>
-            <button
-              className="btn btn-ghost"
-              disabled={reason.trim().length < 5 || !category || reject.isPending}
-              onClick={() => reject.mutate()}
-            >
-              رفض بسبب مكتوب
-            </button>
-          </div>
-          {(approve.isError || reject.isError) && (
-            <p className="err">{errorMessage(approve.error ?? reject.error)}</p>
+              <div className="field">
+                <label>تصنيف سبب الرفض (إلزامي)</label>
+                <select value={category} onChange={(e) => setCategory(e.target.value)}>
+                  <option value="">اختر التصنيف…</option>
+                  <option value="price_over_budget">السعر أعلى من الميزانية</option>
+                  <option value="other_resource">مورد آخر</option>
+                  <option value="project_delayed">تأجيل المشروع</option>
+                  <option value="specs_mismatch">مواصفات غير مطابقة</option>
+                </select>
+              </div>
+              <div className="field">
+                <label>سبب الرفض (إلزامي عند الرفض)</label>
+                <textarea rows={2} value={reason} onChange={(e) => setReason(e.target.value)} />
+              </div>
+              <div>
+                <button
+                  className="btn btn-ghost"
+                  disabled={reason.trim().length < 5 || !category || reject.isPending}
+                  onClick={() => reject.mutate()}
+                >
+                  رفض بسبب مكتوب
+                </button>
+              </div>
+              {(approve.isError || reject.isError) && (
+                <p className="err">{errorMessage(approve.error ?? reject.error)}</p>
+              )}
+            </>
           )}
         </div>
       </div>
