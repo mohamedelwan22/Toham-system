@@ -374,7 +374,7 @@ export default function NotesPage() {
                   <th>الجوال</th>
                   <th>الإجراء المطلوب</th>
                   <th>تاريخ التذكير</th>
-                  <th>الحالة</th>
+                  <th className="t-col-status">الحالة</th>
                   <th className="t-col-actions">إجراءات</th>
                 </tr>
               </thead>
@@ -410,29 +410,29 @@ export default function NotesPage() {
 
                   return (
                     <tr key={note.id}>
-                      <td className="t-cell-strong" data-label="العميل">
+                      <td className="t-cell-name" data-label="العميل">
                         {note.opportunityName ?? note.clientName}
                         {note.opportunityName && note.opportunityName !== note.clientName && (
                           <div className="t-hint">{note.clientName}</div>
                         )}
                       </td>
-                      <td className="t-cell-num" data-label="الجوال">
+                      <td className="t-cell-meta" data-label="الجوال">
                         <span dir="ltr">{note.phone}</span>
                       </td>
-                      <td className="t-cell-muted t-cell-block" data-label="الإجراء المطلوب">
+                      <td className="t-cell-meta" data-label="الإجراء المطلوب">
                         {note.requiredAction}
                       </td>
-                      <td className="t-cell-muted t-cell-nowrap" data-label="تاريخ التذكير">
+                      <td className="t-cell-date" data-label="تاريخ التذكير">
                         {formatDate(note.reminderDate)}
                       </td>
-                      <td data-label="الحالة">
+                      <td className="t-cell-status" data-label="الحالة">
                         <span className={badgeClass}>{statusLabel}</span>
                       </td>
-                      <td>
+                      <td className="t-cell-actions">
                         <div className="t-row-actions">
                           <button
                             type="button"
-                            className="t-btn t-btn-sm t-btn-accent"
+                            className="t-btn t-btn-sm"
                             onClick={() => openNotePanel(note)}
                             aria-label={`فتح ملاحظة ${note.clientName}`}
                           >
