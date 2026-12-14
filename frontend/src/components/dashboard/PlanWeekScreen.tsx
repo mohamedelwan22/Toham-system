@@ -1,6 +1,7 @@
 import { useState, useEffect, type ChangeEvent, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
+import DateField from '../DateField';
 import '../../styles/toham.css';
 
 interface District {
@@ -386,11 +387,10 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                       *
                     </span>
                   </label>
-                  <input
+                  <DateField
                     id="district-target"
                     className={`t-input ${fieldErrors.targetDate ? 't-input-invalid' : ''}`}
                     name="targetDate"
-                    type="date"
                     dir="ltr"
                     value={addForm.targetDate}
                     onChange={handleAddChange}
@@ -408,11 +408,10 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                   <label className="t-label" htmlFor="district-planned">
                     تاريخ الزيارة المخططة
                   </label>
-                  <input
+                  <DateField
                     id="district-planned"
                     className="t-input"
                     name="plannedVisitDate"
-                    type="date"
                     dir="ltr"
                     value={addForm.plannedVisitDate}
                     onChange={handleAddChange}
@@ -504,10 +503,9 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                           />
                         </td>
                         <td data-label="التاريخ المستهدف">
-                          <input
+                          <DateField
                             className="t-input"
                             name="targetDate"
-                            type="date"
                             dir="ltr"
                             value={editForm.targetDate}
                             onChange={handleEditChange}
@@ -515,10 +513,9 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                           />
                         </td>
                         <td data-label="تاريخ الزيارة المخططة">
-                          <input
+                          <DateField
                             className="t-input"
                             name="plannedVisitDate"
-                            type="date"
                             dir="ltr"
                             value={editForm.plannedVisitDate}
                             onChange={handleEditChange}
@@ -570,9 +567,8 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                         {district.targetDate ? formatDate(district.targetDate) : '—'}
                       </td>
                       <td data-label="تاريخ الزيارة المخططة">
-                        <input
+                        <DateField
                           className="t-input"
-                          type="date"
                           dir="ltr"
                           value={value}
                           onChange={(e) => handleDateChange(district.id, e.target.value)}
