@@ -4,12 +4,20 @@
 
 const pad = (value: number): string => String(value).padStart(2, '0');
 
-/** 84000 -> "84,000.00" — Latin digits, two decimals, grouped. */
-export const formatMoney = (value: string | number): string =>
-  new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(Number(value));
+/**
+ * 84000 -> "84,000"; 84000.5 -> "84,000.50".
+ *
+ * Latin digits, grouped, and no trailing ".00": a whole amount reads as a
+ * whole amount on every screen, and a part amount keeps its two decimals.
+ */
+export const formatMoney = (value: string | number): string => {
+  const amount = Number(value);
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(amount);
+};
 
 /** A whole number with grouping and no decimals: counts, percentages. */
 export const formatCount = (value: string | number): string =>

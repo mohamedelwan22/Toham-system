@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../lib/api';
+import { formatMoney } from '../lib/format';
 import DateField from '../components/DateField';
+import FilterBar, { type ActiveFilter } from '../components/FilterBar';
 import '../styles/toham.css';
 
 type ApprovalStatus = 'awaiting_first' | 'first_paid' | 'collecting' | 'complete';
@@ -49,11 +51,7 @@ const STATUS_TONE: Record<ApprovalStatus, string> = {
   complete: 't-badge t-badge-done',
 };
 
-const money = (value: number | string) =>
-  new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(Number(value));
+const money = formatMoney;
 
 const formatDay = (value: string | null | undefined) => {
   if (!value) return '—';
@@ -174,6 +172,16 @@ export default function ApprovalsPage() {
 
   const clearFilters = () => setSearchParams(new URLSearchParams(), { replace: true });
 
+  const activeFilters: ActiveFilter[] = [];
+  if (from) activeFilters.push({ key: 'from', label: `من: ${formatDay(from)}`, onClear: () => setParam('from', '') });
+  if (to) activeFilters.push({ key: 'to', label: `إلى: ${formatDay(to)}`, onClear: () => setParam('to', '') });
+  if (districtId)
+    activeFilters.push({
+      key: 'districtId',
+      label: `الحي: ${districts.data?.find((d) => d.id === districtId)?.name ?? '—'}`,
+      onClear: () => setParam('districtId', ''),
+    });
+
   return (
     <div className="t-page">
       <div className="t-header">
@@ -197,24 +205,53 @@ export default function ApprovalsPage() {
         </div>
       </div>
 
+      <div className="t-kpi-grid t-kpi-grid--auto">
+        {[
+          {
+            label: 'عدد المشاريع المعتمدة',
+            value: <span className="t-cell-num">{summary.count}</span>,
+            unit: '',
+          },
+          {
+            label: 'إجمالي المعتمد',
+            value: <span className="t-cell-num">{money(summary.approvedTotal)}</span>,
+            unit: 'ر.س',
+          },
+          {
+            label: 'محصّل',
+            value: <span className="t-cell-num">{money(summary.collectedTotal)}</span>,
+            unit: 'ر.س',
+          },
+          {
+            label: 'متبقّي',
+            value: <span className="t-cell-num">{money(summary.remainingTotal)}</span>,
+            unit: 'ر.س',
+          },
+        ].map((item) => (
+          <div key={item.label} className="t-card t-kpi">
+            <div className="t-label">{item.label}</div>
+            <div
+              style={{
+                fontSize: 'var(--text-24)',
+                fontWeight: 'var(--weight-heavy)',
+                lineHeight: 1.3,
+              }}
+            >
+              {item.value}
+              {item.unit ? <small> {item.unit}</small> : null}
+            </div>
+          </div>
+        ))}
+      </div>
+
       <div className="t-card">
         <div className="t-card-head">
-          <h2 className="t-card-title">الفلاتر</h2>
-          {hasFilters && (
-            <button type="button" className="t-btn t-btn-ghost t-btn-sm" onClick={clearFilters}>
-              مسح الفلاتر
-            </button>
-          )}
+          <h2 className="t-card-title">قائمة المشاريع</h2>
+          <span className="t-card-meta">{projectCount(rows.length)}</span>
         </div>
+
         <div className="t-card-body">
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-              gap: 'var(--space-3)',
-              alignItems: 'end',
-            }}
-          >
+          <FilterBar active={activeFilters} onClearAll={hasFilters ? clearFilters : undefined}>
             <div className="t-field">
               <label className="t-label" htmlFor="approval-from">
                 من تاريخ
@@ -257,63 +294,7 @@ export default function ApprovalsPage() {
                 ))}
               </select>
             </div>
-          </div>
-        </div>
-      </div>
-
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))',
-          gap: 'var(--space-4)',
-        }}
-      >
-        {[
-          {
-            label: 'عدد المشاريع المعتمدة',
-            value: <span className="t-cell-num">{summary.count}</span>,
-            unit: '',
-          },
-          {
-            label: 'إجمالي المعتمد',
-            value: <span className="t-cell-num">{money(summary.approvedTotal)}</span>,
-            unit: 'ر.س',
-          },
-          {
-            label: 'محصّل',
-            value: <span className="t-cell-num">{money(summary.collectedTotal)}</span>,
-            unit: 'ر.س',
-          },
-          {
-            label: 'متبقّي',
-            value: <span className="t-cell-num">{money(summary.remainingTotal)}</span>,
-            unit: 'ر.س',
-          },
-        ].map((item) => (
-          <div
-            key={item.label}
-            className="t-card"
-            style={{ padding: 'var(--space-4) var(--space-5)', display: 'grid', gap: 'var(--space-2)' }}
-          >
-            <div className="t-label">{item.label}</div>
-            <div
-              style={{
-                fontSize: 'var(--text-24)',
-                fontWeight: 'var(--weight-heavy)',
-                lineHeight: 1.3,
-              }}
-            >
-              {item.value}
-              {item.unit ? <small> {item.unit}</small> : null}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="t-card">
-        <div className="t-card-head">
-          <h2 className="t-card-title">قائمة المشاريع</h2>
-          <span className="t-card-meta">{projectCount(rows.length)}</span>
+          </FilterBar>
         </div>
 
         {approvals.isError && (
@@ -346,7 +327,7 @@ export default function ApprovalsPage() {
                     <th>المبلغ المعتمد</th>
                     <th>تاريخ التعميد</th>
                     <th>الدفعات</th>
-                    <th>الحالة</th>
+                    <th className="t-col-status">الحالة</th>
                     <th className="t-col-actions">إجراءات</th>
                   </tr>
                 </thead>
@@ -355,14 +336,14 @@ export default function ApprovalsPage() {
                     const editing = editingId === row.id;
                     return (
                       <tr key={row.id}>
-                        <td className="t-cell-strong" data-label="الفرصة">
+                        <td className="t-cell-name" data-label="الفرصة">
                           {row.opportunityName ?? row.clientName}
                           <div className="t-hint">{row.clientName} · {row.districtName}</div>
                         </td>
-                        <td className="t-cell-muted t-cell-nowrap" data-label="العرض">
+                        <td className="t-cell-meta t-cell-hide-phone" data-label="العرض">
                           <span dir="ltr">{row.offerNo}</span>
                         </td>
-                        <td className="t-cell-num t-cell-nowrap" data-label="المبلغ المعتمد">
+                        <td className="t-cell-amount t-cell-nowrap" data-label="المبلغ المعتمد">
                           {editing ? (
                             <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
                               <input
@@ -399,16 +380,16 @@ export default function ApprovalsPage() {
                             <span className="t-cell-nowrap">{money(row.approvedAmount)} ر.س</span>
                           )}
                         </td>
-                        <td className="t-cell-muted t-cell-nowrap" data-label="تاريخ التعميد">
+                        <td className="t-cell-date" data-label="تاريخ التعميد">
                           {formatDay(row.approvedAt)}
                         </td>
-                        <td className="t-cell-muted t-cell-nowrap" data-label="الدفعات">
+                        <td className="t-cell-meta" data-label="الدفعات">
                           {row.paymentsCount} من {row.installmentsCount}
                         </td>
-                        <td data-label="الحالة">
+                        <td className="t-cell-status" data-label="الحالة">
                           <span className={STATUS_TONE[row.status]}>{STATUS_LABELS[row.status]}</span>
                         </td>
-                        <td data-label="إجراءات">
+                        <td className="t-cell-actions" data-label="إجراءات">
                           <div className="t-row-actions">
                             <Link className="t-btn t-btn-sm" to={`/offers/${row.offerId}`}>
                               فتح المشروع

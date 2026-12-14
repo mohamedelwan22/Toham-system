@@ -546,7 +546,7 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                             aria-label={`التاريخ المستهدف — ${district.name}`}
                           />
                         </td>
-                        <td data-label="الزيارة المخططة">
+                        <td className="t-cell-meta" data-label="الزيارة المخططة">
                           <DateField
                             className="t-input"
                             name="plannedVisitDate"
@@ -594,11 +594,11 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
 
                   return (
                     <tr key={district.id}>
-                      <td className="t-cell-strong" data-label="المقاطعة">
+                      <td className="t-cell-name" data-label="المقاطعة">
                         {district.name}
                         <div className="t-hint">{district.city}</div>
                       </td>
-                      <td className="t-cell-muted t-cell-nowrap" data-label="التاريخ المستهدف">
+                      <td className="t-cell-date" data-label="التاريخ المستهدف">
                         {district.targetDate ? formatDate(district.targetDate) : '—'}
                       </td>
                       <td data-label="الزيارة المخططة">
@@ -610,7 +610,7 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                           aria-label={`تاريخ الزيارة المخططة — ${district.name}`}
                         />
                       </td>
-                      <td data-label="التذكير" className="t-col-reminder">
+                      <td data-label="التذكير" className="t-cell-meta t-col-reminder">
                         {state ? (
                           <div className="t-reminder">
                             <span className={meta.className} style={meta.style}>
@@ -637,11 +637,11 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                           <span className="t-hint">لا تذكير — حدّد تاريخ الزيارة</span>
                         )}
                       </td>
-                      <td>
+                      <td className="t-cell-actions">
                         <div className="t-row-actions">
                           <button
                             type="button"
-                            className={`t-btn t-btn-sm ${dirty ? 't-btn-accent' : ''}`}
+                            className={`t-btn t-btn-sm${dirty ? ' t-btn-accent' : ''}`}
                             onClick={() => handleSavePlannedVisit(district.id)}
                             disabled={!dirty || saving}
                             aria-label={`حفظ تاريخ زيارة ${district.name}`}

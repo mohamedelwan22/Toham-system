@@ -27,14 +27,24 @@ export default function LoginPage() {
 
   return (
     <div className="login-wrap">
-      <form className="login-card" onSubmit={onSubmit}>
-        <h1>تُهام</h1>
-        <p>رحلة المندوب — تسجيل الدخول</p>
+      <form className="login-card t-card" onSubmit={onSubmit}>
+        <div className="login-brand">
+          <span className="brand-mark" aria-hidden="true">
+            ت
+          </span>
+          <div>
+            <h1 className="t-title">تُهام</h1>
+            <p className="t-sub">رحلة المندوب — تسجيل الدخول</p>
+          </div>
+        </div>
 
-        <div className="field">
-          <label htmlFor="username">اسم الدخول</label>
+        <div className="t-field">
+          <label className="t-label" htmlFor="username">
+            اسم الدخول
+          </label>
           <input
             id="username"
+            className="t-input"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             autoComplete="username"
@@ -42,10 +52,13 @@ export default function LoginPage() {
           />
         </div>
 
-        <div className="field">
-          <label htmlFor="password">كلمة المرور</label>
+        <div className="t-field">
+          <label className="t-label" htmlFor="password">
+            كلمة المرور
+          </label>
           <input
             id="password"
+            className="t-input"
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
@@ -54,9 +67,9 @@ export default function LoginPage() {
           />
         </div>
 
-        {error && <p className="err">{error}</p>}
+        {error && <p className="t-error">{error}</p>}
 
-        <button className="btn btn-primary" type="submit" disabled={busy}>
+        <button className="t-btn t-btn-primary t-btn-block" type="submit" disabled={busy}>
           {busy ? 'جارٍ الدخول…' : 'دخول'}
         </button>
       </form>

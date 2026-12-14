@@ -25,6 +25,11 @@
   --info: #3538cd;
   --info-soft: #eef4ff;
 
+  /* معطّل: رمادي مقروء بدل الأحمر الباهت */
+  --disabled-bg: #f4f4f5;
+  --disabled-border: #e4e4e7;
+  --disabled-text: #a1a1aa;
+
   /* مقاسات */
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -115,7 +120,10 @@ td {
 }
 
 .btn:disabled {
-  opacity: 0.55;
+  background: var(--disabled-bg);
+  border-color: var(--disabled-border);
+  color: var(--disabled-text);
+  box-shadow: none;
   cursor: not-allowed;
 }
 

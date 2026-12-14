@@ -3,9 +3,11 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { api, errorMessage, type OfferStatus, type OpportunityStatus } from '../lib/api';
+import { formatMoney } from '../lib/format';
 import DateField from '../components/DateField';
 import Rule72Chip from '../components/Rule72Chip';
 import MandatoryChip from '../components/MandatoryChip';
+import FilterBar, { type ActiveFilter } from '../components/FilterBar';
 import '../styles/toham.css';
 
 type OfferRow = {
@@ -124,11 +126,7 @@ const formatDate = (value: string | Date | null | undefined) => {
   return `${day}/${month}/${date.getFullYear()}`;
 };
 
-const money = (value: string | number) =>
-  new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(Number(value));
+const money = formatMoney;
 
 const offerCount = (n: number) =>
   n === 0 ? 'لا عروض' : n === 1 ? 'عرض واحد' : n === 2 ? 'عرضان' : `${n} عروض`;
@@ -529,6 +527,24 @@ export default function OffersPage() {
     setSearchParams(next, { replace: true });
   };
 
+  // كل فلتر نشط يظهر كشريحة تحته، فالمستخدم يشوف اللي مفلتر عليه ويلغيه بضغطة.
+  const activeFilters: ActiveFilter[] = [];
+  if (q) activeFilters.push({ key: 'q', label: `بحث: ${q}`, onClear: () => setParam('q', '') });
+  if (status !== 'all')
+    activeFilters.push({
+      key: 'status',
+      label: `الحالة: ${STATUS_LABELS[status as OfferStatus] ?? status}`,
+      onClear: () => setParam('status', 'all'),
+    });
+  if (districtId)
+    activeFilters.push({
+      key: 'districtId',
+      label: `الحي: ${districtName(districtId)}`,
+      onClear: () => setParam('districtId', ''),
+    });
+  if (from) activeFilters.push({ key: 'from', label: `من: ${formatDate(from)}`, onClear: () => setParam('from', '') });
+  if (to) activeFilters.push({ key: 'to', label: `إلى: ${formatDate(to)}`, onClear: () => setParam('to', '') });
+
   return (
     <div className="t-page">
       <div className="t-header">
@@ -690,18 +706,22 @@ export default function OffersPage() {
       <div className="t-card">
         <div className="t-card-head">
           <h2 className="t-card-title">قائمة العروض</h2>
-          <span className="t-card-meta">{offerCount(rows.length)}</span>
+          <div className="t-actions">
+            <span className="t-card-meta">{offerCount(rows.length)}</span>
+            <button
+              type="button"
+              className="t-btn t-btn-sm"
+              aria-pressed={showHidden}
+              onClick={() => setShowHidden((value) => !value)}
+            >
+              <IconEye />
+              {showHidden ? 'العروض الظاهرة' : 'العروض المخفية'}
+            </button>
+          </div>
         </div>
 
         <div className="t-card-body">
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-              gap: 'var(--space-3)',
-              alignItems: 'end',
-            }}
-          >
+          <FilterBar active={activeFilters} onClearAll={hasFilters ? clearFilters : undefined}>
             <div className="t-field">
               <label className="t-label" htmlFor="offer-search">
                 بحث
@@ -779,26 +799,7 @@ export default function OffersPage() {
                 onChange={(event) => setParam('to', event.target.value)}
               />
             </div>
-
-            {hasFilters && (
-              <div className="t-field">
-                <button type="button" className="t-btn t-btn-ghost" onClick={clearFilters}>
-                  مسح الفلاتر
-                </button>
-              </div>
-            )}
-
-            <div className="t-field">
-              <button
-                type="button"
-                className="t-btn"
-                aria-pressed={showHidden}
-                onClick={() => setShowHidden((value) => !value)}
-              >
-                {showHidden ? 'عرض العروض الظاهرة' : 'عرض العروض المخفية'}
-              </button>
-            </div>
-          </div>
+          </FilterBar>
         </div>
 
         {offers.isError && (
@@ -874,7 +875,7 @@ export default function OffersPage() {
                     <th>الفرصة</th>
                     <th>العميل</th>
                     <th>المبلغ</th>
-                    <th>الحالة</th>
+                    <th className="t-col-status">الحالة</th>
                     <th>تاريخ الإرسال</th>
                     <th>آخر متابعة</th>
                     <th className="t-col-actions">إجراءات</th>
@@ -892,19 +893,19 @@ export default function OffersPage() {
                     const lastAction = lastActionOf(offer);
                     return (
                       <tr key={offer.id}>
-                        <td className="t-cell-strong" data-label="الفرصة">
+                        <td className="t-cell-name" data-label="الفرصة">
                           <Link to={`/offers/${offer.id}`}>{opportunityName}</Link>
                           {offer.hidden && <span className="t-badge t-badge-late">مخفي</span>}
                           <div className="t-hint">{offer.offerNo}</div>
                         </td>
-                        <td className="t-cell-muted" data-label="العميل">
+                        <td className="t-cell-meta" data-label="العميل">
                           <div>{offer.lead.clientName}</div>
                           <div className="t-hint">{districtName(offer.lead.districtId)}</div>
                         </td>
-                        <td className="t-cell-num t-cell-nowrap" data-label="المبلغ">
+                        <td className="t-cell-amount t-cell-nowrap" data-label="المبلغ">
                           <span className="t-cell-nowrap">{money(offer.amount)} ر.س</span>
                         </td>
-                        <td data-label="الحالة">
+                        <td className="t-cell-status" data-label="الحالة">
                           <div className="t-row-actions t-row-actions-wrap" style={{ gap: 'var(--space-2)' }}>
                             <OfferStatusBadge status={offer.status} />
                             <Rule72Chip
@@ -919,20 +920,20 @@ export default function OffersPage() {
                             />
                           </div>
                         </td>
-                        <td className="t-cell-muted t-cell-nowrap" data-label="تاريخ الإرسال">
+                        <td className="t-cell-date" data-label="تاريخ الإرسال">
                           {offer.sentAt ? formatDate(offer.sentAt) : 'لم يُرسل'}
                         </td>
-                        <td className="t-cell-muted" data-label="آخر متابعة">
+                        <td className="t-cell-meta t-cell-hide-phone" data-label="آخر متابعة">
                           <div className="t-cell-nowrap">{formatDate(lastAction)}</div>
                         </td>
-                        <td data-label="إجراءات">
+                        <td className="t-cell-actions" data-label="إجراءات">
                           <div className="t-row-actions">
                             <Link className="t-btn t-btn-sm" to={`/offers/${offer.id}`}>
                               فتح
                             </Link>
                             <button
                               type="button"
-                              className="t-btn t-btn-ghost t-btn-sm"
+                              className="t-btn t-btn-sm"
                               onClick={() => handleHide(offer)}
                               disabled={hiding || deleting}
                               aria-label={`${offer.hidden ? 'إظهار' : 'إخفاء'} عرض ${offer.offerNo}`}
