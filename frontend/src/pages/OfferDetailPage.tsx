@@ -333,15 +333,15 @@ export default function OfferDetailPage() {
               <tbody>
                 {o.followups.map((f) => (
                   <tr key={f.id}>
-                    <td className="t-cell-nowrap" data-label="المتابعة">
+                    <td className="t-cell-name" data-label="المتابعة">
                       <span className={f.seq <= 3 ? 't-badge t-badge-done' : 't-badge t-badge-brand'}>
                         {followupLabel(f.seq)}
                       </span>
                     </td>
-                    <td className="t-cell-muted t-cell-nowrap" data-label="التاريخ">
+                    <td className="t-cell-date" data-label="التاريخ">
                       <span className="t-num">{formatDate(f.date)}</span>
                     </td>
-                    <td className="t-cell-block" data-label="النتيجة">
+                    <td className="t-cell-meta" data-label="النتيجة">
                       {f.text}
                     </td>
                   </tr>
@@ -690,16 +690,16 @@ export default function OfferDetailPage() {
                 <tbody>
                   {o.payments.map((p) => (
                     <tr key={p.id}>
-                      <td className="t-cell-muted t-cell-num" data-label="#">
+                      <td className="t-cell-name" data-label="#">
                         {p.seq}
                       </td>
-                      <td className="t-cell-nowrap" data-label="التاريخ">
+                      <td className="t-cell-date" data-label="التاريخ">
                         <span className="t-num">{formatDate(p.date)}</span>
                       </td>
-                      <td className="t-cell-num t-cell-strong" data-label="المبلغ">
+                      <td className="t-cell-amount" data-label="المبلغ">
                         {formatMoney(p.amount)}
                       </td>
-                      <td className="t-cell-muted" data-label="الطريقة">
+                      <td className="t-cell-meta" data-label="الطريقة">
                         {p.method}
                       </td>
                     </tr>
