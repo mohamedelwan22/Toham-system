@@ -1,58 +1,61 @@
-import { useState, type ComponentPropsWithoutRef } from 'react';
+import { useRef, type ComponentPropsWithoutRef } from 'react';
 
 type DateFieldProps = Omit<ComponentPropsWithoutRef<'input'>, 'type'>;
 
-// Chrome draws a date field in the browser's own locale, so an Arabic page
-// still reads "12/13/2026" next to the dates the app prints as 13/12/2026, and
-// the input's lang attribute does not change it. The native picker stays; only
-// the text is ours: while the field is unfocused the browser's own text is
-// hidden and the app's dd/MM/yyyy sits in its place. Focusing the field hands
-// it back to the browser for editing and for the picker.
+// Chrome draws a native date input in its own locale and, on an RTL page, it
+// paints the value outside the field's own box. So the field the rep sees is
+// ours: a plain box with dd/MM/yyyy inside it. The native input still sits on
+// top of it (transparent) so the picker, the keyboard editing and the value
+// all stay native, and clicking anywhere in the box opens the calendar.
 const dayLabel = (value: string): string => {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
   return match ? `${match[3]}/${match[2]}/${match[1]}` : String(value);
 };
 
-export default function DateField({
-  className = '',
-  value,
-  onFocus,
-  onBlur,
-  ...rest
-}: DateFieldProps): JSX.Element {
-  const [focused, setFocused] = useState(false);
-  const empty = value === undefined || value === null || value === '';
-  const showPrompt = empty && !focused;
-  const showValue = !empty && !focused;
+const IconCalendar = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M3 10h18M8 3v4M16 3v4" />
+  </svg>
+);
 
-  const stateClass = showPrompt ? ' date-field-empty' : showValue ? ' date-field-covered' : '';
+export default function DateField({ className = '', value, ...rest }: DateFieldProps): JSX.Element {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const empty = value === undefined || value === null || value === '';
 
   return (
-    <span className="date-field">
+    <span className={`t-date ${className}`.trim()}>
+      <span className={`t-date-text${empty ? ' t-date-text--empty' : ''}`} aria-hidden="true">
+        {empty ? 'اختر التاريخ' : dayLabel(String(value))}
+      </span>
+      <span className="t-date-icon" aria-hidden="true">
+        <IconCalendar />
+      </span>
       <input
         {...rest}
+        ref={inputRef}
         type="date"
         value={value}
-        className={`${className}${stateClass}`.trim()}
-        onFocus={(event) => {
-          setFocused(true);
-          onFocus?.(event);
-        }}
-        onBlur={(event) => {
-          setFocused(false);
-          onBlur?.(event);
+        className="t-date-native"
+        onClick={() => {
+          try {
+            inputRef.current?.showPicker?.();
+          } catch {
+            // A browser that refuses showPicker still opens the picker on the
+            // input itself; nothing to recover here.
+          }
         }}
       />
-      {showPrompt && (
-        <span className="date-field-prompt" aria-hidden="true">
-          اختر التاريخ
-        </span>
-      )}
-      {showValue && (
-        <span className="date-field-value" aria-hidden="true">
-          {dayLabel(String(value))}
-        </span>
-      )}
     </span>
   );
 }
