@@ -24,7 +24,7 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
     if (districts) {
       const acc: Record<string, string> = {};
       districts.forEach((district) => {
-        acc[district.id] = district.plannedVisitDate || '';
+        acc[district.id] = district.plannedVisitDate ? String(district.plannedVisitDate).slice(0, 10) : '';
       });
       setSelectedDates(acc);
     }
