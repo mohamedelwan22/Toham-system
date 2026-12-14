@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -14,6 +15,10 @@ const NAV = [
   { to: '/plan-week', label: 'التخطيط الأسبوعي' },
   { to: '/notes', label: 'ملاحظات' },
 ];
+
+// Everything the drawer can hold focus on, in document order.
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 // The breadcrumb follows the same list as the sidebar, so a new screen shows
 // its own label instead of a hardcoded one. Child routes (/offers/:id) resolve
@@ -32,9 +37,12 @@ const TODAY = new Intl.DateTimeFormat('ar-SA', {
   year: 'numeric',
 }).format(new Date());
 
-export default function Layout() {
+export default function Layout(): JSX.Element {
   const { user, logout } = useAuth();
   const location = useLocation();
+  const [navOpen, setNavOpen] = useState(false);
+  const burgerRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
   const { data: notesDue } = useQuery({
     queryKey: ['dashboard'],
     queryFn: async () => {
@@ -44,9 +52,86 @@ export default function Layout() {
     select: (data) => data.notesDue,
   });
 
+  // Below 900px the sidebar is an off-canvas drawer, so closing it hands focus
+  // back to the button that opened it.
+  const closeNav = useCallback((): void => {
+    setNavOpen(false);
+    burgerRef.current?.focus();
+  }, []);
+
+  // A route change always closes the drawer, including navigation that did not
+  // come from a link inside it.
+  useEffect(() => {
+    setNavOpen(false);
+  }, [location.pathname]);
+
+  // While the drawer covers the page, the page behind must not scroll.
+  useEffect(() => {
+    if (!navOpen) return undefined;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return (): void => {
+      document.body.style.overflow = previous;
+    };
+  }, [navOpen]);
+
+  // Escape closes the drawer from anywhere.
+  useEffect(() => {
+    if (!navOpen) return undefined;
+    function onKeyDown(event: globalThis.KeyboardEvent): void {
+      if (event.key === 'Escape') closeNav();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return (): void => {
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [navOpen, closeNav]);
+
+  // Opening moves focus into the drawer, starting on the current screen.
+  useEffect(() => {
+    if (!navOpen) return;
+    const drawer = sidebarRef.current;
+    if (!drawer) return;
+    const active = drawer.querySelector<HTMLElement>('.nav a.active');
+    const first = drawer.querySelector<HTMLElement>(FOCUSABLE);
+    (active ?? first)?.focus();
+  }, [navOpen]);
+
+  // Tab and Shift+Tab stay inside the drawer while it is open.
+  function trapFocus(event: KeyboardEvent<HTMLElement>): void {
+    if (event.key !== 'Tab') return;
+    const drawer = sidebarRef.current;
+    if (!drawer) return;
+    const items = Array.from(drawer.querySelectorAll<HTMLElement>(FOCUSABLE));
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!first || !last) return;
+    const current = document.activeElement;
+    if (event.shiftKey && (current === first || !drawer.contains(current))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (current === last || !drawer.contains(current))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
   return (
     <div className="layout">
-      <aside className="sidebar">
+      <div
+        className="nav-backdrop"
+        data-open={navOpen ? 'true' : 'false'}
+        onClick={closeNav}
+        aria-hidden="true"
+      />
+      <aside
+        id="app-sidebar"
+        ref={sidebarRef}
+        className="sidebar"
+        data-open={navOpen ? 'true' : 'false'}
+        aria-label="التنقل الرئيسي"
+        onKeyDown={trapFocus}
+      >
         <div className="brand">
           <div className="brand-mark">ت</div>
           <div>
@@ -61,6 +146,7 @@ export default function Layout() {
               to={item.to}
               end={item.to === '/'}
               className={({ isActive }) => (isActive ? 'active' : '')}
+              onClick={closeNav}
             >
               {item.label}
               {item.to === '/notes' && notesDue !== undefined && notesDue > 0 && (
@@ -78,6 +164,25 @@ export default function Layout() {
 
       <main className="main">
         <div className="topbar">
+          <button
+            ref={burgerRef}
+            type="button"
+            className="burger"
+            aria-label={navOpen ? 'إغلاق القائمة' : 'فتح القائمة'}
+            aria-expanded={navOpen}
+            aria-controls="app-sidebar"
+            onClick={() => setNavOpen((open) => !open)}
+          >
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              <path
+                d="M3 5h14M3 10h14M3 15h14"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
           <div className="crumbs">
             الرئيسية / <b>{sectionLabel(location.pathname)}</b>
           </div>
