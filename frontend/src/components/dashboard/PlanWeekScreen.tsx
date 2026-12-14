@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, type ChangeEvent, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
+import '../../styles/toham.css';
 
 interface District {
   id: string;
@@ -15,16 +16,107 @@ interface PlanWeekScreenProps {
   districts: District[];
 }
 
+interface NewDistrictForm {
+  name: string;
+  city: string;
+  targetDate: string;
+  plannedVisitDate: string;
+}
+
+interface DistrictFormErrors {
+  name?: string;
+  city?: string;
+  targetDate?: string;
+}
+
+const emptyDistrict = (): NewDistrictForm => ({
+  name: '',
+  city: '',
+  targetDate: '',
+  plannedVisitDate: '',
+});
+
+const toDay = (value: string | null) => (value ? String(value).slice(0, 10) : '');
+
+// Dates are shown Gregorian, Latin digits, dd/MM/yyyy, matching the date inputs.
+const formatDate = (value: string | Date) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${day}/${month}/${date.getFullYear()}`;
+};
+
+function serverError(err: unknown, fallback: string): string {
+  const e = err as { response?: { data?: { error?: string } } };
+  return e?.response?.data?.error ?? fallback;
+}
+
+const IconPlus = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+const IconCheck = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M20 6 9 17l-5-5" />
+  </svg>
+);
+
+const IconX = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M18 6 6 18M6 6l12 12" />
+  </svg>
+);
+
 export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
   const queryClient = useQueryClient();
 
   const [selectedDates, setSelectedDates] = useState<Record<string, string>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+
+  const [addOpen, setAddOpen] = useState(false);
+  const [addForm, setAddForm] = useState<NewDistrictForm>(emptyDistrict());
+  const [fieldErrors, setFieldErrors] = useState<DistrictFormErrors>({});
+  const [addError, setAddError] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     if (districts) {
       const acc: Record<string, string> = {};
       districts.forEach((district) => {
-        acc[district.id] = district.plannedVisitDate ? String(district.plannedVisitDate).slice(0, 10) : '';
+        acc[district.id] = toDay(district.plannedVisitDate);
       });
       setSelectedDates(acc);
     }
@@ -37,86 +129,277 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
     }));
   };
 
-  const handleSavePlannedVisit = async () => {
-    const promises: Promise<any>[] = [];
-    Object.entries(selectedDates).forEach(([districtId, date]) => {
-      if (date) {
-        promises.push(
-          api.patch(`/districts/${districtId}/plan`, { plannedVisitDate: date })
-        );
-      }
-    });
+  const handleSavePlannedVisit = async (districtId: string) => {
+    setSavingId(districtId);
     try {
-      await Promise.all(promises);
-      queryClient.invalidateQueries({ queryKey: ['districts'] });
+      await api.patch(`/districts/${districtId}/plan`, {
+        plannedVisitDate: selectedDates[districtId] ?? '',
+      });
+      await queryClient.invalidateQueries({ queryKey: ['districts'] });
     } catch (err) {
-      // errors handled in individual requests
+      alert(serverError(err, 'تعذر حفظ تاريخ الزيارة'));
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const handleAddChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = e.target;
+    setAddForm({
+      ...addForm,
+      [name]: value,
+    });
+    setFieldErrors((prev) => ({ ...prev, [name]: undefined }));
+  };
+
+  const closeAdd = () => {
+    setAddOpen(false);
+    setAddError(null);
+    setFieldErrors({});
+    setAddForm(emptyDistrict());
+  };
+
+  const handleAddDistrict = async (e: FormEvent) => {
+    e.preventDefault();
+    setAddError(null);
+
+    const errors: DistrictFormErrors = {};
+    if (!addForm.city.trim()) errors.city = 'اكتب المدينة.';
+    if (!addForm.name.trim()) errors.name = 'اكتب اسم المقاطعة.';
+    if (!addForm.targetDate) errors.targetDate = 'اختر التاريخ المستهدف.';
+    setFieldErrors(errors);
+    if (Object.keys(errors).length > 0) return;
+
+    setAdding(true);
+    try {
+      await api.post('/districts', {
+        name: addForm.name.trim(),
+        city: addForm.city.trim(),
+        targetDate: addForm.targetDate,
+        plannedVisitDate: addForm.plannedVisitDate || null,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['districts'] });
+      setAddOpen(false);
+      setAddForm(emptyDistrict());
+    } catch (err) {
+      setAddError(serverError(err, 'تعذر إضافة المقاطعة'));
+    } finally {
+      setAdding(false);
     }
   };
 
   return (
-    <div style={{ padding: '20px', fontFamily: 'inherit' }}>
-      <h3 style={{ margin: '0 0 16px 0' }}>Plan Week</h3>
+    <div className="t-page">
+      <div className="t-header">
+        <div className="t-header-text">
+          <h1 className="t-title">خطة الأسبوع</h1>
+          <p className="t-sub">
+            حدّد تاريخ الزيارة المخططة لكل مقاطعة، وأضف مقاطعة جديدة عند الحاجة.
+          </p>
+        </div>
+        {!addOpen && (
+          <div className="t-actions">
+            <button type="button" className="t-btn t-btn-primary" onClick={() => setAddOpen(true)}>
+              <IconPlus />
+              إضافة مقاطعة
+            </button>
+          </div>
+        )}
+      </div>
 
-      {districts.length === 0 ? (
-        <p>No districts found</p>
-      ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse', margin: '16px 0' }}>
-          <thead>
-            <tr>
-              <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'left' }}>
-                District
-              </th>
-              <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'right' }}>
-                City
-              </th>
-              <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'left' }}>
-                Target Date
-              </th>
-              <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'left' }}>
-                Planned Visit Date
-              </th>
-              <th style={{ padding: '8px', border: '1px solid #ddd', textAlign: 'center' }}>
-                Actions
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {districts.map((district) => (
-              <tr key={district.id} style={{ borderBottom: '1px solid #ddd' }}>
-                <td style={{ padding: '8px' }}>{district.name}</td>
-                <td style={{ padding: '8px', textAlign: 'right' }}>{district.city}</td>
-                <td style={{ padding: '8px', textAlign: 'left' }}>
-                  {district.targetDate ? new Date(district.targetDate).toLocaleDateString('ar-SA') : '—'}
-                </td>
-                <td style={{ padding: '8px', textAlign: 'right' }}>
+      {addOpen && (
+        <form className="t-card t-reveal" onSubmit={handleAddDistrict} noValidate>
+          <div className="t-card-head">
+            <h2 className="t-card-title">مقاطعة جديدة</h2>
+          </div>
+
+          <div className="t-card-body">
+            <div className="t-stack">
+              {addError && (
+                <div className="t-alert" role="alert">
+                  {addError}
+                </div>
+              )}
+
+              <div className="t-form-grid">
+                <div className="t-field">
+                  <label className="t-label" htmlFor="district-city">
+                    المدينة
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
                   <input
-                    type="date"
-                    value={selectedDates[district.id] || ''}
-                    onChange={(e) => handleDateChange(district.id, e.target.value)}
-                    style={{ width: '100%' }}
+                    id="district-city"
+                    className={`t-input ${fieldErrors.city ? 't-input-invalid' : ''}`}
+                    name="city"
+                    value={addForm.city}
+                    onChange={handleAddChange}
+                    aria-invalid={fieldErrors.city ? true : undefined}
+                    aria-describedby={fieldErrors.city ? 'district-city-error' : undefined}
+                    autoFocus
                   />
-                </td>
-                <td style={{ padding: '8px', textAlign: 'center' }}>
-                  <button
-                    onClick={() => handleSavePlannedVisit()}
-                    style={{
-                      padding: '4px 8px',
-                      background: '#2c3e50',
-                      color: 'white',
-                      border: 'none',
-                      borderRadius: '4px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    Save Dates
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  {fieldErrors.city && (
+                    <span className="t-field-error" id="district-city-error">
+                      {fieldErrors.city}
+                    </span>
+                  )}
+                </div>
+
+                <div className="t-field">
+                  <label className="t-label" htmlFor="district-name">
+                    المقاطعة
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <input
+                    id="district-name"
+                    className={`t-input ${fieldErrors.name ? 't-input-invalid' : ''}`}
+                    name="name"
+                    value={addForm.name}
+                    onChange={handleAddChange}
+                    aria-invalid={fieldErrors.name ? true : undefined}
+                    aria-describedby={fieldErrors.name ? 'district-name-error' : undefined}
+                  />
+                  {fieldErrors.name && (
+                    <span className="t-field-error" id="district-name-error">
+                      {fieldErrors.name}
+                    </span>
+                  )}
+                </div>
+
+                <div className="t-field">
+                  <label className="t-label" htmlFor="district-target">
+                    التاريخ المستهدف
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <input
+                    id="district-target"
+                    className={`t-input ${fieldErrors.targetDate ? 't-input-invalid' : ''}`}
+                    name="targetDate"
+                    type="date"
+                    dir="ltr"
+                    value={addForm.targetDate}
+                    onChange={handleAddChange}
+                    aria-invalid={fieldErrors.targetDate ? true : undefined}
+                    aria-describedby={fieldErrors.targetDate ? 'district-target-error' : undefined}
+                  />
+                  {fieldErrors.targetDate && (
+                    <span className="t-field-error" id="district-target-error">
+                      {fieldErrors.targetDate}
+                    </span>
+                  )}
+                </div>
+
+                <div className="t-field">
+                  <label className="t-label" htmlFor="district-planned">
+                    تاريخ الزيارة المخططة
+                  </label>
+                  <input
+                    id="district-planned"
+                    className="t-input"
+                    name="plannedVisitDate"
+                    type="date"
+                    dir="ltr"
+                    value={addForm.plannedVisitDate}
+                    onChange={handleAddChange}
+                  />
+                  <span className="t-hint">اختياري</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="t-card-foot">
+            <button type="button" className="t-btn t-btn-ghost" onClick={closeAdd}>
+              <IconX />
+              إلغاء
+            </button>
+            <button type="submit" className="t-btn t-btn-primary" disabled={adding}>
+              <IconPlus />
+              {adding ? 'جارٍ الإضافة…' : 'إضافة'}
+            </button>
+          </div>
+        </form>
       )}
+
+      <div className="t-card">
+        {districts.length === 0 ? (
+          <div className="t-empty">
+            <div className="t-empty-title">لا توجد مقاطعات بعد</div>
+            <div>أضف المقاطعة الأولى لتظهر هنا وتحدّد تاريخ زيارتها.</div>
+            <div className="t-empty-action">
+              <button type="button" className="t-btn" onClick={() => setAddOpen(true)}>
+                <IconPlus />
+                إضافة مقاطعة
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="t-table-wrap">
+            <table className="t-table">
+              <thead>
+                <tr>
+                  <th>المقاطعة</th>
+                  <th>المدينة</th>
+                  <th>التاريخ المستهدف</th>
+                  <th>تاريخ الزيارة المخططة</th>
+                  <th className="t-col-actions">إجراءات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {districts.map((district) => {
+                  const savedDate = toDay(district.plannedVisitDate);
+                  const value = selectedDates[district.id] ?? savedDate;
+                  const dirty = value !== savedDate;
+                  const saving = savingId === district.id;
+
+                  return (
+                    <tr key={district.id}>
+                      <td className="t-cell-strong" data-label="المقاطعة">
+                        {district.name}
+                      </td>
+                      <td className="t-cell-muted" data-label="المدينة">
+                        {district.city}
+                      </td>
+                      <td className="t-cell-muted t-cell-nowrap" data-label="التاريخ المستهدف">
+                        {district.targetDate ? formatDate(district.targetDate) : '—'}
+                      </td>
+                      <td data-label="تاريخ الزيارة المخططة">
+                        <input
+                          className="t-input"
+                          type="date"
+                          dir="ltr"
+                          value={value}
+                          onChange={(e) => handleDateChange(district.id, e.target.value)}
+                          aria-label={`تاريخ الزيارة المخططة — ${district.name}`}
+                        />
+                      </td>
+                      <td>
+                        <div className="t-row-actions">
+                          <button
+                            type="button"
+                            className={`t-btn t-btn-sm ${dirty ? 't-btn-accent' : ''}`}
+                            onClick={() => handleSavePlannedVisit(district.id)}
+                            disabled={!dirty || saving}
+                            aria-label={`حفظ تاريخ زيارة ${district.name}`}
+                          >
+                            <IconCheck />
+                            {saving ? 'جارٍ الحفظ…' : 'حفظ'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 };
