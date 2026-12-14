@@ -76,7 +76,7 @@
   - **Acceptance Check**: Rep A cannot see Rep B's opportunities/offers/notes via API; admin can see all records; changing `rep_id` in request does not grant access to another rep's data; tested with two different rep accounts
   - **File**: `backend/src/index.ts` (all verified routes already have `rep_id` filtering — verify new routes follow same pattern)
 
-- [x] T010 Implement Saudi phone validation on frontend and backend
+- [ ] T010 Implement Saudi phone validation on frontend and backend
   - **Requirement ID**: plan.md §5.2; spec.md FR-05; BR-05; constitution XVIII
   - **Dependencies**: T008
   - **Acceptance Check**: Phone matching `/^(05|06|07|08|09|9\d)\d{8}$/` accepted; non-matching phone rejected with error below field; validation on both frontend (Zod schema) and backend (Zod middleware); error message specific to phone field
@@ -88,7 +88,7 @@
   - **Acceptance Check**: System tracks `sent_at` on offers and `last_action_at`; counter calculation `now() − last_action_at` implemented; can check value at 71h (no reminder), 72h exactly (reminder appears), 73h (reminder present); viewing/filtering does NOT reset counter
   - **File**: `backend/src/routes/offers/[id].ts`, `backend/src/types/offer.type.ts`
 
-- [x] T012 Implement follow-up sequence enforcement (1 → 2 → 3)
+- [ ] T012 Implement follow-up sequence enforcement (1 → 2 → 3)
   - **Requirement ID**: plan.md §5.1; spec.md FR-09; BR-02; constitution XVIII
   - **Dependencies**: T011
   - **Acceptance Check**: Follow-up 1 can be recorded first; follow-up 2 requires follow-up 1 saved first (UI disables until then); follow-up 3 requires follow-up 2 saved first; additional follow-ups allowed after 3 and labeled "additional"; system rejects or flags if follow-up 2 recorded before follow-up 1
@@ -100,7 +100,7 @@
   - **Acceptance Check**: Rejection reason field mandatory (free-text, client's words); classification dropdown mandatory with exactly 4 options: price over budget, other resource, project delayed, specs non-compliant; `rejectionCategory` enum stored on Offer alongside free-text `reason`; second decision on same offer rejected
   - **File**: `backend/src/routes/offers/[id]/reject.ts`, `backend/src/types/offer.type.ts`
 
-- [x] T014 Implement approval with approved amount and installments
+- [ ] T014 Implement approval with approved amount and installments
   - **Requirement ID**: plan.md §5.2; spec.md FR-15; BR-07; constitution XX
   - **Dependencies**: T013
   - **Acceptance Check**: Rep enters approved amount (decimal, 12,2) and installment count (positive integer); offer moves to rep's approved projects list with approval date; approved amount and installments stored in approval record linked to offer; offer data (client name, phone, value) cannot be modified after approval; each modification logged in audit log
@@ -112,7 +112,7 @@
   - **Acceptance Check**: Payment amount > 0 and ≤ (approved amount − collected amount); each payment has seq, date, amount (decimal 12,2), method (string), optional note; sum of all payments ≤ approved amount; collected amount = sum of all payment amounts for that offer; payments recorded via `POST /api/offers/:id/payments` endpoint
   - **File**: `backend/src/routes/payments.ts` (reuses `POST /api/offers/:id/payments`); `frontend/src/components/offer/PaymentForm.tsx`
 
-- [x] T016 Implement dashboard metrics (approved total, collected total, remaining, achievement %)
+- [ ] T016 Implement dashboard metrics (approved total, collected total, remaining, achievement %)
   - **Requirement ID**: plan.md §5.2; spec.md FR-18, FR-21, FR-22; BR-15; constitution XX
   - **Dependencies**: T015
   - **Acceptance Check**: Dashboard shows four cards: approved total, collected total, remaining total, achievement percentage; achievement % = (collected ÷ approved × 100, rounded to integer); period filter (default: current month) changes all four numbers; target amount displayed underneath percentage
