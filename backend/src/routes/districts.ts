@@ -98,4 +98,88 @@ router.patch('/:id/plan', async (req, res) => {
   res.json({ success: true, data: updated });
 });
 
+const updateSchema = z
+  .object({
+    name: z.string().min(1, 'اسم الحي مطلوب').optional(),
+    city: z.string().min(1, 'المدينة مطلوبة').optional(),
+    targetDate: z.string().min(1, 'التاريخ المستهدف مطلوب').optional(),
+    plannedVisitDate: z.string().nullable().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'لا توجد بيانات للتحديث',
+  });
+
+router.patch('/:id', async (req, res) => {
+  const auth = req.auth!;
+  const parsed = updateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      error: parsed.error.issues[0]?.message ?? 'بيانات غير مكتملة',
+    });
+    return;
+  }
+
+  const district = await prisma.district.findUnique({
+    where: { id: req.params.id },
+  });
+  if (!district) {
+    res.status(404).json({ success: false, error: 'الحي غير موجود' });
+    return;
+  }
+  if (auth.role !== 'admin' && district.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+
+  const data: {
+    name?: string;
+    city?: string;
+    targetDate?: Date;
+    plannedVisitDate?: Date | null;
+  } = {};
+  if (parsed.data.name !== undefined) data.name = parsed.data.name;
+  if (parsed.data.city !== undefined) data.city = parsed.data.city;
+  if (parsed.data.targetDate !== undefined) data.targetDate = new Date(parsed.data.targetDate);
+  if (parsed.data.plannedVisitDate !== undefined) {
+    data.plannedVisitDate = parsed.data.plannedVisitDate
+      ? new Date(parsed.data.plannedVisitDate)
+      : null;
+  }
+
+  const updated = await prisma.district.update({
+    where: { id: district.id },
+    data,
+  });
+
+  res.json({ success: true, data: updated });
+});
+
+router.delete('/:id', async (req, res) => {
+  const auth = req.auth!;
+  const district = await prisma.district.findUnique({
+    where: { id: req.params.id },
+    include: { _count: { select: { opportunities: true, leads: true } } },
+  });
+  if (!district) {
+    res.status(404).json({ success: false, error: 'الحي غير موجود' });
+    return;
+  }
+  if (auth.role !== 'admin' && district.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+  if (district._count.opportunities > 0 || district._count.leads > 0) {
+    res.status(409).json({
+      success: false,
+      error: 'لا يمكن حذف الحي لوجود فرص أو عملاء مرتبطين به',
+    });
+    return;
+  }
+
+  await prisma.district.delete({ where: { id: district.id } });
+
+  res.json({ success: true, data: { id: district.id } });
+});
+
 export default router;
