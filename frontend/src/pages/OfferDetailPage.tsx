@@ -139,6 +139,19 @@ export default function OfferDetailPage() {
   const approvedTotal = o.approval ? Number(o.approval.approvedAmount) : 0;
   const remaining = approvedTotal - collected;
 
+  // T012: every follow-up that exists is drawn. The first three are the
+  // mandatory sequence; anything past them is an additional follow-up and is
+  // labelled as such, in the stepper and in the log underneath it.
+  const followupLabel = (seq: number) => (seq <= 3 ? `متابعة ${seq}` : `متابعة إضافية ${seq}`);
+  const extraSeqs = o.followups
+    .filter((f) => f.seq > 3)
+    .map((f) => f.seq)
+    .sort((a, b) => a - b);
+  const steps = [1, 2, 3, ...extraSeqs];
+  if (!decided && o.nextSeq !== null && o.nextSeq > 3 && !steps.includes(o.nextSeq)) {
+    steps.push(o.nextSeq);
+  }
+
   return (
     <>
       <nav aria-label="مسار الصفحة" className="t-hint" style={{ marginBottom: 4 }}>
@@ -191,19 +204,21 @@ export default function OfferDetailPage() {
         </div>
 
         <div className="stepper">
-          {[1, 2, 3].map((seq) => {
+          {steps.map((seq) => {
             const done = o.followups.find((f) => f.seq === seq);
             const isNext = !decided && !done && seq === o.nextSeq;
             return (
               <div key={seq} className={`step ${done ? 'done' : isNext ? 'now' : ''}`}>
                 <div className="dot">{done ? '✓' : seq}</div>
-                <b>متابعة {seq}</b>
+                <b>{followupLabel(seq)}</b>
                 <span>
                   {done
                     ? new Date(done.date).toLocaleDateString('ar-EG')
                     : isNext
                       ? 'مستحقة الآن'
-                      : `تُفتح بعد تسجيل ${seq - 1}`}
+                      : seq <= 3
+                        ? `تُفتح بعد تسجيل ${seq - 1}`
+                        : 'إضافية'}
                 </span>
               </div>
             );
@@ -214,6 +229,21 @@ export default function OfferDetailPage() {
             <span>تعميد أو رفض بسبب مكتوب</span>
           </div>
         </div>
+
+        {o.followups.length > 0 && (
+          <div style={{ padding: '0 18px 18px', display: 'grid', gap: 8 }}>
+            <div className="t-label">سجل المتابعات</div>
+            {o.followups.map((f) => (
+              <div key={f.id} style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
+                <span className="chip">{followupLabel(f.seq)}</span>
+                <span className="t-hint t-cell-nowrap">
+                  {new Date(f.date).toLocaleDateString('ar-EG')}
+                </span>
+                <span>{f.text}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {decided ? (
           <p className="t-hint" style={{ padding: '0 18px 18px' }}>
@@ -249,7 +279,7 @@ export default function OfferDetailPage() {
                 disabled={followup.isPending || text.trim().length === 0}
                 onClick={() => followup.mutate()}
               >
-                تسجيل المتابعة
+                {o.nextSeq !== null && o.nextSeq > 3 ? 'إضافة متابعة' : 'تسجيل المتابعة'}
               </button>
             </div>
             {followup.isError && <p className="err">{errorMessage(followup.error)}</p>}
