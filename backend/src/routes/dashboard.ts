@@ -1,90 +1,491 @@
 import { Router } from 'express';
+import { Prisma } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
-import { reminderDue } from '../lib/rule72';
+import { elapsedHours, latestActionAt, reminderDue } from '../lib/rule72';
 
 const router = Router();
 router.use(requireAuth);
 
+const HOUR = 60 * 60 * 1000;
+const PENDING_STATUSES = ['sent', 'followup_1', 'followup_2', 'followup_3'] as const;
+const MAX_ACTION_ROWS = 50;
+const CHART_MONTHS = 6;
+
+type NeedsActionRow = {
+  id: string;
+  type: 'offer';
+  clientName: string;
+  districtName: string;
+  status: string;
+  lastActionText: string;
+  actionLabel: string;
+};
+
+type TodaysWorkStatus = 'upcoming' | 'due' | 'late';
+type TodaysWorkType = 'visit' | 'planned' | 'note' | 'followup';
+
+type TodaysWorkRow = {
+  id: string;
+  type: TodaysWorkType;
+  title: string;
+  subtitle: string;
+  time: string;
+  status: TodaysWorkStatus;
+};
+
+type RepTodayRow = {
+  repId: string;
+  name: string;
+  visitsToday: number;
+  offersSentToday: number;
+  notesDueToday: number;
+  approvedTotal: number;
+};
+
+function startOfDay(d: Date): Date {
+  const c = new Date(d);
+  c.setHours(0, 0, 0, 0);
+  return c;
+}
+
+function endOfDay(d: Date): Date {
+  const c = new Date(d);
+  c.setHours(23, 59, 59, 999);
+  return c;
+}
+
+function startOfMonth(year: number, month: number): Date {
+  return new Date(year, month - 1, 1, 0, 0, 0, 0);
+}
+
+function startOfNextMonth(year: number, month: number): Date {
+  return new Date(year, month, 1, 0, 0, 0, 0);
+}
+
+function previousPeriod(year: number, month: number): { year: number; month: number } {
+  const d = new Date(year, month - 2, 1);
+  return { year: d.getFullYear(), month: d.getMonth() + 1 };
+}
+
+function monthLabel(year: number, month: number): string {
+  return `${year}-${String(month).padStart(2, '0')}`;
+}
+
+function lastNMonths(
+  year: number,
+  month: number,
+  count: number
+): { year: number; month: number }[] {
+  const out: { year: number; month: number }[] = [];
+  for (let i = count - 1; i >= 0; i -= 1) {
+    const d = new Date(year, month - 1 - i, 1);
+    out.push({ year: d.getFullYear(), month: d.getMonth() + 1 });
+  }
+  return out;
+}
+
+/** Arabic counted noun: 1 → one, 2 → dual, 3-10 → plural, 11+ → singular accusative. */
+function arabicUnit(n: number, one: string, two: string, few: string, many: string): string {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  if (n >= 3 && n <= 10) return `${n} ${few}`;
+  return `${n} ${many}`;
+}
+
+function hoursText(hours: number): string {
+  if (hours < 1) return 'قبل أقل من ساعة';
+  return `قبل ${arabicUnit(hours, 'ساعة', 'ساعتين', 'ساعات', 'ساعة')}`;
+}
+
+function relativeText(from: Date, now: Date): string {
+  const diff = now.getTime() - from.getTime();
+  if (diff < HOUR) return 'الآن';
+  const hours = Math.floor(diff / HOUR);
+  if (hours < 24) return hoursText(hours);
+  const days = Math.floor(hours / 24);
+  if (days < 30) return `قبل ${arabicUnit(days, 'يوم', 'يومين', 'أيام', 'يومًا')}`;
+  const months = Math.floor(days / 30);
+  return `قبل ${arabicUnit(months, 'شهر', 'شهرين', 'أشهر', 'شهرًا')}`;
+}
+
+function clockText(d: Date): string {
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+const WORK_ORDER: Record<TodaysWorkStatus, number> = { late: 0, due: 1, upcoming: 2 };
+
 router.get('/', async (req, res) => {
   const auth = req.auth!;
-  const repId =
-    auth.role === 'admin' ? (req.query.repId as string | undefined) : (auth.repId ?? '__none__');
+  const now = new Date();
 
-  const offerWhere = repId ? { lead: { repId } } : {};
-  const oppWhere = repId ? { repId } : {};
+  // Scope: a rep is always pinned to their own repId; an admin may pass repId,
+  // and without one the admin sees every rep. null = all reps (admin only).
+  const requestedRepId =
+    typeof req.query.repId === 'string' && req.query.repId.length > 0 ? req.query.repId : null;
+  const scopedRepId: string | null =
+    auth.role === 'admin' ? requestedRepId : (auth.repId ?? '__none__');
 
-  const nowDate = new Date();
-  const year = Number(req.query.year) || nowDate.getFullYear();
-  const month = Number(req.query.month) || nowDate.getMonth() + 1;
+  const rawYear = Number(req.query.year);
+  const rawMonth = Number(req.query.month);
+  const year =
+    Number.isInteger(rawYear) && rawYear >= 2000 && rawYear <= 2100 ? rawYear : now.getFullYear();
+  const month =
+    Number.isInteger(rawMonth) && rawMonth >= 1 && rawMonth <= 12 ? rawMonth : now.getMonth() + 1;
+
+  const periodStart = startOfMonth(year, month);
+  const periodEnd = startOfNextMonth(year, month);
+  const prev = previousPeriod(year, month);
+  const prevStart = startOfMonth(prev.year, prev.month);
+  const prevEnd = startOfNextMonth(prev.year, prev.month);
+  const chartMonths = lastNMonths(year, month, CHART_MONTHS);
+  const chartStart = startOfMonth(chartMonths[0].year, chartMonths[0].month);
+
+  const todayStart = startOfDay(now);
+  const todayEnd = endOfDay(now);
+
+  // Every read below is scoped at the query level, never in the browser.
+  const offerScope: Prisma.OfferWhereInput = scopedRepId ? { lead: { repId: scopedRepId } } : {};
+  const oppScope: Prisma.OpportunityWhereInput = scopedRepId
+    ? { repId: scopedRepId, hidden: false }
+    : { hidden: false };
+  const noteScope: Prisma.NoteWhereInput = scopedRepId
+    ? { creator: { rep: { id: scopedRepId } } }
+    : {};
+  const districtScope: Prisma.DistrictWhereInput = scopedRepId ? { repId: scopedRepId } : {};
 
   // Derive due/late from reminderDate at read time (same logic as notes list displayStatus)
-  const isDueOrLate = (note: { status: string; reminderDate: Date }) =>
-    note.status !== 'done' && note.reminderDate < nowDate
-      ? note.status === 'upcoming' ? 'late' : 'due'
+  const isDueOrLate = (note: { status: string; reminderDate: Date }): string =>
+    note.status !== 'done' && note.reminderDate < now
+      ? note.status === 'upcoming'
+        ? 'late'
+        : 'due'
       : note.status;
 
-  const notesDueRaw = await prisma.note.findMany({
-    where: { reminderDate: { lt: nowDate } },
-    select: { status: true, reminderDate: true },
+  const periodTarget: Promise<Prisma.Decimal | null> = scopedRepId
+    ? prisma.target
+        .findUnique({
+          where: { representativeId_year_month: { representativeId: scopedRepId, year, month } },
+          select: { targetAmount: true },
+        })
+        .then((row) => row?.targetAmount ?? null)
+    : prisma.target
+        .aggregate({ _sum: { targetAmount: true }, where: { year, month } })
+        .then((agg) => agg._sum.targetAmount ?? null);
+
+  const [
+    periodApprovals,
+    previousApprovals,
+    chartApprovals,
+    periodPayments,
+    targetAmountRaw,
+    pendingOffers,
+    offerStatusGroups,
+    actionOffers,
+    todaysVisits,
+    plannedDistricts,
+    dueNotes,
+    todaysNotes,
+  ] = await Promise.all([
+    prisma.approval.findMany({
+      where: { offer: offerScope, approvedAt: { gte: periodStart, lt: periodEnd } },
+      select: { approvedAmount: true },
+    }),
+    prisma.approval.findMany({
+      where: { offer: offerScope, approvedAt: { gte: prevStart, lt: prevEnd } },
+      select: { approvedAmount: true },
+    }),
+    prisma.approval.findMany({
+      where: { offer: offerScope, approvedAt: { gte: chartStart, lt: periodEnd } },
+      select: { approvedAt: true, approvedAmount: true },
+    }),
+    prisma.payment.findMany({
+      where: { offer: offerScope, date: { gte: periodStart, lt: periodEnd } },
+      select: { amount: true },
+    }),
+    periodTarget,
+    prisma.offer.findMany({
+      where: { ...offerScope, status: { in: [...PENDING_STATUSES] } },
+      include: {
+        lead: { select: { clientName: true, district: { select: { name: true } } } },
+        followups: { select: { seq: true, date: true } },
+      },
+    }),
+    prisma.offer.groupBy({ by: ['status'], where: offerScope, _count: { _all: true } }),
+    prisma.offer.findMany({
+      where: { ...offerScope, status: { in: ['draft', 'approved', 'rejected'] } },
+      orderBy: [{ createdAt: 'desc' }],
+      take: 200,
+      include: {
+        lead: { select: { clientName: true, district: { select: { name: true } } } },
+        approval: { select: { approvedAt: true } },
+        payments: { select: { id: true } },
+      },
+    }),
+    prisma.opportunity.findMany({
+      where: { ...oppScope, visitDate: { gte: todayStart, lte: todayEnd } },
+      include: { district: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+    }),
+    prisma.district.findMany({
+      where: { ...districtScope, plannedVisitDate: { gte: todayStart, lte: todayEnd } },
+      select: { id: true, name: true, city: true, plannedVisitDate: true },
+      orderBy: { name: 'asc' },
+    }),
+    prisma.note.findMany({
+      where: { ...noteScope, status: { not: 'done' }, reminderDate: { lt: todayEnd } },
+      select: { status: true, reminderDate: true },
+    }),
+    prisma.note.findMany({
+      where: {
+        ...noteScope,
+        status: { not: 'done' },
+        reminderDate: { gte: todayStart, lte: todayEnd },
+      },
+      select: { id: true, clientName: true, requiredAction: true, status: true },
+      orderBy: { clientName: 'asc' },
+    }),
+  ]);
+
+  // ---- period metrics (PRD 3.4: approved = approvals dated inside the period) ----
+  const approvedTotal = periodApprovals.reduce((sum, a) => sum + Number(a.approvedAmount), 0);
+  const previousApprovedTotal = previousApprovals.reduce(
+    (sum, a) => sum + Number(a.approvedAmount),
+    0
+  );
+  const collectedTotal = periodPayments.reduce((sum, p) => sum + Number(p.amount), 0);
+  const remainingTotal = Math.max(0, approvedTotal - collectedTotal);
+  const targetNum = targetAmountRaw ? Number(targetAmountRaw) : 0;
+  const hasTarget = targetNum > 0;
+  const achievement = hasTarget ? (approvedTotal / targetNum) * 100 : null;
+  const approvedDeltaPercent =
+    previousApprovedTotal > 0
+      ? ((approvedTotal - previousApprovedTotal) / previousApprovedTotal) * 100
+      : null;
+
+  const chartBuckets = new Map<string, number>();
+  for (const row of chartApprovals) {
+    const key = monthLabel(row.approvedAt.getFullYear(), row.approvedAt.getMonth() + 1);
+    chartBuckets.set(key, (chartBuckets.get(key) ?? 0) + Number(row.approvedAmount));
+  }
+  const monthlyApproved = chartMonths.map((m) => {
+    const label = monthLabel(m.year, m.month);
+    return { year: m.year, month: m.month, label, approved: chartBuckets.get(label) ?? 0 };
   });
-  const notesDue = notesDueRaw.filter((n) => {
+
+  const countStatus = (status: string): number =>
+    offerStatusGroups.find((g) => g.status === status)?._count._all ?? 0;
+  const offerStatusCounts = {
+    draft: countStatus('draft'),
+    pending: PENDING_STATUSES.reduce((sum, s) => sum + countStatus(s), 0),
+    approved: countStatus('approved'),
+    rejected: countStatus('rejected'),
+  };
+
+  const overdue = pendingOffers.filter((o) => reminderDue(o.sentAt, o.followups, now)).length;
+
+  // ---- ما يحتاج إجراء الآن: priority 72h → draft → approved unpaid → rejected ----
+  const needsAction: NeedsActionRow[] = [];
+
+  const expired = pendingOffers
+    .filter((o) => reminderDue(o.sentAt, o.followups, now))
+    .map((o) => ({
+      offer: o,
+      hours: elapsedHours(latestActionAt(o.sentAt, o.followups), now) ?? 0,
+    }))
+    .sort((a, b) => b.hours - a.hours);
+  for (const row of expired) {
+    needsAction.push({
+      id: row.offer.id,
+      type: 'offer',
+      clientName: row.offer.lead.clientName,
+      districtName: row.offer.lead.district.name,
+      status: 'offer_sent',
+      lastActionText: hoursText(row.hours),
+      actionLabel: 'مهلة 72 ساعة انتهت',
+    });
+  }
+
+  for (const offer of actionOffers.filter((o) => o.status === 'draft')) {
+    needsAction.push({
+      id: offer.id,
+      type: 'offer',
+      clientName: offer.lead.clientName,
+      districtName: offer.lead.district.name,
+      status: 'draft',
+      lastActionText: relativeText(offer.lastActionAt ?? offer.createdAt, now),
+      actionLabel: 'إصدار عرض',
+    });
+  }
+
+  for (const offer of actionOffers.filter(
+    (o) => o.status === 'approved' && o.payments.length === 0
+  )) {
+    needsAction.push({
+      id: offer.id,
+      type: 'offer',
+      clientName: offer.lead.clientName,
+      districtName: offer.lead.district.name,
+      status: 'approved',
+      lastActionText: relativeText(offer.approval?.approvedAt ?? offer.createdAt, now),
+      actionLabel: 'تسجيل دفعة',
+    });
+  }
+
+  for (const offer of actionOffers.filter((o) => o.status === 'rejected')) {
+    needsAction.push({
+      id: offer.id,
+      type: 'offer',
+      clientName: offer.lead.clientName,
+      districtName: offer.lead.district.name,
+      status: 'rejected',
+      lastActionText: relativeText(offer.closedAt ?? offer.lastActionAt ?? offer.createdAt, now),
+      actionLabel: 'مراجعة السبب',
+    });
+  }
+
+  // ---- أعمال اليوم: recorded visits + planned districts + notes + follow-ups due ----
+  const todaysWork: TodaysWorkRow[] = [];
+
+  for (const visit of todaysVisits) {
+    todaysWork.push({
+      id: visit.id,
+      type: 'visit',
+      title: visit.name,
+      subtitle: visit.district.name,
+      time: 'اليوم',
+      status: 'due',
+    });
+  }
+
+  for (const district of plannedDistricts) {
+    todaysWork.push({
+      id: district.id,
+      type: 'planned',
+      title: district.name,
+      subtitle: district.city,
+      time: 'اليوم',
+      status: 'due',
+    });
+  }
+
+  for (const note of todaysNotes) {
+    todaysWork.push({
+      id: note.id,
+      type: 'note',
+      title: note.clientName,
+      subtitle: note.requiredAction,
+      time: 'اليوم',
+      status: note.status === 'late' ? 'late' : 'due',
+    });
+  }
+
+  for (const offer of pendingOffers) {
+    const base = latestActionAt(offer.sentAt, offer.followups);
+    if (!base) continue;
+    const deadline = new Date(base.getTime() + 72 * HOUR);
+    if (deadline < todayStart || deadline > todayEnd) continue;
+    todaysWork.push({
+      id: offer.id,
+      type: 'followup',
+      title: offer.lead.clientName,
+      subtitle: `متابعة العرض ${offer.offerNo}`,
+      time: clockText(deadline),
+      status: deadline <= now ? 'late' : 'upcoming',
+    });
+  }
+
+  todaysWork.sort((a, b) => WORK_ORDER[a.status] - WORK_ORDER[b.status]);
+
+  const notesDue = dueNotes.filter((n) => {
     const s = isDueOrLate(n);
     return s === 'due' || s === 'late';
   }).length;
 
-  const [approved, target, pendingOffers, , todaysVisits, districts, payments] =
-    await Promise.all([
-      prisma.approval.findMany({
-        where: { offer: offerWhere },
-        select: { approvedAmount: true },
-      }),
-      repId
-        ? prisma.target.findUnique({
-            where: {
-              representativeId_year_month: {
-                representativeId: repId,
-                year,
-                month,
-              },
-            },
-            select: { targetAmount: true },
-          })
-        : null,
-      prisma.offer.findMany({
-        where: {
-          ...offerWhere,
-          status: { in: ['sent', 'followup_1', 'followup_2', 'followup_3'] },
-        },
-        include: { followups: { select: { seq: true, date: true } } },
-      }),
-      prisma.note.count({ where: { status: { in: ['due', 'late'] } } }),
-      prisma.opportunity.findMany({
-        where: {
-          ...oppWhere,
-          visitDate: { gte: startOfDay(new Date()), lte: endOfDay(new Date()) },
-        },
-        include: { district: { select: { name: true } } },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-      }),
-      prisma.district.findMany({
-        where: repId ? { repId } : {},
-        select: { id: true, name: true, plannedVisitDate: true },
-      }),
-      prisma.payment.findMany({
-        where: { offer: offerWhere },
-        select: { amount: true },
-      }),
-    ]);
+  // ---- المندوبون اليوم (admin, all reps only) ----
+  let repsToday: RepTodayRow[] = [];
+  if (auth.role === 'admin' && scopedRepId === null) {
+    const reps = await prisma.rep.findMany({
+      where: { status: 'active' },
+      select: { id: true, name: true },
+      orderBy: { name: 'asc' },
+    });
+    const repIds = reps.map((r) => r.id);
+    if (repIds.length > 0) {
+      const [repVisits, repSentOffers, repNotes, repApprovals] = await Promise.all([
+        prisma.opportunity.findMany({
+          where: {
+            repId: { in: repIds },
+            hidden: false,
+            visitDate: { gte: todayStart, lte: todayEnd },
+          },
+          select: { repId: true },
+        }),
+        prisma.offer.findMany({
+          where: {
+            sentAt: { gte: todayStart, lte: todayEnd },
+            lead: { repId: { in: repIds } },
+          },
+          select: { lead: { select: { repId: true } } },
+        }),
+        prisma.note.findMany({
+          where: {
+            creator: { rep: { id: { in: repIds } } },
+            status: { not: 'done' },
+            reminderDate: { gte: todayStart, lte: todayEnd },
+          },
+          select: { creator: { select: { rep: { select: { id: true } } } } },
+        }),
+        prisma.approval.findMany({
+          where: {
+            approvedAt: { gte: periodStart, lt: periodEnd },
+            offer: { lead: { repId: { in: repIds } } },
+          },
+          select: {
+            approvedAmount: true,
+            offer: { select: { lead: { select: { repId: true } } } },
+          },
+        }),
+      ]);
 
-  const approvedTotal = approved.reduce((sum, a) => sum + Number(a.approvedAmount), 0);
-  const targetNum = target?.targetAmount ? Number(target.targetAmount) : 0;
-  const collectedTotal = payments.reduce((sum, p) => sum + Number(p.amount), 0);
-  const remainingTotal = Math.max(0, approvedTotal - collectedTotal);
-  const hasTarget = targetNum > 0;
-  const achievement = hasTarget ? (approvedTotal / targetNum) * 100 : null;
-  const overdue = pendingOffers.filter((o) => reminderDue(o.sentAt, o.followups)).length;
+      const empty = { visits: 0, offers: 0, notes: 0, approved: 0 };
+      const tally = new Map<string, typeof empty>();
+      for (const id of repIds) tally.set(id, { ...empty });
+      for (const row of repVisits) {
+        const t = tally.get(row.repId);
+        if (t) t.visits += 1;
+      }
+      for (const row of repSentOffers) {
+        const t = tally.get(row.lead.repId);
+        if (t) t.offers += 1;
+      }
+      for (const row of repNotes) {
+        const id = row.creator.rep?.id;
+        if (!id) continue;
+        const t = tally.get(id);
+        if (t) t.notes += 1;
+      }
+      for (const row of repApprovals) {
+        const t = tally.get(row.offer.lead.repId);
+        if (t) t.approved += Number(row.approvedAmount);
+      }
+
+      repsToday = reps.map((rep) => {
+        const t = tally.get(rep.id) ?? { ...empty };
+        return {
+          repId: rep.id,
+          name: rep.name,
+          visitsToday: t.visits,
+          offersSentToday: t.offers,
+          notesDueToday: t.notes,
+          approvedTotal: t.approved,
+        };
+      });
+    }
+  }
 
   res.json({
     success: true,
@@ -101,20 +502,16 @@ router.get('/', async (req, res) => {
       overdueOffers: overdue,
       notesDue,
       todaysVisits,
-      plannedDistricts: districts.filter((d) => d.plannedVisitDate),
+      plannedDistricts,
+      previousApprovedTotal,
+      approvedDeltaPercent,
+      monthlyApproved,
+      offerStatusCounts,
+      needsAction: needsAction.slice(0, MAX_ACTION_ROWS),
+      todaysWork,
+      repsToday,
     },
   });
 });
-
-function startOfDay(d: Date) {
-  const c = new Date(d);
-  c.setHours(0, 0, 0, 0);
-  return c;
-}
-function endOfDay(d: Date) {
-  const c = new Date(d);
-  c.setHours(23, 59, 59, 999);
-  return c;
-}
 
 export default router;
