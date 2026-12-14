@@ -16,6 +16,7 @@ type OfferRow = {
   offerDate: string;
   sentAt: string | null;
   status: OfferStatus;
+  hidden: boolean;
   lastActionAt: string | null;
   closedAt: string | null;
   createdAt: string;
@@ -234,6 +235,39 @@ const IconExport = () => (
   </svg>
 );
 
+const IconEye = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
+);
+
+const IconTrash = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+  </svg>
+);
+
 function downloadCsv(rows: OfferRow[], opportunityByLead: Map<string, OpportunityRow>) {
   const header = [
     'رقم العرض',
@@ -289,6 +323,9 @@ export default function OffersPage() {
   const [creating, setCreating] = useState(false);
   const [values, setValues] = useState<CreateValues>(emptyCreate);
   const [errors, setErrors] = useState<CreateErrors>({});
+  // زر واحد فوق القائمة يبدّل بين العروض الظاهرة والمخفية، نفس اللي في الفرص.
+  const [showHidden, setShowHidden] = useState(false);
+  const [rowError, setRowError] = useState<string | null>(null);
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -302,11 +339,11 @@ export default function OffersPage() {
   // happened to be loaded. The client-side pass below stays as a guard and adds
   // the free-text search, which the API does not do.
   const offers = useQuery({
-    queryKey: ['offers', status, districtId, from, to],
+    queryKey: ['offers', status, districtId, from, to, showHidden],
     queryFn: async () =>
       (
         await api.get('/offers', {
-          params: { status, districtId, from, to },
+          params: { status, districtId, from, to, ...(showHidden ? { hidden: 'true' } : {}) },
         })
       ).data.data as OfferRow[],
   });
@@ -419,6 +456,43 @@ export default function OffersPage() {
 
   const formOpen = creating || Boolean(opportunityId);
   const hasFilters = Boolean(status !== 'all' || districtId || from || to || q);
+
+  const hide = useMutation({
+    mutationFn: async (id: string) => api.patch(`/offers/${id}/hide`),
+    onSuccess: () => {
+      setRowError(null);
+      queryClient.invalidateQueries({ queryKey: ['offers'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => setRowError(errorMessage(err)),
+  });
+
+  const remove = useMutation({
+    mutationFn: async (id: string) => api.delete(`/offers/${id}`),
+    onSuccess: () => {
+      setRowError(null);
+      queryClient.invalidateQueries({ queryKey: ['offers'] });
+      queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    },
+    onError: (err) => setRowError(errorMessage(err)),
+  });
+
+  const handleHide = (offer: OfferRow) => {
+    setRowError(null);
+    hide.mutate(offer.id);
+  };
+
+  const handleDelete = (offer: OfferRow) => {
+    const lines = [`حذف العرض ${offer.offerNo}؟ لا يمكن التراجع عن الحذف.`];
+    if (offer.status === 'approved') {
+      lines.push('العرض معتمد، فسجل التعميد يتحذف معه.');
+    }
+    lines.push('لو ما بقاش للعميل عرض تاني، الفرصة ترجع لقائمة الفرص.');
+    if (!window.confirm(lines.join(' '))) return;
+    setRowError(null);
+    remove.mutate(offer.id);
+  };
 
   const handleChange = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const name = event.target.name as keyof CreateValues;
@@ -713,6 +787,17 @@ export default function OffersPage() {
                 </button>
               </div>
             )}
+
+            <div className="t-field">
+              <button
+                type="button"
+                className="t-btn"
+                aria-pressed={showHidden}
+                onClick={() => setShowHidden((value) => !value)}
+              >
+                {showHidden ? 'عرض العروض الظاهرة' : 'عرض العروض المخفية'}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -720,6 +805,14 @@ export default function OffersPage() {
           <div className="t-card-body">
             <div className="t-alert" role="alert">
               {errorMessage(offers.error)}
+            </div>
+          </div>
+        )}
+
+        {rowError && (
+          <div className="t-card-body">
+            <div className="t-alert" role="alert">
+              {rowError}
             </div>
           </div>
         )}
@@ -747,12 +840,18 @@ export default function OffersPage() {
         ) : !offers.isError && rows.length === 0 ? (
           <div className="t-empty">
             <div className="t-empty-title">
-              {hasFilters ? 'لا توجد عروض مطابقة للفلاتر' : 'لا توجد عروض بعد'}
+              {showHidden
+                ? 'لا توجد عروض مخفية'
+                : hasFilters
+                  ? 'لا توجد عروض مطابقة للفلاتر'
+                  : 'لا توجد عروض بعد'}
             </div>
             <div>
-              {hasFilters
-                ? 'غيّر الحالة أو الحي أو الفترة لعرض عروض أخرى.'
-                : 'العرض يظهر هنا بعد تحويل الفرصة إلى عميل محتمل وتسجيل قيمته وتاريخه. ابدأ من شاشة الفرص: حوّل الفرصة إلى عميل محتمل، ثم أنشئ عرضه من هنا.'}
+              {showHidden
+                ? 'كل العروض ظاهرة. زر «إخفاء» في أي صف ينقل العرض إلى هنا.'
+                : hasFilters
+                  ? 'غيّر الحالة أو الحي أو الفترة لعرض عروض أخرى.'
+                  : 'العرض يظهر هنا بعد تحويل الفرصة إلى عميل محتمل وتسجيل قيمته وتاريخه. ابدأ من شاشة الفرص: حوّل الفرصة إلى عميل محتمل، ثم أنشئ عرضه من هنا.'}
             </div>
             <div className="t-empty-action">
               {hasFilters ? (
@@ -784,6 +883,8 @@ export default function OffersPage() {
                 <tbody>
                   {rows.map((offer) => {
                     const opportunity = opportunityByLead.get(offer.leadId);
+                    const hiding = hide.isPending && hide.variables === offer.id;
+                    const deleting = remove.isPending && remove.variables === offer.id;
                     // اسم الفرصة هو اللي يعرّف العرض. الخادم بيبعته مع العرض،
                     // والخريطة المحلية تفضل احتياطيًا.
                     const opportunityName =
@@ -793,6 +894,7 @@ export default function OffersPage() {
                       <tr key={offer.id}>
                         <td className="t-cell-strong" data-label="الفرصة">
                           <Link to={`/offers/${offer.id}`}>{opportunityName}</Link>
+                          {offer.hidden && <span className="t-badge t-badge-late">مخفي</span>}
                           <div className="t-hint">{offer.offerNo}</div>
                         </td>
                         <td className="t-cell-muted" data-label="العميل">
@@ -803,7 +905,7 @@ export default function OffersPage() {
                           <span className="t-cell-nowrap">{money(offer.amount)} ر.س</span>
                         </td>
                         <td data-label="الحالة">
-                          <div className="t-row-actions" style={{ gap: 'var(--space-2)' }}>
+                          <div className="t-row-actions t-row-actions-wrap" style={{ gap: 'var(--space-2)' }}>
                             <OfferStatusBadge status={offer.status} />
                             <Rule72Chip
                               status={offer.status}
@@ -828,6 +930,26 @@ export default function OffersPage() {
                             <Link className="t-btn t-btn-sm" to={`/offers/${offer.id}`}>
                               فتح
                             </Link>
+                            <button
+                              type="button"
+                              className="t-btn t-btn-ghost t-btn-sm"
+                              onClick={() => handleHide(offer)}
+                              disabled={hiding || deleting}
+                              aria-label={`${offer.hidden ? 'إظهار' : 'إخفاء'} عرض ${offer.offerNo}`}
+                            >
+                              <IconEye />
+                              {hiding ? 'جارٍ…' : offer.hidden ? 'إظهار' : 'إخفاء'}
+                            </button>
+                            <button
+                              type="button"
+                              className="t-btn t-btn-danger t-btn-sm"
+                              onClick={() => handleDelete(offer)}
+                              disabled={deleting || hiding}
+                              aria-label={`حذف عرض ${offer.offerNo}`}
+                            >
+                              <IconTrash />
+                              {deleting ? 'جارٍ الحذف…' : 'حذف'}
+                            </button>
                           </div>
                         </td>
                       </tr>
