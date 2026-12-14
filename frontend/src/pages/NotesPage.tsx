@@ -170,7 +170,13 @@ export default function NotesPage() {
               </tr>
             </thead>
             <tbody>
-              {safeNotes.map((note) => (
+              {safeNotes.map((note) => {
+                const due = new Date(note.reminderDate);
+                due.setHours(0, 0, 0, 0);
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                const isLate = due < today;
+                return (
                 <tr key={note.id} style={{ borderBottom: '1px solid #ddd' }}>
                   <td style={{ padding: '8px' }}>{note.clientName}</td>
                   <td style={{ padding: '8px', textAlign: 'right' }}>{note.phone}</td>
@@ -182,16 +188,16 @@ export default function NotesPage() {
                       style={{
                         padding: '4px 8px',
                         borderRadius: '4px',
-                        color: note.status === 'done' ? 'green' : new Date(note.reminderDate) < new Date() ? 'red' : 'orange',
+                        color: note.status === 'done' ? 'green' : isLate ? 'red' : 'orange',
                         background:
                           note.status === 'done'
                             ? 'lightgreen'
-                          : new Date(note.reminderDate) < new Date()
+                          : isLate
                             ? 'lightcoral'
                           : 'lightyellow',
                       }}
                     >
-                      {note.status === 'done' ? 'done' : new Date(note.reminderDate) < new Date() ? 'late' : 'upcoming'}
+                      {note.status === 'done' ? 'done' : isLate ? 'late' : 'upcoming'}
                     </span>
                   </td>
                   <td style={{ padding: '8px', textAlign: 'center' }}>
@@ -224,7 +230,8 @@ export default function NotesPage() {
                     </button>
                   </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         )}
