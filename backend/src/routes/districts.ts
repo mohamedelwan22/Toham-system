@@ -4,6 +4,7 @@ import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { appToday, storedDay } from '../lib/day';
 import { reminderInstant, reminderState } from '../lib/districtReminder';
+import { clockInZone } from '../lib/day';
 
 const router = Router();
 router.use(requireAuth);
@@ -74,6 +75,10 @@ router.get('/', async (req, res) => {
     success: true,
     data: districts.map((district) => ({
       ...district,
+      // 06:00 on the business clock, whatever timezone the screen is opened in.
+      reminder: district.reminder
+        ? { ...district.reminder, clock: clockInZone(district.reminder.scheduledFor) }
+        : null,
       reminderStatus: reminderState(
         district.reminder,
         today,
