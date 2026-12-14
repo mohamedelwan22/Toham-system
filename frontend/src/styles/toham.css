@@ -1242,32 +1242,45 @@
     display: none;
   }
 
-  .t-cell-name {
-    grid-column: 1;
+  /* الشارات (الحالة + شرائح المتابعة) بتاخد سطر كامل فوق الاسم. لو قعدت
+     جنب الاسم في عمود تاني، تلات شارات بتزحم الاسم وبتقطّع الكود بتاعه. */
+  .t-cell-status {
+    grid-column: 1 / -1;
     grid-row: 1;
-    font-weight: var(--weight-bold);
+    justify-self: start;
   }
 
-  .t-cell-status {
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: end;
+  .t-cell-status .t-row-actions-wrap {
+    justify-content: flex-start;
+  }
+
+  .t-cell-name {
+    grid-column: 1 / -1;
+    font-weight: var(--weight-bold);
   }
 
   .t-cell-amount {
     grid-column: 1;
-    grid-row: 2;
     font-weight: var(--weight-bold);
     font-variant-numeric: tabular-nums;
   }
 
   .t-cell-date {
     grid-column: 2;
-    grid-row: 2;
     justify-self: end;
     color: var(--text-muted);
     font-size: var(--text-13);
     white-space: nowrap;
+  }
+
+  /* على الموبايل رأس الجدول مخفي، فالتاريخ كان بيظهر كرقم عريان لوحده في
+     الكارت. بناخد عنوان العمود من data-label ونحطه قبل القيمة. */
+  .t-table td.t-cell-date::before {
+    content: attr(data-label);
+    display: inline;
+    color: var(--text-faint);
+    font-weight: var(--weight-normal);
+    margin-inline-end: var(--space-1);
   }
 
   /* Every other cell takes a full line of its own, never a label/value pair. */
