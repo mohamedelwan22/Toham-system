@@ -55,6 +55,15 @@ function endOfDay(d: Date): Date {
   return c;
 }
 
+/** Note.reminderDate is a @db.Date column, so Postgres compares it as a date and
+ *  Prisma sends a bound's UTC calendar date. The old bound, endOfDay(now),
+ *  truncated back to today, so a note dated today failed `lt` and only overdue
+ *  notes were counted. The bound is tomorrow's date, which is a plain calendar
+ *  date and needs no local midnight. */
+function startOfNextDay(d: Date): Date {
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate() + 1));
+}
+
 function startOfMonth(year: number, month: number): Date {
   return new Date(year, month - 1, 1, 0, 0, 0, 0);
 }
@@ -237,7 +246,7 @@ router.get('/', async (req, res) => {
       orderBy: { name: 'asc' },
     }),
     prisma.note.findMany({
-      where: { ...noteScope, status: { not: 'done' }, reminderDate: { lt: todayEnd } },
+      where: { ...noteScope, status: { not: 'done' }, reminderDate: { lt: startOfNextDay(now) } },
       select: { status: true, reminderDate: true },
     }),
     prisma.note.findMany({
