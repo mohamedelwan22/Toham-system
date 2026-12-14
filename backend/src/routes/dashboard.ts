@@ -188,6 +188,7 @@ router.get('/', async (req, res) => {
     plannedDistricts,
     dueNotes,
     todaysNotes,
+    opportunityStatusGroups,
   ] = await Promise.all([
     prisma.approval.findMany({
       where: { offer: offerScope, approvedAt: { gte: periodStart, lt: periodEnd } },
@@ -248,6 +249,7 @@ router.get('/', async (req, res) => {
       select: { id: true, clientName: true, requiredAction: true, status: true },
       orderBy: { clientName: 'asc' },
     }),
+    prisma.opportunity.groupBy({ by: ['status'], where: oppScope, _count: { _all: true } }),
   ]);
 
   // ---- period metrics (PRD 3.4: approved = approvals dated inside the period) ----
@@ -283,6 +285,17 @@ router.get('/', async (req, res) => {
     pending: PENDING_STATUSES.reduce((sum, s) => sum + countStatus(s), 0),
     approved: countStatus('approved'),
     rejected: countStatus('rejected'),
+  };
+
+  // حالة الفرص: opportunities counted by their own status, under the same scope.
+  const countOpportunityStatus = (status: string): number =>
+    opportunityStatusGroups.find((g) => g.status === status)?._count._all ?? 0;
+  const opportunityStatusCounts = {
+    opportunity: countOpportunityStatus('opportunity'),
+    lead: countOpportunityStatus('lead'),
+    offer_sent: countOpportunityStatus('offer_sent'),
+    approved: countOpportunityStatus('approved'),
+    rejected: countOpportunityStatus('rejected'),
   };
 
   const overdue = pendingOffers.filter((o) => reminderDue(o.sentAt, o.followups, now)).length;
@@ -507,6 +520,7 @@ router.get('/', async (req, res) => {
       approvedDeltaPercent,
       monthlyApproved,
       offerStatusCounts,
+      opportunityStatusCounts,
       needsAction: needsAction.slice(0, MAX_ACTION_ROWS),
       todaysWork,
       repsToday,
