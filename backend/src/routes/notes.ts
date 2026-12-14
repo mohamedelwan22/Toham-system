@@ -81,4 +81,24 @@ router.patch('/:id/done', async (req, res) => {
   res.json({ success: true, data: updated });
 });
 
+router.delete('/:id', async (req, res) => {
+  const auth = req.auth as TokenPayload;
+  const note = await prisma.note.findUnique({
+    where: { id: req.params.id },
+    include: { creator: { include: { rep: true } } },
+  });
+  if (!note) {
+    res.status(404).json({ success: false, error: 'التذكرة غير موجودة' });
+    return;
+  }
+  if (!canAccessRep(auth, note.creator?.rep?.id)) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+  await prisma.note.delete({
+    where: { id: note.id },
+  });
+  res.json({ success: true, data: { id: note.id } });
+});
+
 export default router;

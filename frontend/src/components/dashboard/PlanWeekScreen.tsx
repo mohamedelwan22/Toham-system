@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 
 interface District {
@@ -15,6 +16,8 @@ interface PlanWeekScreenProps {
 }
 
 export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
+  const queryClient = useQueryClient();
+
   const [selectedDates, setSelectedDates] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -45,6 +48,7 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
     });
     try {
       await Promise.all(promises);
+      queryClient.invalidateQueries({ queryKey: ['districts'] });
     } catch (err) {
       // errors handled in individual requests
     }

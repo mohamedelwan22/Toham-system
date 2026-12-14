@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 
@@ -24,6 +24,7 @@ interface NoteFormValues {
 
 export default function NotesPage() {
   const { user } = useAuth();
+  const queryClient = useQueryClient();
 
   const { data: notes, isLoading, error } = useQuery({
     queryKey: ['notes'],
@@ -52,13 +53,14 @@ export default function NotesPage() {
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      await api.post('/notes', {
+      const note = await api.post('/notes', {
         clientName: formData.clientName,
         phone: formData.phone,
         requiredAction: formData.requiredAction,
         reminderDate: formData.reminderDate,
         createdBy: user?.id || 'current-user',
       });
+      queryClient.invalidateQueries({ queryKey: ['notes'] });
       setFormOpen(false);
       setFormData({
         clientName: '',
@@ -74,6 +76,7 @@ export default function NotesPage() {
   const handleMarkDone = async (noteId: string) => {
     try {
       await api.patch(`/notes/${noteId}/done`, {});
+      queryClient.invalidateQueries({ queryKey: ['notes'] });
     } catch (err) {
       alert('Error updating note');
     }
@@ -83,6 +86,7 @@ export default function NotesPage() {
     if (!confirm('Are you sure you want to delete this note?')) return;
     try {
       await api.delete(`/notes/${noteId}`);
+      queryClient.invalidateQueries({ queryKey: ['notes'] });
     } catch (err) {
       alert('Error deleting note');
     }
