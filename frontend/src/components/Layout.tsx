@@ -12,6 +12,7 @@ const NAV = [
   { to: '/', label: 'لوحة التحكم' },
   { to: '/opportunities', label: 'الفرص' },
   { to: '/offers', label: 'عروض السعر' },
+  { to: '/approvals', label: 'المشاريع المعتمدة' },
   { to: '/plan-week', label: 'التخطيط الأسبوعي' },
   { to: '/notes', label: 'ملاحظات' },
 ];
