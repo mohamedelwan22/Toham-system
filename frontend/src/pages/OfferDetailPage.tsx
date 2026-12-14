@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../lib/api';
 import StatusBadge from '../components/StatusBadge';
@@ -15,10 +15,23 @@ type Offer = {
   reminderDue: boolean;
   mandatoryRemaining: number;
   nextSeq: number;
-  lead: { clientName: string; phone: string; district: { name: string } };
+  lead: {
+    id: string;
+    clientName: string;
+    phone: string;
+    districtId: string;
+    district: { name: string };
+  };
   followups: Array<{ id: string; seq: number; date: string; text: string }>;
   approval: { approvedAmount: string; installmentsCount: number } | null;
   payments: Array<{ id: string; seq: number; amount: string; date: string; method: string }>;
+};
+
+type OpportunityRef = {
+  id: string;
+  name: string;
+  district: { name: string } | null;
+  lead: { id: string } | null;
 };
 
 const money = (v: string | number) =>
@@ -43,6 +56,24 @@ export default function OfferDetailPage() {
   const offer = useQuery({
     queryKey: ['offer', id],
     queryFn: async () => (await api.get(`/offers/${id}`)).data.data as Offer,
+  });
+
+  // GET /api/offers carries the lead and its district but no opportunity
+  // reference, so the opportunity is resolved from the opportunities list
+  // (20 rows per page, no leadId filter) over the first pages.
+  const opportunity = useQuery({
+    queryKey: ['opportunity-for-lead', offer.data?.lead.id],
+    enabled: Boolean(offer.data?.lead.id),
+    queryFn: async () => {
+      for (let page = 1; page <= 5; page += 1) {
+        const res = await api.get('/opportunities', { params: { status: 'all', page } });
+        const data = res.data.data as { rows: OpportunityRef[]; pages: number };
+        const match = data.rows.find((row) => row.lead?.id === offer.data?.lead.id);
+        if (match) return match;
+        if (page >= data.pages) break;
+      }
+      return null;
+    },
   });
 
   const refresh = () => {
@@ -97,11 +128,35 @@ export default function OfferDetailPage() {
 
   return (
     <>
+      <nav aria-label="مسار الصفحة" className="t-hint" style={{ marginBottom: 4 }}>
+        <Link to="/offers" style={{ color: 'var(--brand)', fontWeight: 700 }}>
+          عروض السعر
+        </Link>
+        <span> / </span>
+        <span>{o.offerNo}</span>
+      </nav>
+
       <h1 className="page-title">{o.lead.clientName}</h1>
       <p className="page-lead">
         {o.offerNo} · أُرسل{' '}
         {o.sentAt ? new Date(o.sentAt).toLocaleDateString('ar-EG') : 'لم يُرسل بعد'} · قيمة العرض{' '}
         {money(o.amount)} ر.س
+      </p>
+
+      <p className="t-hint" style={{ marginBottom: 16 }}>
+        الفرصة:{' '}
+        {opportunity.data ? (
+          <Link
+            to={`/opportunities?leadId=${o.lead.id}`}
+            style={{ color: 'var(--brand)', fontWeight: 700 }}
+          >
+            {opportunity.data.name} · {o.lead.district.name}
+          </Link>
+        ) : (
+          <Link to="/opportunities" style={{ color: 'var(--brand)', fontWeight: 700 }}>
+            {o.lead.district.name} · قائمة الفرص
+          </Link>
+        )}
       </p>
 
       {o.reminderDue && (
@@ -189,7 +244,13 @@ export default function OfferDetailPage() {
           <h2>القرار</h2>
         </div>
         <div style={{ padding: 18, display: 'grid', gap: 14 }}>
-          <div style={{ display: 'grid', gap: 12, gridTemplateColumns: '1fr 160px 120px' }}>
+          <div
+            style={{
+              display: 'grid',
+              gap: 12,
+              gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
+            }}
+          >
             <div className="field">
               <label>المبلغ المعتمد</label>
               <input
@@ -204,7 +265,7 @@ export default function OfferDetailPage() {
             </div>
             <button
               className="btn btn-primary"
-              style={{ alignSelf: 'end' }}
+              style={{ alignSelf: 'end', justifySelf: 'end' }}
               disabled={!approvedAmount || approve.isPending}
               onClick={() => approve.mutate()}
             >
@@ -272,7 +333,12 @@ export default function OfferDetailPage() {
             </table>
           )}
           <div
-            style={{ padding: 18, display: 'grid', gap: 12, gridTemplateColumns: '1fr 1fr 150px' }}
+            style={{
+              padding: 18,
+              display: 'grid',
+              gap: 12,
+              gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+            }}
           >
             <div className="field">
               <label>المبلغ</label>
