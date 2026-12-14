@@ -1,4 +1,5 @@
 import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage, type OpportunityStatus } from '../lib/api';
 import StatusBadge from '../components/StatusBadge';
@@ -40,6 +41,9 @@ const emptyForm = (): OpportunityForm => ({
   result: '',
   visitDate: '',
 });
+
+// An offer only makes sense once the opportunity has a client behind it.
+const OFFER_STATUSES: OpportunityStatus[] = ['lead', 'offer_sent', 'approved', 'rejected'];
 
 // Dates are shown Gregorian, Latin digits, dd/MM/yyyy, matching the date inputs.
 const formatDate = (value: string | Date) => {
@@ -116,6 +120,8 @@ const IconX = () => (
 
 export default function OpportunitiesPage() {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const focusLeadId = searchParams.get('leadId');
 
   const [status, setStatus] = useState('all');
   const [form, setForm] = useState<OpportunityForm>(emptyForm());
@@ -131,12 +137,24 @@ export default function OpportunitiesPage() {
   });
 
   const list = useQuery({
-    queryKey: ['opportunities', status],
+    queryKey: ['opportunities', focusLeadId ? 'all' : status],
     queryFn: async () => {
-      const res = await api.get('/opportunities', { params: { status } });
+      const res = await api.get('/opportunities', {
+        params: { status: focusLeadId ? 'all' : status },
+      });
       return res.data.data as { rows: Row[]; total: number; page: number; pages: number };
     },
   });
+
+  // GET /api/opportunities returns the lead but not its offers, so the offer
+  // behind each row is resolved from the (unpaginated) offers list.
+  const offers = useQuery({
+    queryKey: ['offers'],
+    queryFn: async () =>
+      (await api.get('/offers')).data.data as Array<{ id: string; leadId: string }>,
+  });
+
+  const offerByLead = new Map((offers.data ?? []).map((offer) => [offer.leadId, offer]));
 
   const create = useMutation({
     mutationFn: async () => api.post('/opportunities', form),
@@ -215,11 +233,17 @@ export default function OpportunitiesPage() {
   };
 
   const rows = list.data?.rows ?? [];
-  const total = list.data?.total ?? rows.length;
-  const opportunityCount =
-    total === 1 ? 'فرصة واحدة' : total === 2 ? 'فرصتان' : `${total} فرصة`;
+  const visibleRows = focusLeadId ? rows.filter((row) => row.lead?.id === focusLeadId) : rows;
+  const total = focusLeadId ? visibleRows.length : (list.data?.total ?? rows.length);
+  const opportunityCount = total === 1 ? 'فرصة واحدة' : total === 2 ? 'فرصتان' : `${total} فرصة`;
   const pageLabel =
     list.data && list.data.pages > 1 ? ` · صفحة ${list.data.page} من ${list.data.pages}` : '';
+
+  const clearFocus = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('leadId');
+    setSearchParams(next, { replace: true });
+  };
 
   if (list.isLoading) {
     return (
@@ -384,11 +408,7 @@ export default function OpportunitiesPage() {
           </div>
 
           <div className="t-card-foot">
-            <button
-              type="button"
-              className="t-btn t-btn-ghost"
-              onClick={() => setShowForm(false)}
-            >
+            <button type="button" className="t-btn t-btn-ghost" onClick={() => setShowForm(false)}>
               <IconX />
               إلغاء
             </button>
@@ -454,11 +474,7 @@ export default function OpportunitiesPage() {
           </div>
 
           <div className="t-card-foot">
-            <button
-              type="button"
-              className="t-btn t-btn-ghost"
-              onClick={() => setConvertFor(null)}
-            >
+            <button type="button" className="t-btn t-btn-ghost" onClick={() => setConvertFor(null)}>
               <IconX />
               إلغاء
             </button>
@@ -499,6 +515,22 @@ export default function OpportunitiesPage() {
           </div>
         </div>
 
+        {focusLeadId && (
+          <div className="t-card-body" style={{ paddingBlockEnd: 0 }}>
+            <p className="t-hint">
+              تعرض القائمة فرصة العميل المحدد من صفحة العرض.
+              <button
+                type="button"
+                className="t-btn t-btn-sm"
+                style={{ marginInlineStart: 8 }}
+                onClick={clearFocus}
+              >
+                عرض كل الفرص
+              </button>
+            </p>
+          </div>
+        )}
+
         {list.isError && (
           <div className="t-card-body">
             <div className="t-alert" role="alert">
@@ -515,7 +547,7 @@ export default function OpportunitiesPage() {
           </div>
         )}
 
-        {!list.isError && rows.length === 0 ? (
+        {!list.isError && visibleRows.length === 0 ? (
           <div className="t-empty">
             <div className="t-empty-title">لا توجد فرص مطابقة</div>
             <div>سجّل زيارة كفرصة، أو غيّر التصفية لعرض حالات أخرى.</div>
@@ -537,13 +569,15 @@ export default function OpportunitiesPage() {
                     <th>تاريخ الزيارة</th>
                     <th>النتيجة</th>
                     <th>الحالة</th>
-                    <th>إجراءات</th>                  </tr>
+                    <th>إجراءات</th>{' '}
+                  </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => {
+                  {visibleRows.map((row) => {
                     const savingStatus =
                       changeStatus.isPending && changeStatus.variables?.id === row.id;
                     const deleting = remove.isPending && remove.variables === row.id;
+                    const linkedOffer = row.lead ? offerByLead.get(row.lead.id) : undefined;
 
                     return (
                       <tr key={row.id}>
@@ -591,6 +625,23 @@ export default function OpportunitiesPage() {
                                 تحويل
                               </button>
                             )}
+                            {row.lead && OFFER_STATUSES.includes(row.status) && (
+                              <Link
+                                className="t-btn t-btn-sm"
+                                to={
+                                  linkedOffer
+                                    ? `/offers/${linkedOffer.id}`
+                                    : `/offers?opportunityId=${row.id}`
+                                }
+                                aria-label={
+                                  linkedOffer
+                                    ? `فتح عرض ${row.name}`
+                                    : `إنشاء عرض لفرصة ${row.name}`
+                                }
+                              >
+                                العرض
+                              </Link>
+                            )}
                             <button
                               type="button"
                               className="t-btn t-btn-danger t-btn-sm"
@@ -613,9 +664,7 @@ export default function OpportunitiesPage() {
         )}
       </div>
 
-      <p className="t-hint">
-        لا يصبح العميل محتملًا إلا عند طلبه سعرًا؛ عندها فقط يُسجل اسمه وجواله.
-      </p>
+      <p className="t-hint">لا يصبح العميل محتملًا إلا عند طلبه سعرًا؛ عندها فقط يُسجل اسمه وجواله.</p>
     </div>
   );
 }
