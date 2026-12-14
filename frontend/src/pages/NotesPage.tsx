@@ -2,6 +2,7 @@ import { useState, type ChangeEvent, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import DateField from '../components/DateField';
 import '../styles/toham.css';
 
 interface Note {
@@ -285,11 +286,10 @@ export default function NotesPage() {
                     *
                   </span>
                 </label>
-                <input
+                <DateField
                   id="note-date"
                   className="t-input"
                   name="reminderDate"
-                  type="date"
                   dir="ltr"
                   value={formData.reminderDate}
                   onChange={handleInputChange}
