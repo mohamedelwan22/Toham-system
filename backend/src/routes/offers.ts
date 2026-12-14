@@ -5,6 +5,7 @@ import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { audit } from '../lib/audit';
 import { elapsedHours, latestActionAt, reminderDue } from '../lib/rule72';
+import { isOfferDecided } from '../lib/offerStatus';
 import { canAccessRep } from '../lib/access';
 
 const router = Router();
@@ -38,15 +39,19 @@ function decorate(offer: NonNullable<Awaited<ReturnType<typeof loadOffer>>>) {
   const base = latestActionAt(offer.sentAt, offer.followups);
   const hours = elapsedHours(base);
   const mandatoryDone = offer.followups.some((f) => f.seq >= 3);
-  const nextSeq = offer.followups.length + 1;
+
+  // العرض المعتمد أو المرفوض مقفول: مفيش متابعة تالية، ولا مهلة 72 ساعة شغالة.
+  const decided = isOfferDecided(offer.status);
+  const nextSeq = decided ? null : offer.followups.length + 1;
 
   return {
     ...offer,
+    decided,
     elapsedHours: hours,
-    reminderDue: reminderDue(offer.sentAt, offer.followups),
+    reminderDue: decided ? false : reminderDue(offer.sentAt, offer.followups),
     mandatoryDone,
     nextSeq,
-    mandatoryRemaining: mandatoryDone ? 0 : Math.max(0, 3 - offer.followups.length),
+    mandatoryRemaining: decided || mandatoryDone ? 0 : Math.max(0, 3 - offer.followups.length),
   };
 }
 
@@ -187,7 +192,7 @@ router.post('/:id/followups', async (req, res) => {
     res.status(403).json({ success: false, error: 'forbidden' });
     return;
   }
-if (!offer.sentAt) {
+  if (!offer.sentAt) {
     res.status(409).json({
       success: false,
       error: 'لا يمكن تسجيل متابعة قبل تعليم العرض كمرسل',
