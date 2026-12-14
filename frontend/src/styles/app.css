@@ -80,9 +80,10 @@
 }
 .main {
   flex: 1;
+  width: 100%;
   min-width: 0;
-  padding: 34px 30px 50px;
-  max-width: 1120px;
+  padding: 34px 24px 50px;
+  max-width: none;
 }
 .topbar {
   display: flex;
@@ -335,12 +336,19 @@
     display: none;
   }
   .main {
-    padding: 18px;
+    padding: 18px 24px 50px;
   }
   .kpis {
     grid-template-columns: repeat(2, 1fr);
   }
   .stepper {
     grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+
+@media (max-width: 767px) {
+  .main {
+    padding: 18px 16px 50px;
   }
 }
