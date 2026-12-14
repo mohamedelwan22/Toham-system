@@ -16,6 +16,32 @@
   top: 14px;
   height: calc(100vh - 28px);
 }
+/* The burger and the backdrop only exist below 900px, where the sidebar
+   turns into an off-canvas drawer. Above that they stay out of the layout. */
+.burger {
+  display: none;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.burger:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+.burger svg {
+  display: block;
+}
+.nav-backdrop {
+  display: none;
+}
 .brand {
   display: flex;
   align-items: center;
@@ -332,8 +358,53 @@
   margin-top: 6px;
 }
 @media (max-width: 900px) {
+  .burger {
+    display: inline-flex;
+  }
+
+  /* The same sidebar, off-canvas: it slides in from the right because the app
+     is Arabic RTL. Closed, it is out of the way and out of the tab order. */
   .sidebar {
-    display: none;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    width: 264px;
+    max-width: 84vw;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    padding: 22px 14px;
+    border-radius: 0;
+    border-inline-start: 1px solid var(--border);
+    overflow-y: auto;
+    transform: translateX(100%);
+    visibility: hidden;
+    transition:
+      transform 0.22s ease,
+      visibility 0s linear 0.22s;
+  }
+  .sidebar[data-open='true'] {
+    transform: translateX(0);
+    visibility: visible;
+    transition:
+      transform 0.22s ease,
+      visibility 0s;
+  }
+  .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgba(23, 23, 23, 0.42);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+  .nav-backdrop[data-open='true'] {
+    opacity: 1;
+    pointer-events: auto;
   }
   .main {
     padding: 18px 24px 50px;
@@ -346,9 +417,15 @@
   }
 }
 
-
 @media (max-width: 767px) {
   .main {
     padding: 18px 16px 50px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .nav-backdrop {
+    transition: none;
   }
 }
