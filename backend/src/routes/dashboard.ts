@@ -141,6 +141,10 @@ router.get('/', async (req, res) => {
 
   // Every read below is scoped at the query level, never in the browser.
   const offerScope: Prisma.OfferWhereInput = scopedRepId ? { lead: { repId: scopedRepId } } : {};
+  // العرض المخفي يخرج من قوائم اللوحة وعدّاداتها زي الفرصة المخفية. مبالغ
+  // التعميد والتحصيل تفضل على offerScope كله: إخفاء عرض ما يمحاش مبلغ اتّعمد
+  // أو فلوس اتقبضت.
+  const visibleOfferScope: Prisma.OfferWhereInput = { ...offerScope, hidden: false };
   const oppScope: Prisma.OpportunityWhereInput = scopedRepId
     ? { repId: scopedRepId, hidden: false }
     : { hidden: false };
@@ -201,7 +205,7 @@ router.get('/', async (req, res) => {
     }),
     periodTarget,
     prisma.offer.findMany({
-      where: { ...offerScope, status: { in: [...PENDING_STATUSES] } },
+      where: { ...visibleOfferScope, status: { in: [...PENDING_STATUSES] } },
       include: {
         lead: {
           select: {
@@ -213,9 +217,9 @@ router.get('/', async (req, res) => {
         followups: { select: { seq: true, date: true } },
       },
     }),
-    prisma.offer.groupBy({ by: ['status'], where: offerScope, _count: { _all: true } }),
+    prisma.offer.groupBy({ by: ['status'], where: visibleOfferScope, _count: { _all: true } }),
     prisma.offer.findMany({
-      where: { ...offerScope, status: { in: ['draft', 'approved', 'rejected'] } },
+      where: { ...visibleOfferScope, status: { in: ['draft', 'approved', 'rejected'] } },
       orderBy: [{ createdAt: 'desc' }],
       take: 200,
       include: {
@@ -465,6 +469,7 @@ router.get('/', async (req, res) => {
         prisma.offer.findMany({
           where: {
             sentAt: { gte: dayStart, lt: dayEnd },
+            hidden: false,
             lead: { repId: { in: repIds } },
           },
           select: { lead: { select: { repId: true } } },
