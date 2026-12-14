@@ -1,4 +1,4 @@
-import { useState, useEffect, type ChangeEvent, type FormEvent } from 'react';
+import { useState, useEffect, type ChangeEvent, type CSSProperties, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import DateField from '../DateField';
@@ -11,7 +11,29 @@ interface District {
   targetDate: string | null;
   plannedVisitDate: string | null;
   repId: string | null;
+  /** upcoming / due / late / done, decided by the API from the reminder. */
+  reminderStatus?: string | null;
+  reminder?: { scheduledFor: string; doneAt: string | null } | null;
 }
+
+// T019: every row shows where its reminder stands, always with a text label.
+const REMINDER_STATE: Record<string, { label: string; className: string; style?: CSSProperties }> =
+  {
+    upcoming: { label: 'قادمة', className: 't-badge t-badge-upcoming' },
+    due: {
+      label: 'مستحقة',
+      className: 't-badge',
+      style: {
+        background: 'var(--brand-soft)',
+        borderColor: 'var(--brand-soft)',
+        color: 'var(--brand)',
+      },
+    },
+    late: { label: 'متأخرة', className: 't-badge t-badge-late' },
+    done: { label: 'تمت', className: 't-badge t-badge-done' },
+  };
+
+const REMINDER_HINT = 'تذكير الساعة ٦ صباحًا يوم الزيارة';
 
 interface PlanWeekScreenProps {
   districts: District[];
@@ -141,6 +163,7 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
 
   const [selectedDates, setSelectedDates] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [reminderBusyId, setReminderBusyId] = useState<string | null>(null);
 
   const [addOpen, setAddOpen] = useState(false);
   const [addForm, setAddForm] = useState<NewDistrictForm>(emptyDistrict());
@@ -183,6 +206,21 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
       alert(serverError(err, 'تعذر حفظ تاريخ الزيارة'));
     } finally {
       setSavingId(null);
+    }
+  };
+
+  // T019: the rep can close a reminder without touching the planned date.
+  const handleReminderDone = async (districtId: string) => {
+    setReminderBusyId(districtId);
+    setRowError(null);
+    try {
+      await api.patch(`/districts/${districtId}/reminder/done`, {});
+      await queryClient.invalidateQueries({ queryKey: ['districts'] });
+      await queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+    } catch (err) {
+      setRowError(serverError(err, 'تعذر تعليم التذكير كمنتهٍ'));
+    } finally {
+      setReminderBusyId(null);
     }
   };
 
@@ -469,6 +507,7 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                   <th>المدينة</th>
                   <th>التاريخ المستهدف</th>
                   <th>تاريخ الزيارة المخططة</th>
+                  <th>التذكير</th>
                   <th className="t-col-actions">إجراءات</th>
                 </tr>
               </thead>
@@ -480,6 +519,12 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                   const saving = savingId === district.id;
                   const editing = editingId === district.id;
                   const deleting = deletingId === district.id;
+                  const state = district.reminderStatus ?? null;
+                  const meta =
+                    (state ? REMINDER_STATE[state] : undefined) ?? {
+                      label: state ?? '—',
+                      className: 't-badge',
+                    };
 
                   if (editing) {
                     return (
@@ -521,6 +566,9 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                             onChange={handleEditChange}
                             aria-label={`تاريخ الزيارة المخططة — ${district.name}`}
                           />
+                        </td>
+                        <td data-label="التذكير">
+                          <span className="t-hint">—</span>
                         </td>
                         <td>
                           <div className="t-row-actions">
@@ -574,6 +622,30 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
                           onChange={(e) => handleDateChange(district.id, e.target.value)}
                           aria-label={`تاريخ الزيارة المخططة — ${district.name}`}
                         />
+                      </td>
+                      <td data-label="التذكير">
+                        {state ? (
+                          <div style={{ display: 'grid', gap: 4 }}>
+                            <span className={meta.className} style={meta.style}>
+                              {meta.label}
+                            </span>
+                            <span className="t-hint">{REMINDER_HINT}</span>
+                            {state !== 'done' && (
+                              <button
+                                type="button"
+                                className="t-btn t-btn-ghost t-btn-sm"
+                                onClick={() => handleReminderDone(district.id)}
+                                disabled={reminderBusyId === district.id}
+                                aria-label={`تعليم تذكير ${district.name} كمنتهٍ`}
+                              >
+                                <IconCheck />
+                                {reminderBusyId === district.id ? 'جارٍ…' : 'تم'}
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="t-hint">لا تذكير — حدّد تاريخ الزيارة</span>
+                        )}
                       </td>
                       <td>
                         <div className="t-row-actions">
