@@ -1,0 +1,827 @@
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
+import { api, errorMessage, type OfferStatus, type OpportunityStatus } from '../lib/api';
+import '../styles/toham.css';
+
+type OfferRow = {
+  id: string;
+  offerNo: string;
+  leadId: string;
+  amount: string;
+  offerDate: string;
+  sentAt: string | null;
+  status: OfferStatus;
+  lastActionAt: string | null;
+  closedAt: string | null;
+  createdAt: string;
+  lead: {
+    id: string;
+    clientName: string;
+    phone: string;
+    districtId: string;
+    repId: string;
+  };
+  followups: Array<{ id: string; seq: number; date: string; createdAt: string }>;
+  approval: { approvedAmount: string; installmentsCount: number } | null;
+};
+
+type OpportunityRow = {
+  id: string;
+  name: string;
+  status: OpportunityStatus;
+  districtId: string;
+  leadId: string | null;
+  lead: { id: string; clientName: string } | null;
+  district: { name: string } | null;
+};
+
+type OpportunityPage = {
+  rows: OpportunityRow[];
+  total: number;
+  page: number;
+  pages: number;
+};
+
+type District = { id: string; name: string };
+
+type OpportunityDetail = {
+  id: string;
+  name: string;
+  status: OpportunityStatus;
+  district: { name: string } | null;
+  lead: { id: string; clientName: string } | null;
+};
+
+const STATUS_LABELS: Record<OfferStatus, string> = {
+  draft: 'مسودة',
+  sent: 'مُرسل',
+  followup_1: 'متابعة ١',
+  followup_2: 'متابعة ٢',
+  followup_3: 'متابعة ٣',
+  approved: 'معتمد',
+  rejected: 'مرفوض',
+};
+
+const STATUS_ORDER: OfferStatus[] = [
+  'draft',
+  'sent',
+  'followup_1',
+  'followup_2',
+  'followup_3',
+  'approved',
+  'rejected',
+];
+
+// Tints come from the design system: .t-badge-done (green), .t-badge-upcoming
+// (amber) and .t-badge-late (red). Draft has no tint of its own, so it stays
+// neutral. The Arabic label always carries the status, never the colour.
+const STATUS_TONE: Record<OfferStatus, string> = {
+  draft: 't-badge',
+  sent: 't-badge t-badge-upcoming',
+  followup_1: 't-badge t-badge-upcoming',
+  followup_2: 't-badge t-badge-upcoming',
+  followup_3: 't-badge t-badge-upcoming',
+  approved: 't-badge t-badge-done',
+  rejected: 't-badge t-badge-late',
+};
+
+const OPEN_STATUSES: OfferStatus[] = ['sent', 'followup_1', 'followup_2', 'followup_3'];
+
+function OfferStatusBadge({ status }: { status: OfferStatus }) {
+  const neutral =
+    status === 'draft'
+      ? {
+          background: 'var(--surface-muted)',
+          borderColor: 'var(--border)',
+          color: 'var(--text-muted)',
+        }
+      : undefined;
+  return (
+    <span className={STATUS_TONE[status]} style={neutral}>
+      {STATUS_LABELS[status]}
+    </span>
+  );
+}
+
+// Dates are shown Gregorian, Latin digits, dd/MM/yyyy, matching the date inputs.
+const formatDate = (value: string | Date | null | undefined) => {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  return `${day}/${month}/${date.getFullYear()}`;
+};
+
+const money = (value: string | number) =>
+  new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number(value));
+
+const offerCount = (n: number) =>
+  n === 0 ? 'لا عروض' : n === 1 ? 'عرض واحد' : n === 2 ? 'عرضان' : `${n} عروض`;
+
+// Rule 5.1: the 72-hour clock runs from the last recorded action, not from the
+// send date alone. Follow-ups count as actions.
+function lastActionOf(offer: OfferRow): Date | null {
+  const stamps: Array<string | null> = [
+    offer.lastActionAt,
+    offer.sentAt,
+    ...offer.followups.map((f) => f.createdAt),
+  ];
+  let latest: Date | null = null;
+  for (const stamp of stamps) {
+    if (!stamp) continue;
+    const date = new Date(stamp);
+    if (Number.isNaN(date.getTime())) continue;
+    if (!latest || date > latest) latest = date;
+  }
+  return latest;
+}
+
+function isOverdue(offer: OfferRow): boolean {
+  if (!OPEN_STATUSES.includes(offer.status)) return false;
+  const last = lastActionOf(offer);
+  if (!last) return false;
+  return Date.now() - last.getTime() >= 72 * 60 * 60 * 1000;
+}
+
+// GET /api/offers carries the lead but not the opportunity it came from, and
+// GET /api/opportunities is paginated at 20 rows with no leadId filter, so the
+// list joins the two client-side over the first pages of opportunities.
+const OPPORTUNITY_JOIN_PAGES = 5;
+
+async function fetchOpportunities(): Promise<OpportunityRow[]> {
+  const first = await api.get('/opportunities', { params: { status: 'all', page: 1 } });
+  const data = first.data.data as OpportunityPage;
+  const rows = [...data.rows];
+  const lastPage = Math.min(data.pages, OPPORTUNITY_JOIN_PAGES);
+  for (let page = 2; page <= lastPage; page += 1) {
+    const next = await api.get('/opportunities', { params: { status: 'all', page } });
+    rows.push(...(next.data.data as OpportunityPage).rows);
+  }
+  return rows;
+}
+
+const createSchema = z.object({
+  leadId: z.string().min(1, 'اختر العميل'),
+  amount: z
+    .string()
+    .min(1, 'قيمة العرض مطلوبة')
+    .refine(
+      (value) => Number.isFinite(Number(value)) && Number(value) > 0,
+      'قيمة العرض يجب أن تكون رقمية أكبر من صفر'
+    ),
+  offerDate: z.string().min(1, 'تاريخ العرض مطلوب'),
+});
+
+type CreateValues = z.infer<typeof createSchema>;
+type CreateErrors = Partial<Record<keyof CreateValues, string>>;
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+const emptyCreate = (): CreateValues => ({ leadId: '', amount: '', offerDate: today() });
+
+const IconPlus = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+
+const IconX = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M18 6 6 18M6 6l12 12" />
+  </svg>
+);
+
+const IconExport = () => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M12 3v12M8 11l4 4 4-4M4 19h16" />
+  </svg>
+);
+
+function downloadCsv(rows: OfferRow[], opportunityByLead: Map<string, OpportunityRow>) {
+  const header = [
+    'رقم العرض',
+    'العميل',
+    'الجوال',
+    'الفرصة',
+    'الحي',
+    'المبلغ',
+    'الحالة',
+    'تاريخ العرض',
+    'آخر متابعة',
+  ];
+  const cell = (value: string) => `"${value.replace(/"/g, '""')}"`;
+  const lines = rows.map((offer) =>
+    [
+      offer.offerNo,
+      offer.lead.clientName,
+      offer.lead.phone,
+      opportunityByLead.get(offer.leadId)?.name ?? '',
+      opportunityByLead.get(offer.leadId)?.district?.name ?? '',
+      money(offer.amount),
+      STATUS_LABELS[offer.status],
+      formatDate(offer.offerDate),
+      formatDate(lastActionOf(offer)),
+    ]
+      .map((value) => cell(String(value)))
+      .join(',')
+  );
+  const csv = `\uFEFF${header.map(cell).join(',')}\r\n${lines.join('\r\n')}\r\n`;
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `العروض-${today()}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export default function OffersPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const status = searchParams.get('status') ?? 'all';
+  const districtId = searchParams.get('districtId') ?? '';
+  const from = searchParams.get('from') ?? '';
+  const to = searchParams.get('to') ?? '';
+  const q = searchParams.get('q') ?? '';
+  const opportunityId = searchParams.get('opportunityId') ?? '';
+
+  const [creating, setCreating] = useState(false);
+  const [values, setValues] = useState<CreateValues>(emptyCreate);
+  const [errors, setErrors] = useState<CreateErrors>({});
+
+  const setParam = (key: string, value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setSearchParams(next, { replace: true });
+  };
+
+  const offers = useQuery({
+    queryKey: ['offers'],
+    queryFn: async () => (await api.get('/offers')).data.data as OfferRow[],
+  });
+
+  const districts = useQuery({
+    queryKey: ['districts'],
+    queryFn: async () => (await api.get('/districts')).data.data as District[],
+  });
+
+  const opportunities = useQuery({
+    queryKey: ['opportunities', 'offer-links'],
+    queryFn: fetchOpportunities,
+  });
+
+  const preselected = useQuery({
+    queryKey: ['opportunity', opportunityId],
+    queryFn: async () =>
+      (await api.get(`/opportunities/${opportunityId}`)).data.data as OpportunityDetail,
+    enabled: Boolean(opportunityId),
+  });
+
+  // Opening the form from an opportunity pre-selects its client, so the name
+  // and the opportunity never have to be retyped.
+  useEffect(() => {
+    const preselectedLead = preselected.data?.lead;
+    if (!preselectedLead) return;
+    setValues((current) => (current.leadId ? current : { ...current, leadId: preselectedLead.id }));
+  }, [preselected.data]);
+
+  const leadOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const options: Array<{ id: string; label: string }> = [];
+    for (const row of opportunities.data ?? []) {
+      if (!row.lead || seen.has(row.lead.id)) continue;
+      seen.add(row.lead.id);
+      options.push({
+        id: row.lead.id,
+        label: `${row.lead.clientName} — ${row.name}${
+          row.district ? ` · ${row.district.name}` : ''
+        }`,
+      });
+    }
+    const pre = preselected.data?.lead;
+    if (pre && !seen.has(pre.id)) {
+      options.unshift({
+        id: pre.id,
+        label: `${pre.clientName} — ${preselected.data?.name ?? ''}`,
+      });
+    }
+    return options;
+  }, [opportunities.data, preselected.data]);
+
+  const opportunityByLead = useMemo(() => {
+    const map = new Map<string, OpportunityRow>();
+    for (const row of opportunities.data ?? []) {
+      if (row.lead) map.set(row.lead.id, row);
+    }
+    return map;
+  }, [opportunities.data]);
+
+  const districtName = (id: string) =>
+    districts.data?.find((district) => district.id === id)?.name ?? '—';
+
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return (offers.data ?? []).filter((offer) => {
+      if (status !== 'all' && offer.status !== status) return false;
+      if (districtId && offer.lead.districtId !== districtId) return false;
+      if (from && offer.offerDate.slice(0, 10) < from) return false;
+      if (to && offer.offerDate.slice(0, 10) > to) return false;
+      if (needle) {
+        const opportunity = opportunityByLead.get(offer.leadId);
+        const haystack = [
+          offer.lead.clientName,
+          offer.lead.phone,
+          offer.offerNo,
+          opportunity?.name ?? '',
+          districtName(offer.lead.districtId),
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(needle)) return false;
+      }
+      return true;
+    });
+    // districtName reads from the districts query, so it is listed below.
+  }, [offers.data, status, districtId, from, to, q, opportunityByLead, districts.data]);
+
+  const create = useMutation({
+    mutationFn: async (input: CreateValues) =>
+      api.post('/offers', {
+        leadId: input.leadId,
+        amount: input.amount,
+        offerDate: input.offerDate,
+      }),
+    onSuccess: (response) => {
+      queryClient.invalidateQueries({ queryKey: ['offers'] });
+      queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      const created = response.data.data as { id: string };
+      setValues(emptyCreate());
+      setErrors({});
+      setCreating(false);
+      const next = new URLSearchParams(searchParams);
+      next.delete('opportunityId');
+      setSearchParams(next, { replace: true });
+      navigate(`/offers/${created.id}`);
+    },
+  });
+
+  const formOpen = creating || Boolean(opportunityId);
+  const hasFilters = Boolean(status !== 'all' || districtId || from || to || q);
+
+  const handleChange = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    const name = event.target.name as keyof CreateValues;
+    setValues({ ...values, [name]: event.target.value });
+    setErrors({ ...errors, [name]: undefined });
+  };
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const parsed = createSchema.safeParse(values);
+    if (!parsed.success) {
+      const next: CreateErrors = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0] as keyof CreateValues;
+        if (!next[key]) next[key] = issue.message;
+      }
+      setErrors(next);
+      return;
+    }
+    setErrors({});
+    create.mutate(parsed.data);
+  };
+
+  const closeForm = () => {
+    setCreating(false);
+    setErrors({});
+    setValues(emptyCreate());
+    if (opportunityId) setParam('opportunityId', '');
+  };
+
+  const clearFilters = () => {
+    const next = new URLSearchParams();
+    if (opportunityId) next.set('opportunityId', opportunityId);
+    setSearchParams(next, { replace: true });
+  };
+
+  return (
+    <div className="t-page">
+      <div className="t-header">
+        <div className="t-header-text">
+          <h1 className="t-title">عروض السعر</h1>
+          <p className="t-sub">
+            كل عرض سعّرته لعميل محتمل، بحالته وآخر متابعة عليه. العرض يبدأ مسودة، ثم يُعلَّم مرسلًا فيبدأ
+            عدّاد الـ72 ساعة، وينتهي بتعميد أو رفض مكتوب.
+          </p>
+        </div>
+        <div className="t-actions">
+          <button
+            type="button"
+            className="t-btn t-btn-ghost"
+            onClick={() => downloadCsv(rows, opportunityByLead)}
+            disabled={rows.length === 0}
+          >
+            <IconExport />
+            تصدير Excel (CSV)
+          </button>
+          {!formOpen && (
+            <button type="button" className="t-btn t-btn-primary" onClick={() => setCreating(true)}>
+              <IconPlus />
+              إنشاء عرض
+            </button>
+          )}
+        </div>
+      </div>
+
+      {formOpen && (
+        <form className="t-card t-reveal" onSubmit={handleSubmit} noValidate>
+          <div className="t-card-head">
+            <h2 className="t-card-title">عرض سعر جديد</h2>
+          </div>
+
+          <div className="t-card-body">
+            <div className="t-stack">
+              {opportunityId && preselected.data && !preselected.data.lead && (
+                <div className="t-alert" role="alert">
+                  هذه الفرصة لم تُحوَّل بعد إلى عميل محتمل. حوّلها أولًا من شاشة الفرص ثم أنشئ عرضها.
+                </div>
+              )}
+
+              {create.isError && (
+                <div className="t-alert" role="alert">
+                  {errorMessage(create.error)}
+                </div>
+              )}
+
+              {opportunityId && preselected.isError && (
+                <div className="t-alert" role="alert">
+                  {errorMessage(preselected.error)}
+                </div>
+              )}
+
+              <div className="t-form-grid">
+                <div className="t-field t-field-wide">
+                  <label className="t-label" htmlFor="offer-lead">
+                    العميل
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <select
+                    id="offer-lead"
+                    className={`t-input${errors.leadId ? ' t-input-invalid' : ''}`}
+                    name="leadId"
+                    value={values.leadId}
+                    onChange={handleChange}
+                    aria-invalid={Boolean(errors.leadId)}
+                    aria-describedby={errors.leadId ? 'offer-lead-error' : undefined}
+                  >
+                    <option value="">اختر العميل</option>
+                    {leadOptions.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                  {opportunities.isLoading && <span className="t-hint">جارٍ تحميل العملاء…</span>}
+                  {errors.leadId && (
+                    <span className="t-field-error" id="offer-lead-error">
+                      {errors.leadId}
+                    </span>
+                  )}
+                </div>
+
+                <div className="t-field">
+                  <label className="t-label" htmlFor="offer-amount">
+                    قيمة العرض (ر.س)
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <input
+                    id="offer-amount"
+                    className={`t-input${errors.amount ? ' t-input-invalid' : ''}`}
+                    name="amount"
+                    type="text"
+                    inputMode="decimal"
+                    dir="ltr"
+                    placeholder="0.00"
+                    value={values.amount}
+                    onChange={handleChange}
+                    aria-invalid={Boolean(errors.amount)}
+                    aria-describedby={errors.amount ? 'offer-amount-error' : undefined}
+                  />
+                  {errors.amount && (
+                    <span className="t-field-error" id="offer-amount-error">
+                      {errors.amount}
+                    </span>
+                  )}
+                </div>
+
+                <div className="t-field">
+                  <label className="t-label" htmlFor="offer-date">
+                    تاريخ العرض
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <input
+                    id="offer-date"
+                    className={`t-input${errors.offerDate ? ' t-input-invalid' : ''}`}
+                    name="offerDate"
+                    type="date"
+                    dir="ltr"
+                    value={values.offerDate}
+                    onChange={handleChange}
+                    aria-invalid={Boolean(errors.offerDate)}
+                    aria-describedby={errors.offerDate ? 'offer-date-error' : undefined}
+                  />
+                  {errors.offerDate && (
+                    <span className="t-field-error" id="offer-date-error">
+                      {errors.offerDate}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <p className="t-hint">
+                رقم العرض يُنشأ تلقائيًا بصيغة OF-YYYY-NNNN. العرض يُكتب ويُرسل من واتساب بيد المندوب،
+                والنظام يسجّل القيمة والتاريخ فقط.
+              </p>
+            </div>
+          </div>
+
+          <div className="t-card-foot">
+            <button type="button" className="t-btn t-btn-ghost" onClick={closeForm}>
+              <IconX />
+              إلغاء
+            </button>
+            <button type="submit" className="t-btn t-btn-primary" disabled={create.isPending}>
+              {create.isPending ? 'جارٍ الحفظ…' : 'حفظ العرض'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div className="t-card">
+        <div className="t-card-head">
+          <h2 className="t-card-title">قائمة العروض</h2>
+          <span className="t-card-meta">{offerCount(rows.length)}</span>
+        </div>
+
+        <div className="t-card-body">
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+              gap: 'var(--space-3)',
+              alignItems: 'end',
+            }}
+          >
+            <div className="t-field">
+              <label className="t-label" htmlFor="offer-search">
+                بحث
+              </label>
+              <input
+                id="offer-search"
+                className="t-input"
+                type="search"
+                placeholder="اسم العميل أو رقم العرض"
+                value={q}
+                onChange={(event) => setParam('q', event.target.value)}
+              />
+            </div>
+
+            <div className="t-field">
+              <label className="t-label" htmlFor="offer-status-filter">
+                الحالة
+              </label>
+              <select
+                id="offer-status-filter"
+                className="t-input"
+                value={status}
+                onChange={(event) => setParam('status', event.target.value)}
+              >
+                <option value="all">كل الحالات</option>
+                {STATUS_ORDER.map((value) => (
+                  <option key={value} value={value}>
+                    {STATUS_LABELS[value]}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="t-field">
+              <label className="t-label" htmlFor="offer-district-filter">
+                الحي
+              </label>
+              <select
+                id="offer-district-filter"
+                className="t-input"
+                value={districtId}
+                onChange={(event) => setParam('districtId', event.target.value)}
+              >
+                <option value="">كل الأحياء</option>
+                {districts.data?.map((district) => (
+                  <option key={district.id} value={district.id}>
+                    {district.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="t-field">
+              <label className="t-label" htmlFor="offer-from">
+                من تاريخ
+              </label>
+              <input
+                id="offer-from"
+                className="t-input"
+                type="date"
+                dir="ltr"
+                value={from}
+                onChange={(event) => setParam('from', event.target.value)}
+              />
+            </div>
+
+            <div className="t-field">
+              <label className="t-label" htmlFor="offer-to">
+                إلى تاريخ
+              </label>
+              <input
+                id="offer-to"
+                className="t-input"
+                type="date"
+                dir="ltr"
+                value={to}
+                onChange={(event) => setParam('to', event.target.value)}
+              />
+            </div>
+
+            {hasFilters && (
+              <div className="t-field">
+                <button type="button" className="t-btn t-btn-ghost" onClick={clearFilters}>
+                  مسح الفلاتر
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {offers.isError && (
+          <div className="t-card-body">
+            <div className="t-alert" role="alert">
+              {errorMessage(offers.error)}
+            </div>
+          </div>
+        )}
+
+        {offers.isLoading ? (
+          <div className="t-table-wrap">
+            <table className="t-table">
+              <tbody>
+                {[0, 1, 2, 3, 4].map((row) => (
+                  <tr key={row}>
+                    {[0, 1, 2, 3, 4, 5].map((cell) => (
+                      <td key={cell}>
+                        <span
+                          className={`t-skeleton ${
+                            cell > 2 ? 't-skeleton-cell-sm' : 't-skeleton-cell'
+                          }`}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : !offers.isError && rows.length === 0 ? (
+          <div className="t-empty">
+            <div className="t-empty-title">
+              {hasFilters ? 'لا توجد عروض مطابقة للفلاتر' : 'لا توجد عروض بعد'}
+            </div>
+            <div>
+              {hasFilters
+                ? 'غيّر الحالة أو الحي أو الفترة لعرض عروض أخرى.'
+                : 'العرض يظهر هنا بعد تحويل الفرصة إلى عميل محتمل وتسجيل قيمته وتاريخه. ابدأ من شاشة الفرص: حوّل الفرصة إلى عميل محتمل، ثم أنشئ عرضه من هنا.'}
+            </div>
+            <div className="t-empty-action">
+              {hasFilters ? (
+                <button type="button" className="t-btn" onClick={clearFilters}>
+                  مسح الفلاتر
+                </button>
+              ) : (
+                <Link className="t-btn" to="/opportunities">
+                  الذهاب إلى الفرص
+                </Link>
+              )}
+            </div>
+          </div>
+        ) : (
+          !offers.isError && (
+            <div className="t-table-wrap">
+              <table className="t-table">
+                <thead>
+                  <tr>
+                    <th>العميل</th>
+                    <th>الفرصة</th>
+                    <th>المبلغ</th>
+                    <th>الحالة</th>
+                    <th>آخر متابعة</th>
+                    <th className="t-col-actions">إجراءات</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((offer) => {
+                    const opportunity = opportunityByLead.get(offer.leadId);
+                    const lastAction = lastActionOf(offer);
+                    return (
+                      <tr key={offer.id}>
+                        <td className="t-cell-strong" data-label="العميل">
+                          <Link to={`/offers/${offer.id}`}>{offer.lead.clientName}</Link>
+                          <div className="t-hint">{offer.offerNo}</div>
+                        </td>
+                        <td className="t-cell-muted" data-label="الفرصة">
+                          <div>{opportunity?.name ?? '—'}</div>
+                          <div className="t-hint">{districtName(offer.lead.districtId)}</div>
+                        </td>
+                        <td className="t-cell-num t-cell-nowrap" data-label="المبلغ">
+                          <span className="t-cell-nowrap">{money(offer.amount)} ر.س</span>
+                        </td>
+                        <td data-label="الحالة">
+                          <OfferStatusBadge status={offer.status} />
+                        </td>
+                        <td className="t-cell-muted" data-label="آخر متابعة">
+                          <div className="t-cell-nowrap">{formatDate(lastAction)}</div>
+                          {isOverdue(offer) && (
+                            <div>
+                              <span className="t-badge t-badge-late">مهلة 72 ساعة انتهت</span>
+                            </div>
+                          )}
+                        </td>
+                        <td data-label="إجراءات">
+                          <div className="t-row-actions">
+                            <Link className="t-btn t-btn-sm" to={`/offers/${offer.id}`}>
+                              فتح
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )
+        )}
+      </div>
+
+      <p className="t-hint">
+        التصفية تعمل على العروض المحمّلة، والفلاتر محفوظة في عنوان الصفحة فتبقى عند التنقل بين
+        الشاشات.
+      </p>
+    </div>
+  );
+}
