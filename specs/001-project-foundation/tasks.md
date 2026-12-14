@@ -171,12 +171,12 @@
 
 **Implementation Tasks**:
 
-- [ ] T021 [US2] Create Opportunity creation UI with 5 mandatory fields: opportunity name, district selector, visit date (default today), result text, rep_id (hidden)
+- [x] T021 [US2] Create Opportunity creation UI with 5 mandatory fields: opportunity name, district selector, visit date (default today), result text, rep_id (hidden)
   - **Requirement ID**: spec.md FR-02; spec.md FR-03
   - **Dependencies**: T018 (District model), T009 (data isolation)
   - **Acceptance Check**: Opportunity created with exactly 5 fields (name, district_id, visit_date, result, rep_id); no client name or phone fields shown on opportunity creation screen; attempt to save with client name/phone without lead conversion is rejected; opportunity appears in rep's opportunity list immediately upon creation
 
-- [ ] T022 [US2] Implement visit date validation: visit date must match registration date exactly
+- [x] T022 [US2] Implement visit date validation: visit date must match registration date exactly
   - **Requirement ID**: spec.md FR-02 acceptance criterion
   - **Dependencies**: T021
   - **Acceptance Check**: System rejects opportunity if visit date ≠ registration date; error message displayed; opportunity not saved until dates match
