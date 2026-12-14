@@ -40,7 +40,7 @@ export default function NotesPage() {
     clientName: '',
     phone: '',
     requiredAction: '',
-    reminderDate: '',
+    reminderDate: new Date().toISOString().slice(0, 10),
   });
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -66,10 +66,10 @@ export default function NotesPage() {
         clientName: '',
         phone: '',
         requiredAction: '',
-        reminderDate: '',
+        reminderDate: new Date().toISOString().slice(0, 10),
       });
-    } catch (err) {
-      alert('Error creating note');
+    } catch (err: any) {
+      alert(err?.response?.data?.error || 'Error creating note');
     }
   };
 
@@ -120,6 +120,8 @@ export default function NotesPage() {
               onChange={handleInputChange}
               name="phone"
               type="tel"
+              minLength={9}
+              inputMode="tel"
               style={{ width: '100%', padding: '8px', margin: '4px 0' }}
               required
             />
