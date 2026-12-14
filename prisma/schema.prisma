@@ -190,6 +190,9 @@ model Offer {
   rejectionCategory RejectionCategory?
   lastActionAt DateTime?
   closedAt     DateTime?
+  /// يخفي العرض من قائمة العروض ومن عدّادات اللوحة من غير ما يمسح متابعاته
+  /// أو دفعاته. نفس سلوك إخفاء الفرصة.
+  hidden       Boolean     @default(false)
   createdAt    DateTime    @default(now())
 
   lead      Lead       @relation(fields: [leadId], references: [id])
@@ -199,6 +202,7 @@ model Offer {
   notes     Note[]
 
   @@index([leadId])
+  @@index([hidden])
   @@map("offers")
 }
 
