@@ -18,7 +18,7 @@ type Row = {
   status: OpportunityStatus;
   hidden: boolean;
   district: { name: string };
-  lead: { id: string; clientName: string } | null;
+  lead: { id: string; clientName: string; phone: string } | null;
 };
 
 type ClientForm = {
@@ -856,6 +856,11 @@ export default function OpportunitiesPage() {
                             {row.hidden && <span className="t-badge t-badge-late">مخفية</span>}
                             {row.lead && row.lead.clientName !== row.name && (
                               <div className="t-hint">{row.lead.clientName}</div>
+                            )}
+                            {row.lead?.phone && (
+                              <div className="t-hint" dir="ltr">
+                                {row.lead.phone}
+                              </div>
                             )}
                           </div>
                         </td>

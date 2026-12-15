@@ -213,7 +213,7 @@ export default function AdminDashboardPage(): JSX.Element {
                   <th scope="col">الحالة</th>
                   <th scope="col">المستهدف</th>
                   <th scope="col">منجز الشهر</th>
-                  <th scope="col">التحقيق</th>
+                  <th scope="col">نسبة الإنجاز</th>
                   <th scope="col">معتمد</th>
                   <th scope="col">محصّل</th>
                   <th scope="col">اليوم</th>
@@ -241,7 +241,7 @@ export default function AdminDashboardPage(): JSX.Element {
                       <td className="t-cell-amount" data-label="منجز الشهر">
                         {formatMoney(rep.achievedThisMonth)}
                       </td>
-                      <td data-label="التحقيق">{percent(rep.achievement)}</td>
+                      <td data-label="نسبة الإنجاز">{percent(rep.achievement)}</td>
                       <td data-label="معتمد">{formatMoney(rep.approvedTotal)}</td>
                       <td data-label="محصّل">{formatMoney(rep.collectedTotal)}</td>
                       <td className="t-cell-muted" data-label="اليوم">

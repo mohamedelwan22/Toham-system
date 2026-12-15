@@ -73,7 +73,7 @@ router.get('/', async (req, res) => {
       take,
       include: {
         district: { select: { name: true } },
-        lead: { select: { id: true, clientName: true } },
+        lead: { select: { id: true, clientName: true, phone: true } },
       },
     }),
     prisma.opportunity.count({ where }),

@@ -8,7 +8,7 @@ export default function AchievementDisplay({ targetAmount, achievement }: Props)
 
   return (
     <div className="kpi">
-      <div className="kpi-label">نسبة التحقيق</div>
+      <div className="kpi-label">نسبة الإنجاز</div>
       <div className="kpi-value">
         {pct !== null ? (
           <>

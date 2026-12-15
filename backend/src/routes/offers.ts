@@ -123,7 +123,12 @@ router.get('/', async (req, res) => {
   if (districtId) leadWhere.districtId = districtId;
 
   const where: Prisma.OfferWhereInput = { lead: leadWhere };
-  if (status && status !== 'all') where.status = status as Prisma.OfferWhereInput['status'];
+  if (status && status !== 'all') {
+    where.status = status as Prisma.OfferWhereInput['status'];
+  } else if (!status && auth.role === 'rep') {
+    // العرض المعتمد بيخرج من «عروض السعر» ويظهر في «المشاريع المعتمدة» بس.
+    where.status = { not: 'approved' };
+  }
 
   // نفس قاعدة قائمة الفرص: الافتراضي يعرض الظاهرة وحدها، hidden=true يعرض
   // المخفية وحدها، وhidden=all يعرض الاثنين (فلا يُضاف شرط).
@@ -747,10 +752,11 @@ router.post('/:id/reject', async (req, res) => {
         throw new Error('OFFER_ALREADY_DECIDED');
       }
 
-      // الرفض يسحب الفرصة من قائمة الفرص كمرفوضة، في نفس المعاملة.
+      // الرفض بيرجّع الفرصة لقائمة «الفرص» (مفتوحة) بدل ما يخزّنها مرفوضة،
+      // عشان المندوب يشوفها ويعيد المحاولة أو يمسحها لو مش محتاجها.
       await tx.opportunity.updateMany({
         where: { leadId: offer.leadId },
-        data: { status: 'rejected' },
+        data: { status: 'opportunity', hidden: false },
       });
       await tx.note.create({
         data: {
@@ -789,6 +795,70 @@ router.post('/:id/reject', async (req, res) => {
     }
     throw error;
   }
+});
+
+/**
+ * إلغاء الاعتماد: للمندوب وحده، بيرجّع العرض مرحلة لورا (مرسل) ويشيل
+ * التعميد — فالمبلغ المعتمد ما يفضلش محسوبًا في التقارير. مقفول لو فيه
+ * دفعات، لأن الفلوس المقبوضة ليها مسارها (حذف الدفعة بسبب).
+ */
+router.post('/:id/unapprove', async (req, res) => {
+  const auth = req.auth!;
+  if (auth.role !== 'rep') {
+    res.status(403).json({
+      success: false,
+      error: 'إلغاء الاعتماد متاح للمندوب صاحب العرض فقط.',
+    });
+    return;
+  }
+
+  const offer = await loadOffer(req.params.id);
+  if (!offer) {
+    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    return;
+  }
+  if (offer.lead.repId !== auth.repId) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+  if (!offer.approval) {
+    res.status(409).json({ success: false, error: 'العرض غير معتمد أصلًا.' });
+    return;
+  }
+  if (offer.payments.length > 0) {
+    res.status(409).json({
+      success: false,
+      error: 'لا يمكن إلغاء الاعتماد لوجود دفعات مسجلة. احذف الدفعات أولًا بسبب مكتوب.',
+    });
+    return;
+  }
+
+  const approval = offer.approval;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.approval.delete({ where: { offerId: offer.id } });
+    await tx.offer.update({
+      where: { id: offer.id },
+      data: { status: 'sent', closedAt: null, lastActionAt: new Date() },
+    });
+    await tx.opportunity.updateMany({
+      where: { leadId: offer.leadId },
+      data: { status: 'offer_sent' },
+    });
+    await audit({
+      tx,
+      userId: auth.userId,
+      action: 'unapprove',
+      entity: 'offer',
+      entityId: offer.id,
+      oldValue: {
+        approvedAmount: String(approval.approvedAmount),
+        installmentsCount: approval.installmentsCount,
+      },
+    });
+  });
+
+  res.json({ success: true, data: { id: offer.id, status: 'sent' } });
 });
 
 const paymentSchema = z.object({
@@ -910,6 +980,67 @@ router.post('/:id/payments', async (req, res) => {
         }
       : {}),
   });
+});
+
+const paymentDeleteSchema = z.object({
+  reason: z
+    .string({ required_error: 'سبب حذف الدفعة مكتوب وإلزامي' })
+    .trim()
+    .min(3, 'سبب حذف الدفعة مكتوب وإلزامي'),
+});
+
+/**
+ * حذف دفعة: بسبب مكتوب إلزامي، والسجل بيحفظ الدفعة كاملة قبل الحذف
+ * (المبلغ والتاريخ والطريقة والتسلسل) مع السبب، فما يضيعش أثر.
+ */
+router.delete('/:id/payments/:paymentId', async (req, res) => {
+  const auth = req.auth!;
+  const parsed = paymentDeleteSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      error: parsed.error.issues[0]?.message ?? 'سبب حذف الدفعة مطلوب',
+    });
+    return;
+  }
+
+  const offer = await loadOffer(req.params.id);
+  if (!offer) {
+    res.status(404).json({ success: false, error: 'العرض غير موجود' });
+    return;
+  }
+  if (!canAccessRep(auth, offer.lead.repId)) {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+
+  const payment = offer.payments.find((row) => row.id === req.params.paymentId);
+  if (!payment) {
+    res.status(404).json({ success: false, error: 'الدفعة غير موجودة' });
+    return;
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${offer.id}))`;
+    await tx.payment.delete({ where: { id: payment.id } });
+    await audit({
+      tx,
+      userId: auth.userId,
+      action: 'payment_delete',
+      entity: 'offer',
+      entityId: offer.id,
+      oldValue: {
+        seq: payment.seq,
+        amount: String(payment.amount),
+        date: payment.date,
+        method: payment.method,
+        note: payment.note,
+      },
+      newValue: { reason: parsed.data.reason },
+    });
+  });
+
+  res.json({ success: true, data: { id: payment.id } });
 });
 
 router.patch('/:id/hide', async (req, res) => {

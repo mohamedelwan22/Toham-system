@@ -44,8 +44,9 @@
 }
 .brand {
   display: flex;
-  align-items: center;
-  gap: 10px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
   padding: 0 10px 22px;
 }
 .brand-mark {
@@ -58,6 +59,21 @@
   place-items: center;
   font-weight: 800;
   font-size: 16px;
+}
+.brand-logo {
+  display: block;
+  inline-size: 104px;
+  block-size: auto;
+  flex: none;
+}
+.brand-logo--login {
+  inline-size: 96px;
+}
+.brand-sub {
+  font-size: 9px;
+  letter-spacing: 1.2px;
+  color: var(--text-faint);
+  white-space: nowrap;
 }
 .brand b {
   font-size: 15px;

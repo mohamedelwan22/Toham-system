@@ -180,7 +180,7 @@ const CHART_HEIGHT = 148;
 const VALUE_SLOT = 22;
 const BAR_AREA = CHART_HEIGHT - VALUE_SLOT;
 
-/* التحقيق شهريًا: one vertical bar per month. Values are readable on hover
+/* الاعتماد شهريًا: one vertical bar per month. Values are readable on hover
    through a title attribute and printed above the tallest bars. On a narrow
    screen the plot scrolls inside its card so the page never overflows. */
 function MonthlyApprovedChart({ points }: { points: MonthlyPoint[] }) {
@@ -192,7 +192,7 @@ function MonthlyApprovedChart({ points }: { points: MonthlyPoint[] }) {
     <section className="t-card" aria-labelledby="chart-monthly-title">
       <div className="t-card-head">
         <h2 className="t-card-title" id="chart-monthly-title">
-          التحقيق شهريًا
+          الاعتماد شهريًا
         </h2>
         <span className="t-card-meta">
           {hasData ? (
@@ -552,7 +552,7 @@ export default function DashboardPage() {
       <div className="t-header-text">
         <h1 className="t-title">لوحة التحكم</h1>
         <p className="t-sub">
-          المبلغ المعتمد والمحصّل والمتبقي ونسبة التحقيق، وما يحتاج إجراءً الآن، وأعمال اليوم
+          المبلغ المعتمد والمحصّل والمتبقي ونسبة الإنجاز، وما يحتاج إجراءً الآن، وأعمال اليوم
           وتذكيراته.
         </p>
       </div>
@@ -720,7 +720,7 @@ export default function DashboardPage() {
         />
 
         <KpiCard
-          label="نسبة التحقيق"
+          label="نسبة الإنجاز"
           value={
             achievementPercent !== null ? (
               <>
@@ -747,7 +747,7 @@ export default function DashboardPage() {
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.min(achievementPercent, 100)}
-              aria-label="نسبة التحقيق من المستهدف"
+              aria-label="نسبة الإنجاز من المستهدف"
               style={{
                 height: '6px',
                 background: 'var(--surface-muted)',

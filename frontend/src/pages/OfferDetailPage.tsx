@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { isOfferDecided } from '../lib/offerStatus';
 import { formatDate, formatMoney, formatShortDate } from '../lib/format';
 import StatusBadge from '../components/StatusBadge';
@@ -60,6 +61,7 @@ const today = () => todayLocal();
 export default function OfferDetailPage() {
   const { id } = useParams<{ id: string }>();
   const qc = useQueryClient();
+  const { user } = useAuth();
 
   const [text, setText] = useState('');
   const [date, setDate] = useState(today());
@@ -134,6 +136,25 @@ export default function OfferDetailPage() {
     },
   });
 
+  // إلغاء الاعتماد للمندوب وحده: بيرجّع العرض مرحلة لورا ويشيل التعميد.
+  const unapprove = useMutation({
+    mutationFn: async () => api.post(`/offers/${id}/unapprove`, {}),
+    onSuccess: () => refresh(),
+  });
+
+  // حذف الدفعة: بسبب مكتوب إلزامي، والسجل بيحفظ الدفعة كاملة.
+  const [deletePaymentId, setDeletePaymentId] = useState<string | null>(null);
+  const [deleteReason, setDeleteReason] = useState('');
+  const deletePayment = useMutation({
+    mutationFn: async () =>
+      api.delete(`/offers/${id}/payments/${deletePaymentId}`, { data: { reason: deleteReason.trim() } }),
+    onSuccess: () => {
+      setDeletePaymentId(null);
+      setDeleteReason('');
+      refresh();
+    },
+  });
+
   if (offer.isLoading) return <p className="t-hint">جارٍ التحميل…</p>;
   if (offer.error) return <p className="t-error">{errorMessage(offer.error)}</p>;
   if (!offer.data) return null;
@@ -204,6 +225,11 @@ export default function OfferDetailPage() {
             <div className="t-def-item">
               <span className="t-def-label">العميل</span>
               <span className="t-def-value">{o.lead.clientName}</span>
+              {o.lead.phone && (
+                <span className="t-hint" dir="ltr">
+                  {o.lead.phone}
+                </span>
+              )}
             </div>
             <div className="t-def-item">
               <span className="t-def-label">الحي</span>
@@ -504,6 +530,27 @@ export default function OfferDetailPage() {
                       <span className="t-def-label">تاريخ القرار</span>
                       <span className="t-def-value t-num">{formatDate(o.approval.approvedAt)}</span>
                     </div>
+                    {user?.role === 'rep' && (
+                      <div className="t-def-item">
+                        <span className="t-def-label">إلغاء الاعتماد</span>
+                        <span className="t-def-value">
+                          <button
+                            type="button"
+                            className="t-btn t-btn-sm"
+                            disabled={o.payments.length > 0 || unapprove.isPending}
+                            onClick={() => unapprove.mutate()}
+                          >
+                            {unapprove.isPending ? 'جارٍ الإلغاء…' : 'إلغاء الاعتماد'}
+                          </button>
+                          {o.payments.length > 0 && (
+                            <span className="t-hint">غير متاح: توجد دفعات مسجّلة على العرض. احذف الدفعات أولًا.</span>
+                          )}
+                          {unapprove.isError && (
+                            <span className="t-error">{errorMessage(unapprove.error)}</span>
+                          )}
+                        </span>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <>
@@ -669,6 +716,7 @@ export default function OfferDetailPage() {
                     <th scope="col">التاريخ</th>
                     <th scope="col">المبلغ</th>
                     <th scope="col">الطريقة</th>
+                    <th scope="col" className="t-col-actions">إجراءات</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -685,6 +733,50 @@ export default function OfferDetailPage() {
                       </td>
                       <td className="t-cell-meta" data-label="الطريقة">
                         {p.method}
+                      </td>
+                      <td className="t-cell-actions" data-label="إجراءات">
+                        {deletePaymentId === p.id ? (
+                          <div className="t-stack" style={{ gap: 'var(--space-2)' }}>
+                            <input
+                              className="t-input"
+                              value={deleteReason}
+                              onChange={(event) => setDeleteReason(event.target.value)}
+                              placeholder="سبب الحذف (إلزامي)"
+                              aria-label={`سبب حذف الدفعة ${p.seq}`}
+                            />
+                            <div style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                              <button
+                                type="button"
+                                className="t-btn t-btn-danger t-btn-sm"
+                                disabled={deleteReason.trim().length < 3 || deletePayment.isPending}
+                                onClick={() => deletePayment.mutate()}
+                              >
+                                تأكيد الحذف
+                              </button>
+                              <button
+                                type="button"
+                                className="t-btn t-btn-ghost t-btn-sm"
+                                onClick={() => {
+                                  setDeletePaymentId(null);
+                                  setDeleteReason('');
+                                }}
+                              >
+                                إلغاء
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            className="t-btn t-btn-sm"
+                            onClick={() => {
+                              setDeletePaymentId(p.id);
+                              setDeleteReason('');
+                            }}
+                          >
+                            حذف
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}

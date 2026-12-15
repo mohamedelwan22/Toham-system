@@ -12,6 +12,7 @@ type TimelineRow = {
   at: string;
   title: string;
   detail: string;
+  dateOnly?: boolean;
   amount: number | null;
   status: string | null;
   by: string;
@@ -271,7 +272,7 @@ export default function AdminRepDetailPage(): JSX.Element {
         <div className="t-card-head">
           <h2 className="t-card-title">مستهدف {period.label}</h2>
           <span className="t-card-meta">
-            {target.amount === null ? 'لا يوجد مستهدف' : `تحقيق ${target.achievement ?? 0}%`}
+            {target.amount === null ? 'لا يوجد مستهدف' : `نسبة الإنجاز ${target.achievement ?? 0}%`}
           </span>
         </div>
         <div className="t-card-body">
@@ -300,7 +301,7 @@ export default function AdminRepDetailPage(): JSX.Element {
               aria-valuenow={Math.min(target.achievement ?? 0, 100)}
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-label="نسبة تحقيق المستهدف"
+              aria-label="نسبة الإنجاز من المستهدف"
               style={{
                 display: 'flex',
                 // RTL: the row starts at the right edge, so the achieved share
@@ -529,7 +530,17 @@ export default function AdminRepDetailPage(): JSX.Element {
                 {rows.map((row) => (
                   <tr key={row.id}>
                     <td className="t-cell-status" data-label="النوع">
-                      <span className="t-badge t-badge-brand">{TYPE_LABELS[row.type]}</span>
+                      <span
+                        className={
+                          row.type === 'payment' || row.type === 'approval'
+                            ? 't-badge t-badge-done'
+                            : row.type === 'audit'
+                              ? 't-badge t-badge-late'
+                              : 't-badge t-badge-brand'
+                        }
+                      >
+                        {row.type === 'audit' ? row.title : TYPE_LABELS[row.type]}
+                      </span>
                     </td>
                     <td className="t-cell-name" data-label="الحركة">
                       {row.title}
@@ -547,7 +558,8 @@ export default function AdminRepDetailPage(): JSX.Element {
                       {row.by}
                     </td>
                     <td className="t-cell-date" data-label="الوقت">
-                      {formatDate(row.at)} {formatTime(row.at)}
+                      {formatDate(row.at)}
+                      {row.dateOnly ? '' : ` ${formatTime(row.at)}`}
                     </td>
                   </tr>
                 ))}

@@ -167,11 +167,8 @@ export default function Layout(): JSX.Element {
         onKeyDown={trapFocus}
       >
         <div className="brand">
-          <div className="brand-mark">ت</div>
-          <div>
-            <b>تُهام</b>
-            <span>TOHAM SAFETY</span>
-          </div>
+          <img className="brand-logo" src="/brand/logo-toham.png" alt="تُهام" width={104} height={52} />
+          <span className="brand-sub">TOHAM SAFETY</span>
         </div>
         <nav className="nav">
           {navItems.map((item) => (

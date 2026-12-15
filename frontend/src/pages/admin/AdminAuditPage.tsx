@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import DateField from '../../components/DateField';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatMoney, formatTime } from '../../lib/format';
 import FilterBar from '../../components/FilterBar';
@@ -15,12 +16,14 @@ type AuditRow = {
   action: string;
   entity: string;
   entityId: string;
+  entityLabel: string | null;
   oldValue: string | null;
   newValue: string | null;
 };
 
 const ACTION_LABELS: Record<string, string> = {
   create: 'إنشاء',
+  update: 'تعديل',
   delete: 'حذف',
   hide: 'إخفاء',
   show: 'إظهار',
@@ -28,12 +31,21 @@ const ACTION_LABELS: Record<string, string> = {
   enable: 'تفعيل حساب',
   set_target: 'تحديد مستهدف',
   reset_password: 'تغيير كلمة مرور',
+  status: 'تغيير حالة',
   status_change: 'تغيير حالة',
   approve: 'اعتماد',
+  unapprove: 'إلغاء اعتماد',
+  edit_approved_amount: 'تعديل المبلغ المعتمد',
   reject: 'رفض',
   send: 'إرسال',
   followup: 'متابعة',
+  followup_extra: 'متابعة إضافية',
   payment: 'دفعة',
+  payment_delete: 'حذف دفعة',
+  convert: 'تحويل إلى عميل',
+  plan: 'تعديل خطة الزيارة',
+  reminder_done: 'إنجاز تذكير',
+  done: 'إنجاز تذكرة',
 };
 
 // القيم تُخزَّن JSON في السجل، والشاشة تعرضها بالعربي. لا تُعرض أقواس ولا
@@ -65,6 +77,19 @@ const VALUE_LABELS: Record<string, string> = {
   followups: 'المتابعات',
   opportunityReturned: 'الفرصة رجعت',
   seq: 'المتابعة رقم',
+  city: 'المدينة',
+  reminderDate: 'تاريخ التذكير',
+  doneAt: 'وقت الإنجاز',
+  phone: 'الجوال',
+  requiredAction: 'المطلوب',
+  targetDate: 'التاريخ المستهدف',
+  plannedVisitDate: 'تاريخ الزيارة المخطط',
+  approvedAt: 'تاريخ التعميد',
+  date: 'التاريخ',
+  method: 'طريقة التحصيل',
+  note: 'ملاحظة',
+  passwordChanged: 'كلمة المرور اتغيرت',
+  scheduledFor: 'موعد التذكير',
 };
 
 const MONEY_KEYS = new Set(['amount', 'targetAmount', 'approvedAmount']);
@@ -133,24 +158,91 @@ const valuePairs = (raw: string | null): ValuePair[] => {
       return { label, value: `${value.slice(0, 8)}…` };
     }
     if (Array.isArray(value)) return { label, value: value.map(String).join('، ') || '—' };
+    if (typeof value === 'string' && ISO_DATE.test(value)) {
+      return { label, value: formatDate(value) };
+    }
     if (typeof value === 'string') return { label, value: translateValue(value) };
     return { label, value: String(value) };
   });
 };
 
-const ValueCell = ({ raw }: { raw: string | null }): JSX.Element => {
-  const pairs = valuePairs(raw);
-  if (pairs.length === 0) return <>—</>;
+/**
+ * الأرقام والتواريخ والمعرّفات تُعزل عن اتجاه العربية، وإلا بتتقلب:
+ * 2026-12-15T13:59 بتظهر 15T13:59-12-2026.
+ */
+const Ltr = ({ text }: { text: string }): JSX.Element => (
+  <span dir="ltr" style={{ unicodeBidi: 'isolate', display: 'inline-block' }}>
+    {text}
+  </span>
+);
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2})?/;
+
+type ChangeLine = { label: string; before?: string; after?: string };
+
+/** سطر واحد لكل حقل: «الحالة: عميل محتمل ← فرصة» بدل بلوكين منفصلين. */
+const changeLines = (oldRaw: string | null, newRaw: string | null): ChangeLine[] => {
+  const before = valuePairs(oldRaw);
+  const after = valuePairs(newRaw);
+  const lines: ChangeLine[] = [];
+  const usedBefore = new Set<number>();
+
+  for (const next of after) {
+    const index = before.findIndex((prev, i) => !usedBefore.has(i) && prev.label === next.label);
+    if (index >= 0) {
+      usedBefore.add(index);
+      if (before[index].value !== next.value) {
+        lines.push({ label: next.label, before: before[index].value, after: next.value });
+      }
+      continue;
+    }
+    lines.push({ label: next.label, after: next.value });
+  }
+  before.forEach((prev, index) => {
+    if (!usedBefore.has(index)) lines.push({ label: prev.label, before: prev.value });
+  });
+  return lines;
+};
+
+const ChangeCell = ({
+  oldValue,
+  newValue,
+}: {
+  oldValue: string | null;
+  newValue: string | null;
+}): JSX.Element => {
+  const lines = changeLines(oldValue, newValue);
+  if (lines.length === 0) return <>—</>;
   return (
-    <div style={{ display: 'grid', gap: 2, overflowWrap: 'anywhere', maxInlineSize: '30ch' }}>
-      {pairs.map((pair, index) => (
-        <span key={`${pair.label}-${index}`}>
-          {pair.label ? <span className="t-hint">{pair.label}: </span> : null}
-          {pair.value}
+    <div style={{ display: 'grid', gap: 3, overflowWrap: 'anywhere', maxInlineSize: '34ch' }}>
+      {lines.map((line, index) => (
+        <span key={`${line.label}-${index}`}>
+          {line.label ? <span className="t-hint">{line.label}: </span> : null}
+          {line.before !== undefined && <Ltr text={line.before} />}
+          {line.before !== undefined && line.after !== undefined && ' ← '}
+          {line.after !== undefined && <Ltr text={line.after} />}
         </span>
       ))}
     </div>
   );
+};
+
+/** صفحة الكيان الحالية، عشان زر «فتح» يودي على الشيء نفسه لا على تقرير. */
+const entityLink = (entity: string, entityId: string): string | null => {
+  switch (entity) {
+    case 'offer':
+      return `/offers/${entityId}`;
+    case 'opportunity':
+      return `/opportunities?focus=${entityId}`;
+    case 'note':
+      return '/notes';
+    case 'district':
+      return '/plan-week';
+    case 'user':
+      return '/admin/reps';
+    default:
+      return null;
+  }
 };
 
 const ENTITY_LABELS: Record<string, string> = {
@@ -367,15 +459,16 @@ export default function AdminAuditPage(): JSX.Element {
                   <th scope="col">مَن</th>
                   <th scope="col">الحركة</th>
                   <th scope="col">الكيان</th>
-                  <th scope="col">قبل</th>
-                  <th scope="col">بعد</th>
+                  <th scope="col">التغيير</th>
+                  <th scope="col" className="t-col-actions">فتح</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.id}>
                     <td className="t-cell-date" data-label="الوقت">
-                      {formatDate(row.at)} {formatTime(row.at)}
+                      {/* التاريخ والوقت في عزل LTR واحد، وإلا بيتقلبوا في العربية. */}
+                      <Ltr text={`${formatDate(row.at)} ${formatTime(row.at)}`} />
                     </td>
                     <td className="t-cell-name" data-label="مَن">
                       {row.userName}
@@ -387,13 +480,33 @@ export default function AdminAuditPage(): JSX.Element {
                       </span>
                     </td>
                     <td className="t-cell-muted" data-label="الكيان">
-                      {ENTITY_LABELS[row.entity] ?? row.entity}
+                      <span>{ENTITY_LABELS[row.entity] ?? row.entity}</span>
+                      {row.entityLabel && (
+                        <div className="t-hint">
+                          <Ltr text={row.entityLabel} />
+                        </div>
+                      )}
                     </td>
-                    <td className="t-cell-muted" data-label="قبل">
-                      <ValueCell raw={row.oldValue} />
+                    <td className="t-cell-muted" data-label="التغيير">
+                      <ChangeCell oldValue={row.oldValue} newValue={row.newValue} />
                     </td>
-                    <td className="t-cell-muted" data-label="بعد">
-                      <ValueCell raw={row.newValue} />
+                    <td className="t-cell-actions" data-label="فتح">
+                      {(() => {
+                        const href = entityLink(row.entity, row.entityId);
+                        const deleted = row.action === 'delete';
+                        if (deleted || !href) {
+                          return (
+                            <span className="t-btn t-btn-sm t-btn-disabled" aria-disabled="true">
+                              {deleted ? 'محذوف' : 'لا صفحة'}
+                            </span>
+                          );
+                        }
+                        return (
+                          <Link className="t-btn t-btn-sm" to={href}>
+                            فتح
+                          </Link>
+                        );
+                      })()}
                     </td>
                   </tr>
                 ))}
