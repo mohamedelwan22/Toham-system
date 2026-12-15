@@ -96,11 +96,14 @@ export default function NotesPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
+  // الترقيم على الخادم: صفحة واحدة في المرة، والملخص بيقول كام صفحة.
+  const [page, setPage] = useState(1);
   const { data: notes, isLoading, error } = useQuery({
-    queryKey: ['notes'],
+    queryKey: ['notes', page],
     queryFn: async () => {
-      const res = await api.get('/notes');
-      return res.data.data as Note[];
+      const res = await api.get('/notes', { params: { page, pageSize: 50 } });
+      const payload = res.data as { data: Note[]; pages?: number; total?: number };
+      return { rows: payload.data, pages: payload.pages ?? 1, total: payload.total ?? payload.data.length };
     },
     // No !!repId gate - backend scopes by token automatically
   });
@@ -252,7 +255,9 @@ export default function NotesPage() {
 
   if (error) return <p className="t-error">تعذر تحميل الملاحظات</p>;
 
-  const safeNotes = notes ?? [];
+  const safeNotes = notes?.rows ?? [];
+  const totalPages = notes?.pages ?? 1;
+  const totalNotes = notes?.total ?? safeNotes.length;
 
   return (
     <div className="t-page">
@@ -375,7 +380,7 @@ export default function NotesPage() {
       <div className="t-card">
         <div className="t-card-head">
           <h2 className="t-card-title">قائمة الملاحظات</h2>
-          <span className="t-card-meta">{noteCount(safeNotes.length)}</span>
+          <span className="t-card-meta">{noteCount(totalNotes)}</span>
         </div>
 
         {safeNotes.length === 0 ? (
@@ -496,6 +501,30 @@ export default function NotesPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {totalPages > 1 && (
+          <div className="t-pager" role="navigation" aria-label="صفحات الملاحظات">
+            <button
+              type="button"
+              className="t-btn t-btn-sm"
+              onClick={() => setPage((value) => Math.max(1, value - 1))}
+              disabled={page <= 1}
+            >
+              السابق
+            </button>
+            <span className="t-hint">
+              صفحة {page} من {totalPages}
+            </span>
+            <button
+              type="button"
+              className="t-btn t-btn-sm"
+              onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
+              disabled={page >= totalPages}
+            >
+              التالي
+            </button>
           </div>
         )}
       </div>
