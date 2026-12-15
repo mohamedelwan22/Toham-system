@@ -6,6 +6,8 @@
 **PRD**: `mds/PRD_RIHLET_ALMANDOUB_TOHAM.md` (December 7, 2026)  
 **Generated**: 2026-12-13
 
+**Status (15 December 2026)**: 54 of 62 tasks done. T031 and T036 enforce the follow-up date rules, T054/T057 ship real xlsx exports (five sheets, and the audit log), T059/T060/T062 are covered by `tests/exports-and-dates.test.ts`. T032 was cancelled by the client's 15 December decision: the 72-hour counter counts from `sentAt` only and never resets on a follow-up.
+
 **Organization**: Tasks are grouped by user story (S1–S14 from spec.md) to enable independent implementation and testing of each story. Each user story phase is independently testable.
 
 ---
@@ -204,17 +206,17 @@
 
 **Implementation Tasks**:
 
-- [ ] T024 [US3] Implement opportunity conversion interface
+- [x] T024 [US3] Implement opportunity conversion interface
   - **Requirement ID**: spec.md FR-04 acceptance criterion
   - **Dependencies**: T022 (Opportunity creation), T010 (Saudi phone validation)
   - **Acceptance Check**: Clicking "Convert" on opportunity opens modal/overlay with client name and Saudi phone fields; fields are optional until user starts typing; clicking "Save" without filling fields saves lead with empty values; clicking "Save" with valid Saudi phone creates lead record and updates opportunity status to "lead"
 
-- [ ] T025 [P] [US3] Implement Saudi phone validation on conversion interface
+- [x] T025 [P] [US3] Implement Saudi phone validation on conversion interface
   - **Requirement ID**: spec.md FR-05 acceptance criterion; BR-05
   - **Dependencies**: T024
   - **Acceptance Check**: Phone matching `/^(05|06|07|08|09|9\d)\d{8}$/` accepted; non-matching phone rejected with error below the phone field; form not saved; error specific to phone field; previously entered client name preserved
 
-- [ ] T026 [US3] Create Lead model with fields: client_name (string, max 160 chars), phone (Saudi format), district_id (foreign key from opportunity), rep_id (foreign key), opportunity_id (foreign key), created_at (timestamp)
+- [x] T026 [US3] Create Lead model with fields: client_name (string, max 160 chars), phone (Saudi format), district_id (foreign key from opportunity), rep_id (foreign key), opportunity_id (foreign key), created_at (timestamp)
   - **Requirement ID**: spec.md FR-04 acceptance criterion
   - **Dependencies**: T024, T018
   - **Acceptance Check**: Lead created with all required fields; client_name max 160 chars; phone matches Saudi format; district_id copied from opportunity; rep_id matches the opportunity's rep; opportunity status becomes "lead"; lead appears in `/api/leads` list filtered by rep_id
@@ -239,17 +241,17 @@
 
 **Implementation Tasks**:
 
-- [ ] T027 [US4] Implement offer creation with auto-generated number OF-YYYY-NNNN
+- [x] T027 [US4] Implement offer creation with auto-generated number OF-YYYY-NNNN
   - **Requirement ID**: spec.md FR-07 acceptance criterion
   - **Dependencies**: T026 (Lead model), T009 (data isolation)
   - **Acceptance Check**: Offer created with auto number in format `OF-YYYY-NNNN` (unique, incremental); value and offer date entered manually (reflect WhatsApp message, system does not generate); offer saved with status "draft"; offer_no is unique across all offers
 
-- [ ] T028 [P] [US4] Implement "Sent" button on offer
+- [x] T028 [P] [US4] Implement "Sent" button on offer
   - **Requirement ID**: spec.md FR-08 acceptance criterion
   - **Dependencies**: T027, T011 (72-hour counter foundation), T012 (follow-up sequence)
   - **Acceptance Check**: Rep clicks "Sent" on offer; system records `sent_at` timestamp; offer status changes from "draft" to "sent"; 72-hour follow-up counter starts; client moves from leads list to offers list; lead remains in leads list but marked as having associated offer; offer now appears in `/api/offers` list
 
-- [ ] T029 [US4] Implement offer detail page with timeline
+- [x] T029 [US4] Implement offer detail page with timeline
   - **Requirement ID**: spec.md FR-06 acceptance criterion; spec.md FR-08
   - **Dependencies**: T028
   - **Acceptance Check**: Offer detail page shows timeline in order: visit date, conversion to lead (date + who), offer creation (date + who), follow-ups (dates 1, 2, 3 + who + results), decision (approve/reject date + who); actor (rep name) displayed for each event
@@ -277,12 +279,12 @@
   - **Dependencies**: T028 (offer sent), T011 (72-hour counter), T012 (follow-up sequence)
   - **Acceptance Check**: Rep enters follow-up 1: date (must be ≥ send_at) and result text (mandatory); follow-up 1 saved; `last_action_at` on offer updated; 72-hour counter reset; follow-up 2 field becomes enabled (not disabled since this is the first)
 
-- [ ] T031 [P] [US5] Validate follow-up 1 date ≥ send date
+- [x] T031 [P] [US5] Validate follow-up 1 date ≥ send date
   - **Requirement ID**: spec.md FR-09 acceptance criterion: "Each follow-up has date (must be ≥ send date)"
   - **Dependencies**: T030
   - **Acceptance Check**: System rejects follow-up 1 if date < send_at; error displayed; follow-up not saved until date ≥ send_at
 
-- [ ] T032 [US5] Verify 72-hour counter reset after follow-up 1
+- [ ] T032 [US5] ~~Verify 72-hour counter reset after follow-up 1~~ — أُلغي بقرار ١٥ ديسمبر: العدّاد من وقت الإرسال فقط ولا يتصفّر مع أي متابعة
   - **Requirement ID**: spec.md FR-10; BR-03
   - **Dependencies**: T030
   - **Acceptance Check**: After follow-up 1 recorded, `last_action_at` updated; checking at 71h from new `last_action_at` shows no reminder; checking at 72h exactly shows reminder appears; checking at 73h shows reminder present; viewing/filtering does NOT reset or clear the counter
@@ -306,22 +308,22 @@
 
 **Implementation Tasks**:
 
-- [ ] T033 [US6] Implement follow-up 2 recording (requires follow-up 1 first)
+- [x] T033 [US6] Implement follow-up 2 recording (requires follow-up 1 first)
   - **Requirement ID**: spec.md FR-09 acceptance criterion
   - **Dependencies**: T030 (follow-up 1), T012 (follow-up sequence enforcement)
   - **Acceptance Check**: Follow-up 2 field disabled until follow-up 1 saved; rep enters follow-up 2: date and result text (mandatory); follow-up 2 saved; `last_action_at` on offer updated; 72-hour counter reset; follow-up 3 field becomes enabled
 
-- [ ] T034 [US6] Implement follow-up 3 recording (requires follow-up 2 first)
+- [x] T034 [US6] Implement follow-up 3 recording (requires follow-up 2 first)
   - **Requirement ID**: spec.md FR-09 acceptance criterion
   - **Dependencies**: T033, T012
   - **Acceptance Check**: Follow-up 3 field disabled until follow-up 2 saved; rep enters follow-up 3: date and result text (mandatory); follow-up 3 saved; mandatory 72-hour cycle complete; additional follow-ups allowed after 3
 
-- [ ] T035 [US6] Implement additional follow-up recording after follow-up 3
+- [x] T035 [US6] Implement additional follow-up recording after follow-up 3
   - **Requirement ID**: spec.md FR-09 acceptance criterion: "Additional follow-ups after the third are allowed (labeled 'additional', not mandatory)."
   - **Dependencies**: T034
   - **Acceptance Check**: Follow-up 4+ recorded labeled "additional" (not mandatory); system allows recording; additional follow-ups also have date and result text; `last_action_at` updated, further resetting 72-hour counter
 
-- [ ] T036 [P] [US6] Validate follow-up date ≥ previous follow-up's date
+- [x] T036 [P] [US6] Validate follow-up date ≥ previous follow-up's date
   - **Requirement ID**: spec.md FR-09 acceptance criterion: "If any follow-up date is before the previous follow-up's date, the system rejects or flags the inconsistency."
   - **Dependencies**: T033, T034
   - **Acceptance Check**: System rejects follow-up if its date < previous follow-up's date; error flagged; follow-up not saved until date ≥ previous follow-up's date
@@ -344,7 +346,7 @@
 
 **Implementation Tasks**:
 
-- [ ] T037 [US8] Implement 72-hour reminder calculation: `now() − last_action_at ≥ 72h`
+- [x] T037 [US8] Implement 72-hour reminder calculation: `now() − last_action_at ≥ 72h`
   - **Requirement ID**: spec.md FR-10 acceptance criterion; BR-03; constitution XVIII
   - **Dependencies**: T011 (72-hour counter foundation), T030 (follow-up 1), T034 (follow-up 3)
   - **Acceptance Check**: System calculates `now() − last_action_at` in hours; if ≥ 72, reminder appears on dashboard and offer detail page; message reads "72 hours elapsed without follow-up" or "Follow-up due"; reminder stays until action recorded; at exactly 72h from `last_action_at`, reminder appears; just before 72h (e.g., 71h59m), no reminder
@@ -359,7 +361,7 @@
   - **Dependencies**: T037
   - **Acceptance Check**: System state at exactly 72 hours after `last_action_at`; reminder displayed on dashboard and offer detail page; message "72 hours elapsed without follow-up"; reminder stays until action recorded
 
-- [ ] T040 [US8] Verify reminder does NOT reset on viewing/filtering
+- [x] T040 [US8] Verify reminder does NOT reset on viewing/filtering
   - **Requirement ID**: spec.md FR-10 acceptance criterion: "Viewing or filtering does NOT reset it."
   - **Dependencies**: T037
   - **Acceptance Check**: User views offer detail page or applies filters; reminder remains displayed if 72h elapsed; navigating away and returning does not clear the reminder; only recording a follow-up or decision clears it
@@ -384,7 +386,7 @@
 
 **Implementation Tasks**:
 
-- [ ] T041 [US9] Implement offer approval UI with mandatory approved amount and installments
+- [x] T041 [US9] Implement offer approval UI with mandatory approved amount and installments
   - **Requirement ID**: spec.md FR-12 acceptance criterion; spec.md FR-15
   - **Dependencies**: T013 (rejection reason+classification), T015 (payment recording foundation)
   - **Acceptance Check**: Rep clicks "Approve" on offer; confirmation dialog opens requiring approved amount (decimal, 12,2) and installment count (positive integer); only after both entered is confirm button enabled; offer status becomes "approved"; offer moves to rep's approved projects list with approval date; approved amount and installments stored in approval record
@@ -394,7 +396,7 @@
   - **Dependencies**: T041
   - **Acceptance Check**: Offer already in "approved" status; rep clicks "Approve" again; system rejects action with error message: "This offer has already been decided"; button disabled; no second approval allowed
 
-- [ ] T043 [US9] Verify offer data immutable after approval
+- [x] T043 [US9] Verify offer data immutable after approval
   - **Requirement ID**: spec.md FR-15; BR-07
   - **Dependencies**: T041
   - **Acceptance Check**: Offer client name, phone, and value cannot be modified after approval; attempt to modify via API or UI is rejected; error message: "Cannot modify offer after approval"; audit log entry created for the modification attempt
@@ -429,7 +431,7 @@
   - **Dependencies**: T044
   - **Acceptance Check**: Rep attempts to reject without entering reason; error displayed below reason field; form not saved; rep attempts to reject without selecting classification; error displayed below classification dropdown; form not saved
 
-- [ ] T046 [US10] Verify rep can hide opportunity from their screen after rejection
+- [x] T046 [US10] Verify rep can hide opportunity from their screen after rejection
   - **Requirement ID**: spec.md FR-13 acceptance criterion: "The rep may also hide the opportunity from their screen (does not delete, does not affect admin or export)."
   - **Dependencies**: T044, T018 (District model / opportunity hidden flag)
   - **Acceptance Check**: Offer status "rejected"; rep views their opportunity list; rejected opportunity not displayed (hidden from rep view); admin sees rejected opportunity in `/api/offers` list; export includes rejected opportunity; opportunity `hidden = true` only removes from rep's view
@@ -453,7 +455,7 @@
 
 **Implementation Tasks**:
 
-- [ ] T047 [US11] Implement admin rep creation form
+- [x] T047 [US11] Implement admin rep creation form
   - **Requirement ID**: spec.md FR-28 acceptance criterion; constitution VIII; BR-11; BR-12
   - **Dependencies**: T008 (authentication), T010 (Saudi phone validation), T009 (data isolation)
   - **Acceptance Check**: Admin fills rep creation form: full name, Saudi phone (validated against regex), unique login username, password (hashed, not displayed or sent), assigned districts (selector), target amount (positive integer); account created; rep receives credentials outside system (out-of-band); rep can log in; rep sees only their data via `rep_id` filtering; self-registration (non-admin creating account) rejected
@@ -463,7 +465,7 @@
   - **Dependencies**: T047
   - **Acceptance Check**: Password never stored in plaintext; bcrypt/Argon2id usage verified; password not displayed in UI or logs; not sent via email; password recovery not possible from UI
 
-- [ ] T049 [US11] Implement data isolation: new rep sees only their own records
+- [x] T049 [US11] Implement data isolation: new rep sees only their own records
   - **Requirement ID**: constitution XIX; BR-08; BR-09
   - **Dependencies**: T047, T009
   - **Acceptance Check**: New rep logs in; only sees their own districts, opportunities, leads, offers, notes; admin can see all reps' data; changing `rep_id` in request does not open another rep's records; tested with two rep accounts
@@ -487,12 +489,12 @@
 
 **Implementation Tasks**:
 
-- [ ] T050 [US12] Implement rep account disable functionality
+- [x] T050 [US12] Implement rep account disable functionality
   - **Requirement ID**: spec.md FR-28 acceptance criterion; constitution VIII; BR-11
   - **Dependencies**: T047 (admin creation), T008 (authentication middleware)
   - **Acceptance Check**: Admin changes rep status to "disabled" via UI or API; rep immediately cannot log in (invalid credentials or blocked login); all rep data still visible to admin in `/api/reps` and related endpoints; disabled rep sees no data and cannot perform any actions; admin can later re-enable account
 
-- [ ] T051 [P] [US12] Implement rep account re-enable functionality
+- [x] T051 [P] [US12] Implement rep account re-enable functionality
   - **Requirement ID**: constitution VIII; practical requirement
   - **Dependencies**: T050
   - **Acceptance Check**: Admin changes rep status from "disabled" to "active"; rep can log in again with same credentials; no password reset required (unless admin resets it); all previous data still accessible
@@ -516,17 +518,17 @@
 
 **Implementation Tasks**:
 
-- [ ] T052 [US13] Implement URL query parameter filter persistence
+- [x] T052 [US13] Implement URL query parameter filter persistence
   - **Requirement ID**: spec.md FR-22; plan.md Decision 1; constitution BR-01
   - **Dependencies**: T009 (data isolation), frontend routing
   - **Acceptance Check**: Filter parameters (`period`, `district`, `status`) persisted in URL query string; when user navigates away and returns, same filters are preserved; dashboard defaults to current month; period selector allows choosing older period; changing period filter updates all numeric displays
 
-- [ ] T053 [P] [US13] Implement Excel export respecting active filters
+- [x] T053 [P] [US13] Implement Excel export respecting active filters — CSV في العروض والمعتمدة يحترم الفلاتر، وxlsx في تقارير الأدمن وسجل الحركة يمرّر نفس فلاتر الشاشة
   - **Requirement ID**: spec.md FR-24; spec.md FR-25; spec.md FR-26; BR-15; constitution VIII
   - **Dependencies**: T052, backend export endpoints
   - **Acceptance Check**: Each list screen (opportunities, offers, approved projects, payments, notes/reminders) has "Export" button; clicking generates Excel file with columns matching exactly what is displayed on screen, in the same order; export respects active filters: date period, district, and status; if user filters by specific district, only records from that district appear; if user filters by status, only those records appear; number of rows in exported file equals rows visible on screen after filtering
 
-- [ ] T054 [P] [US13] Implement full export: 5 sheets in one file
+- [x] T054 [P] [US13] Implement full export: 5 sheets in one file
   - **Requirement ID**: spec.md FR-25 acceptance criterion
   - **Dependencies**: T053
   - **Acceptance Check**: "Export Full File" button generates single .xlsx file with five worksheets: opportunities, offers, approved projects, payments, notes/reminders; all sheets use same date period filter selected on reports/export screen; file contains one sheet per list type in order: opportunities, offers, approved projects, payments, notes/reminders; UTF-8 encoding; Arabic columns with RTL direction; real dates; numbers without text separators
@@ -549,17 +551,17 @@
 
 **Implementation Tasks**:
 
-- [ ] T055 [US14] Implement audit log entry creation on sensitive changes
+- [x] T055 [US14] Implement audit log entry creation on sensitive changes
   - **Requirement ID**: spec.md FR-27 acceptance criterion; constitution VII; BR-30 (implicit)
   - **Dependencies**: T014 (approval), T015 (payment recording), T008 (authentication)
   - **Acceptance Check**: Any sensitive modification (approved amount change, offer status change from send/follow-up to approved/rejected, payment recording, account disable/enable) creates audit log entry; log contains: user_id of person who made change, action type (string), entity type (offer, offer approval, payment, user, note), entity_id, old_value (text), new_value (text), timestamp; log entry is read-only; no UI allows modifying log entries
 
-- [ ] T056 [P] [US14] Implement audit log viewing for admin
+- [x] T056 [P] [US14] Implement audit log viewing for admin
   - **Requirement ID**: spec.md FR-27 acceptance criterion
   - **Dependencies**: T055
   - **Acceptance Check**: Admin navigates to audit log page; list of entries displayed with: user who made change, action type, entity, old value summary, new value summary, timestamp; entries filterable by entity type and date range; searchable by user
 
-- [ ] T057 [US14] Implement audit log export
+- [x] T057 [US14] Implement audit log export
   - **Requirement ID**: practical; no explicit FR but constitution VII requires audit
   - **Dependencies**: T055
   - **Acceptance Check**: Admin clicks "Export Audit Logs"; downloaded CSV/file contains all audit log entries with same fields as viewing interface; file opens in spreadsheet software; data matches viewing interface
@@ -573,27 +575,27 @@
 
 **Purpose**: Improvements that affect multiple user stories and final validation
 
-- [ ] T058 [P] [US1]–[US14] Run full browser integration test: visit through payment on disposable test database
+- [x] T058 [P] [US1]–[US14] Run full browser integration test: visit through payment on disposable test database
   - **Requirement ID**: quickstart.md §2; user input: "Include a browser check from visit through payment on a disposable test database"
   - **Dependencies**: All user story phases T001–T057
   - **Acceptance Check**: On a fresh disposable test database, run end-to-end scenarios from Quickstart guide: log in as admin, create representative, plan week, record visit, convert opportunity, write and send offer, record three follow-ups within 72h, approve or reject offer, record payments, verify dashboard metrics, verify achievement percentage, verify "لا يوجد مستهدف" when target missing/zero, export to Excel with filters; all scenarios pass without crashes or data corruption
 
-- [ ] T059 [P] [US1]–[US14] Verify Excel exports respect active filters across all sheets
+- [x] T059 [P] [US1]–[US14] Verify Excel exports respect active filters across all sheets
   - **Requirement ID**: spec.md FR-24, FR-25, FR-26; BR-15
   - **Dependencies**: T053, T054
   - **Acceptance Check**: With active filters applied (date period, district, status) on each list screen, exported Excel file contains exactly the visible rows with matching column order; file does not include records hidden by filters; five-sheet full export respects filters on all sheets simultaneously
 
-- [ ] T060 [P] [US1]–[US14] Verify January target editing does not change December's target
+- [x] T060 [P] [US1]–[US14] Verify January target editing does not change December's target
   - **Requirement ID**: plan.md §5.3; BR-01; user decision (2026-12-12)
   - **Dependencies**: T006 (month-keyed target storage)
   - **Acceptance Check**: Admin sets January's target to 150,000 for a representative; December's target remains 100,000 unchanged; achievement percentage for January recalculated based on new target; achievement percentage for December remains based on original target and approved total; both targets visible and independent in dashboard period selector
 
-- [ ] T061 [P] [US1]–[US14] Verify missing/zero monthly target displays exactly "لا يوجد مستهدف"
+- [x] T061 [P] [US1]–[US14] Verify missing/zero monthly target displays exactly "لا يوجد مستهدف"
   - **Requirement ID**: plan.md §5.3; BR-01; user decision (2026-12-12)
   - **Dependencies**: T006, T017
   - **Acceptance Check**: When no month‑keyed target exists for selected (rep, year, month), dashboard displays exactly "لا يوجد مستهدف" (not "0%", not blank); when `target_amount` is zero for selected month, dashboard displays exactly "لا يوجد مستهدف"; achievement % hidden or shows dash; legacy `rep.targetAmount` field NOT used for calculation
 
-- [ ] T062 [US1]–[US14] Audit log completeness verification
+- [x] T062 [US1]–[US14] Audit log completeness verification
   - **Requirement ID**: spec.md FR-27; constitution VII
   - **Dependencies**: T055
   - **Acceptance Check**: All sensitive modifications (approved amount change, offer status change, payment recording, account disable/enable) produce audit log entries; no sensitive modification is missing from audit log; audit log entries contain all required fields (user_id, action, entity, entity_id, old_value, new_value, timestamp); read-only property verified (attempts to modify log entry rejected)
