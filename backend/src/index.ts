@@ -8,6 +8,8 @@ import offerRoutes from './routes/offers';
 import noteRoutes from './routes/notes';
 import dashboardRoutes from './routes/dashboard';
 import approvalRoutes from './routes/approvals';
+import repRoutes from './routes/reps';
+import auditRoutes from './routes/audit';
 
 export const app = express();
 
@@ -25,6 +27,8 @@ app.use('/api/offers', offerRoutes);
 app.use('/api/notes', noteRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/approvals', approvalRoutes);
+app.use('/api/reps', repRoutes);
+app.use('/api/audit', auditRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ success: false, error: 'not_found' });
