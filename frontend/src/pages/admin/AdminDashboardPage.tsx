@@ -175,7 +175,13 @@ export default function AdminDashboardPage(): JSX.Element {
         <Kpi
           label="زيارات اليوم"
           value={formatCount(countOf(data?.todaysVisits))}
-          note={`أحياء مخطّطة ${formatCount(countOf(data?.plannedDistricts))}`}
+          note={counted(
+            countOf(data?.plannedDistricts),
+            'حي مخطّط واحد',
+            'حيان مخطّطان',
+            'أحياء مخطّطة',
+            'حيًا مخطّطًا'
+          )}
         />
         <Kpi label="ملاحظات مستحقة" value={formatCount(data?.notesDue ?? 0)} note="على مستوى كل المناديب" />
       </div>

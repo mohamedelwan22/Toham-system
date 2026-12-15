@@ -297,6 +297,67 @@
   width: 100%;
 }
 
+/* الحقول نفسها مش بتقبل طبقة شفافة (input عنصر مُستبدل)، فبتاخد الارتفاع
+   الحقيقي 44px بدل الطبقة. */
+.t-input,
+.t-date,
+.t-date-native,
+.t-select,
+.sidebar button,
+.nav-toggle,
+.t-seg button,
+.t-tabs button {
+  min-height: 44px;
+}
+
+/* حقل التاريخ بيغطي إطاره بالكامل، فمساحة اللمس هي مساحة الإطار. */
+.t-date {
+  display: inline-flex;
+  align-items: center;
+}
+
+.t-date-native {
+  block-size: 100%;
+}
+
+/* القائمة المنسدلة الأصلية بتاخد ارتفاعها من المتصفح، فبنثبته على 44. */
+select.t-input {
+  min-block-size: 44px;
+  block-size: 44px;
+  padding-block: 0;
+}
+
+/* مساحة اللمس 44×44 على الأقل لكل عنصر بيتداس، من غير ما الشكل أو ارتفاع
+   الصف يتغيّر: طبقة شفافة في وسط العنصر بحجم 44 أو حجمه الحقيقي، أيهما أكبر.
+   الحشو الشفاف ده جزء من العنصر، فالكليك بيمسك من بره الرسمة كمان. */
+.nav a,
+.t-table td a,
+.t-btn-sm,
+.t-chip,
+.t-chip-remove,
+.t-filter-chips button,
+.t-icon-btn,
+.t-tab {
+  position: relative;
+}
+
+.nav a::after,
+.t-table td a::after,
+.t-btn-sm::after,
+.t-chip::after,
+.t-chip-remove::after,
+.t-filter-chips button::after,
+.t-icon-btn::after,
+.t-tab::after {
+  content: '';
+  position: absolute;
+  inset-block: 50%;
+  inset-inline: 50%;
+  translate: -50% -50%;
+  inline-size: max(100%, 44px);
+  block-size: max(100%, 44px);
+}
+
 /* ------------------------------------------------------------------ form */
 
 .t-form-grid {

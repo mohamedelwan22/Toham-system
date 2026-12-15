@@ -11,7 +11,7 @@
   --surface-muted: #F7F7F7;
   --text: #171717;
   --text-muted: #666666;
-  --text-faint: #a1a1aa;
+  --text-faint: #767676; /* 4.54:1 على الأبيض — كان #a1a1aa عند 2.3:1 */
   --border: #E5E5E5;
   --border-strong: #e4e4e7;
 
