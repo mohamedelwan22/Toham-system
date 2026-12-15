@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { dayBound, storedDay } from '../lib/day';
+import { pageMeta, readPage } from '../lib/pagination';
 
 const router = Router();
 router.use(requireAuth);
@@ -55,9 +56,12 @@ router.get('/', async (req, res) => {
     };
   }
 
-  const approvals = await prisma.approval.findMany({
+  const paging = readPage(req.query as Record<string, unknown>);
+  const [approvals, total] = await Promise.all([
+    prisma.approval.findMany({
     where,
     orderBy: [{ approvedAt: 'desc' }, { offer: { offerNo: 'desc' } }],
+    ...(paging ? { skip: paging.skip, take: paging.take } : {}),
     include: {
       offer: {
         include: {
@@ -71,7 +75,9 @@ router.get('/', async (req, res) => {
         },
       },
     },
-  });
+    }),
+    paging ? prisma.approval.count({ where }) : Promise.resolve(0),
+  ]);
 
   const rows: ApprovalRow[] = approvals.map((approval) => {
     const approvedAmount = Number(approval.approvedAmount);
@@ -95,17 +101,45 @@ router.get('/', async (req, res) => {
     };
   });
 
-  const summary = rows.reduce(
-    (acc, row) => ({
-      count: acc.count + 1,
-      approvedTotal: acc.approvedTotal + row.approvedAmount,
-      collectedTotal: acc.collectedTotal + row.collected,
-      remainingTotal: acc.remainingTotal + row.remaining,
-    }),
-    { count: 0, approvedTotal: 0, collectedTotal: 0, remainingTotal: 0 }
-  );
+  // مع الترقيم، الملخص لازم يغطي كل الصفوف المطابقة مش الصفحة الحالية،
+  // فبيتحسب من استعلام خفيف (المبالغ بس) بدل صفوف كاملة.
+  const summary = paging
+    ? await (async () => {
+        const all = await prisma.approval.findMany({
+          where,
+          select: {
+            approvedAmount: true,
+            offer: { select: { payments: { select: { amount: true } } } },
+          },
+        });
+        return all.reduce(
+          (acc, approval) => {
+            const approved = Number(approval.approvedAmount);
+            const paid = approval.offer.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+            return {
+              count: acc.count + 1,
+              approvedTotal: acc.approvedTotal + approved,
+              collectedTotal: acc.collectedTotal + paid,
+              remainingTotal: acc.remainingTotal + Math.max(0, approved - paid),
+            };
+          },
+          { count: 0, approvedTotal: 0, collectedTotal: 0, remainingTotal: 0 }
+        );
+      })()
+    : rows.reduce(
+        (acc, row) => ({
+          count: acc.count + 1,
+          approvedTotal: acc.approvedTotal + row.approvedAmount,
+          collectedTotal: acc.collectedTotal + row.collected,
+          remainingTotal: acc.remainingTotal + row.remaining,
+        }),
+        { count: 0, approvedTotal: 0, collectedTotal: 0, remainingTotal: 0 }
+      );
 
-  res.json({ success: true, data: { rows, summary } });
+  res.json({
+    success: true,
+    data: { rows, summary, ...(paging ? pageMeta(paging, total) : {}) },
+  });
 });
 
 export default router;

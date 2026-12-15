@@ -4,6 +4,7 @@ import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { canAccessRep } from '../lib/access';
 import { saudiPhone } from '../middleware/zod.middleware';
+import { pageMeta, readPage } from '../lib/pagination';
 import { audit } from '../lib/audit';
 import { appToday, storedDay } from '../lib/day';
 import type { TokenPayload } from '../lib/jwt';
@@ -15,9 +16,12 @@ router.get('/', async (req, res) => {
   const auth = req.auth!;
   const where = auth.role === 'admin' ? {} : { creator: { rep: { id: auth.repId ?? '__none__' } } };
 
-  const notes = await prisma.note.findMany({
+  const paging = readPage(req.query as Record<string, unknown>);
+  const [notes, total] = await Promise.all([
+    prisma.note.findMany({
     where,
     orderBy: { reminderDate: 'asc' },
+    ...(paging ? { skip: paging.skip, take: paging.take } : {}),
     include: {
       offer: {
         select: {
@@ -26,7 +30,9 @@ router.get('/', async (req, res) => {
         },
       },
     },
-  });
+    }),
+    paging ? prisma.note.count({ where }) : Promise.resolve(0),
+  ]);
 
   // A note dated today is due, not late. The old check compared the stored
   // date against `now`, and a date column reads as midnight, so today always
@@ -45,7 +51,11 @@ router.get('/', async (req, res) => {
     };
   });
 
-  res.json({ success: true, data: decorated });
+  res.json({
+    success: true,
+    data: decorated,
+    ...(paging ? pageMeta(paging, total) : {}),
+  });
 });
 
 const createSchema = z.object({

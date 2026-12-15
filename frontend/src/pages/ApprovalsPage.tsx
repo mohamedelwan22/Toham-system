@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../lib/api';
@@ -135,14 +135,26 @@ export default function ApprovalsPage() {
     setSearchParams(next, { replace: true });
   };
 
+  // الترقيم على الخادم، والملخص بيغطي كل الصفوف المطابقة مش الصفحة.
+  const [page, setPage] = useState(1);
+
+  // أي تغيير في الفلاتر بيرجّع للصفحة الأولى، عشان ما نفضلش على صفحة فاضية.
+  useEffect(() => {
+    setPage(1);
+  }, [from, to, districtId]);
   const approvals = useQuery({
-    queryKey: ['approvals', from, to, districtId],
+    queryKey: ['approvals', from, to, districtId, page],
     queryFn: async () =>
       (
         await api.get('/approvals', {
-          params: { from, to, districtId },
+          params: { from, to, districtId, page, pageSize: 50 },
         })
-      ).data.data as { rows: ApprovalRow[]; summary: ApprovalSummary },
+      ).data.data as {
+        rows: ApprovalRow[];
+        summary: ApprovalSummary;
+        pages?: number;
+        total?: number;
+      },
   });
 
   const districts = useQuery({
@@ -167,6 +179,7 @@ export default function ApprovalsPage() {
   });
 
   const rows = approvals.data?.rows ?? [];
+  const totalPages = approvals.data?.pages ?? 1;
   const summary = approvals.data?.summary ?? {
     count: 0,
     approvedTotal: 0,
@@ -434,6 +447,30 @@ export default function ApprovalsPage() {
               </table>
             </div>
           )
+        )}
+
+        {totalPages > 1 && (
+          <div className="t-pager" role="navigation" aria-label="صفحات التعميدات">
+            <button
+              type="button"
+              className="t-btn t-btn-sm"
+              onClick={() => setPage((value) => Math.max(1, value - 1))}
+              disabled={page <= 1}
+            >
+              السابق
+            </button>
+            <span className="t-hint">
+              صفحة {page} من {totalPages}
+            </span>
+            <button
+              type="button"
+              className="t-btn t-btn-sm"
+              onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
+              disabled={page >= totalPages}
+            >
+              التالي
+            </button>
+          </div>
         )}
 
         {editAmount.isError && (
