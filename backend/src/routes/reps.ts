@@ -30,6 +30,99 @@ const createSchema = z.object({
   targetAmount: z.number().positive('المستهدف لازم يكون رقمًا أكبر من صفر').optional().nullable(),
 });
 
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  create: 'إنشاء',
+  update: 'تعديل',
+  delete: 'حذف',
+  hide: 'إخفاء',
+  show: 'إظهار',
+  disable: 'إيقاف حساب',
+  enable: 'تفعيل حساب',
+  set_target: 'تحديد مستهدف',
+  reset_password: 'تغيير كلمة مرور',
+  status: 'تغيير حالة',
+  approve: 'اعتماد',
+  unapprove: 'إلغاء اعتماد',
+  edit_approved_amount: 'تعديل المبلغ المعتمد',
+  reject: 'رفض',
+  send: 'إرسال',
+  followup: 'متابعة',
+  followup_extra: 'متابعة إضافية',
+  payment: 'دفعة',
+  payment_delete: 'حذف دفعة',
+  convert: 'تحويل إلى عميل',
+  plan: 'تعديل خطة الزيارة',
+  reminder_done: 'إنجاز تذكير',
+  done: 'إنجاز تذكرة',
+};
+
+const AUDIT_FIELD_LABELS: Record<string, string> = {
+  status: 'الحالة',
+  offerNo: 'رقم العرض',
+  hidden: 'مخفي',
+  amount: 'المبلغ',
+  approvedAmount: 'المبلغ المعتمد',
+  installmentsCount: 'الأقساط',
+  reason: 'السبب',
+  username: 'اسم المستخدم',
+  passwordChanged: 'كلمة المرور اتغيرت',
+  city: 'المدينة',
+  phone: 'الجوال',
+  requiredAction: 'المطلوب',
+  reminderDate: 'تاريخ التذكير',
+  doneAt: 'وقت الإنجاز',
+  targetDate: 'التاريخ المستهدف',
+  plannedVisitDate: 'تاريخ الزيارة',
+  name: 'الاسم',
+  seq: 'التسلسل',
+  date: 'التاريخ',
+  method: 'طريقة التحصيل',
+};
+
+const AUDIT_VALUE_LABELS: Record<string, string> = {
+  opportunity: 'فرصة',
+  lead: 'عميل محتمل',
+  offer_sent: 'عرض مُرسل',
+  approved: 'معتمد',
+  rejected: 'مرفوض',
+  draft: 'مسودة',
+  sent: 'مُرسل',
+  active: 'نشط',
+  disabled: 'موقوف',
+  upcoming: 'قادمة',
+  done: 'منجزة',
+  late: 'متأخرة',
+  admin: 'مدير',
+  rep: 'مندوب',
+};
+
+/** JSON المخزَّن في السجل بيتحول جملة عربية: «الحالة: فرصة»، مش أقواس ومفاتيح. */
+function auditDetailText(raw: string | null): string {
+  if (!raw) return '';
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return String(raw);
+  }
+  if (parsed === null || typeof parsed !== 'object') return String(parsed);
+  const parts: string[] = [];
+  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+    if (value === null || value === undefined) continue;
+    const label = AUDIT_FIELD_LABELS[key] ?? key;
+    const text =
+      typeof value === 'boolean'
+        ? value
+          ? 'نعم'
+          : 'لا'
+        : typeof value === 'string'
+          ? (AUDIT_VALUE_LABELS[value] ?? value)
+          : String(value);
+    parts.push(`${label}: ${text}`);
+  }
+  return parts.join(' · ');
+}
+
 function monthBounds(year: number, month: number): { start: Date; end: Date } {
   return { start: new Date(Date.UTC(year, month - 1, 1)), end: new Date(Date.UTC(year, month, 1)) };
 }
@@ -358,6 +451,7 @@ type TimelineRow = {
   at: string;
   title: string;
   detail: string;
+  dateOnly?: boolean;
   amount: number | null;
   status: string | null;
   by: string;
@@ -500,6 +594,7 @@ router.get('/:id', async (req, res) => {
         id: `pay-${payment.id}`,
         type: 'payment',
         at: payment.date.toISOString(),
+        dateOnly: true,
         title: `دفعة ${payment.seq} — عرض ${offer.offerNo}`,
         detail: `${payment.method}${payment.note ? ` · ${payment.note}` : ''}`,
         amount: Number(payment.amount),
@@ -513,6 +608,7 @@ router.get('/:id', async (req, res) => {
         id: `appr-${offer.approval.id}`,
         type: 'approval',
         at: offer.approval.approvedAt.toISOString(),
+        dateOnly: true,
         title: `اعتماد عرض ${offer.offerNo}`,
         detail: `${offer.approval.installmentsCount} أقساط · ${offer.lead.clientName}`,
         amount: Number(offer.approval.approvedAmount),
@@ -540,8 +636,8 @@ router.get('/:id', async (req, res) => {
       id: `audit-${log.id}`,
       type: 'audit',
       at: log.at.toISOString(),
-      title: log.action,
-      detail: `${log.entity}${log.oldValue ? ` · من ${log.oldValue}` : ''}${log.newValue ? ` إلى ${log.newValue}` : ''}`,
+      title: AUDIT_ACTION_LABELS[log.action] ?? log.action,
+      detail: auditDetailText(log.newValue) || auditDetailText(log.oldValue),
       amount: null,
       status: null,
       by: log.user.name,
