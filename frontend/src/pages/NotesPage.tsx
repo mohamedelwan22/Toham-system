@@ -114,6 +114,9 @@ export default function NotesPage() {
   const [draft, setDraft] = useState<NoteFormValues>(emptyForm());
   const [savingDraft, setSavingDraft] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
+  // رسالة خطأ في الصفحة بدل alert()، وتأكيد حذف داخل الصفحة بدل confirm().
+  const [pageError, setPageError] = useState<string | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const openNotePanel = (note: Note) => {
     setDraftError(null);
@@ -170,8 +173,9 @@ export default function NotesPage() {
       queryClient.invalidateQueries({ queryKey: ['notes'] });
       setFormOpen(false);
       setFormData(emptyForm());
+      setPageError(null);
     } catch (err) {
-      alert(serverError(err, 'تعذر إنشاء الملاحظة'));
+      setPageError(serverError(err, 'تعذر إنشاء الملاحظة'));
     }
   };
 
@@ -179,18 +183,32 @@ export default function NotesPage() {
     try {
       await api.patch(`/notes/${noteId}/done`, {});
       queryClient.invalidateQueries({ queryKey: ['notes'] });
+      setPageError(null);
     } catch (err) {
-      alert('تعذر تحديث الملاحظة');
+      setPageError(serverError(err, 'تعذر تحديث الملاحظة'));
     }
   };
 
-  const handleDeleteNote = async (noteId: string) => {
-    if (!confirm('هل تريد حذف هذه الملاحظة؟ لا يمكن التراجع عن الحذف.')) return;
+  /**
+   * الحذف بخطوتين بدل confirm(): أول ضغطة بتسلّح الزر وبتقول «تأكيد الحذف»،
+   * والتانية بتحذف. بيرجّع true لو الحذف تم فعلًا.
+   */
+  const handleDeleteNote = async (noteId: string): Promise<boolean> => {
+    if (pendingDeleteId !== noteId) {
+      setPendingDeleteId(noteId);
+      setPageError(null);
+      return false;
+    }
     try {
       await api.delete(`/notes/${noteId}`);
+      setPendingDeleteId(null);
+      setPageError(null);
       queryClient.invalidateQueries({ queryKey: ['notes'] });
+      return true;
     } catch (err) {
-      alert('تعذر حذف الملاحظة');
+      setPendingDeleteId(null);
+      setPageError(serverError(err, 'تعذر حذف الملاحظة'));
+      return false;
     }
   };
 
@@ -252,6 +270,12 @@ export default function NotesPage() {
           </div>
         )}
       </div>
+
+      {pageError && (
+        <p className="t-error" role="alert">
+          {pageError}
+        </p>
+      )}
 
       {formOpen && (
         <form className="t-card t-reveal" onSubmit={handleAddNote}>
@@ -450,12 +474,20 @@ export default function NotesPage() {
                           </button>
                           <button
                             type="button"
-                            className="t-btn t-btn-danger t-btn-sm"
+                            className={
+                              pendingDeleteId === note.id
+                                ? 't-btn t-btn-danger t-btn-sm'
+                                : 't-btn t-btn-sm'
+                            }
                             onClick={() => handleDeleteNote(note.id)}
-                            aria-label={`حذف ملاحظة ${note.clientName}`}
+                            aria-label={
+                              pendingDeleteId === note.id
+                                ? `تأكيد حذف ملاحظة ${note.clientName}`
+                                : `حذف ملاحظة ${note.clientName}`
+                            }
                           >
                             <IconTrash />
-                            حذف
+                            {pendingDeleteId === note.id ? 'تأكيد الحذف' : 'حذف'}
                           </button>
                         </div>
                       </td>
@@ -555,8 +587,8 @@ export default function NotesPage() {
                 type="button"
                 className="t-btn t-btn-danger"
                 onClick={async () => {
-                  await handleDeleteNote(openNote.id);
-                  setOpenNote(null);
+                  const deleted = await handleDeleteNote(openNote.id);
+                  if (deleted) setOpenNote(null);
                 }}
               >
                 حذف
