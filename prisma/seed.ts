@@ -14,6 +14,14 @@ async function main() {
     );
     process.exit(1);
   }
+  const repPassword = process.env.SEED_REP_PASSWORD;
+  if (!repPassword || repPassword.length < 10) {
+    console.error(
+      'SEED_REP_PASSWORD غير مضبوط أو أقصر من ١٠ حروف. حطّه في .env قبل npm run db:seed.'
+    );
+    process.exit(1);
+  }
+
   const passwordHash = await bcrypt.hash(adminPassword, 10);
 
   const admin = await prisma.user.upsert({
@@ -36,7 +44,7 @@ async function main() {
       phone: '0500000001',
       role: 'rep',
       username: 'mostafa',
-      passwordHash: await bcrypt.hash('Rep@12345', 10),
+      passwordHash: await bcrypt.hash(repPassword, 10),
     },
   });
 
