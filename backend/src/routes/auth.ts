@@ -4,6 +4,7 @@ import { z } from 'zod';
 import prisma from '../lib/prisma';
 import { signToken } from '../lib/jwt';
 import { requireAuth } from '../middleware/auth';
+import { loginRateLimit } from '../middleware/rateLimit';
 
 const router = Router();
 
@@ -12,7 +13,7 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginRateLimit, async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ success: false, error: 'بيانات الدخول غير مكتملة' });

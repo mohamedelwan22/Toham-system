@@ -5,7 +5,16 @@ import { PrismaClient, Prisma } from '@prisma/client';
 const prisma = new PrismaClient();
 
 async function main() {
-  const passwordHash = await bcrypt.hash('Admin@12345', 10);
+  // كلمة سر الأدمن مالهاش قيمة افتراضية في الكود: أي نشر بكلمة سر معروفة
+  // معناه باب مفتوح. بتتقرأ من البيئة، والسكربت بيقف لو مش موجودة.
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+  if (!adminPassword || adminPassword.length < 10) {
+    console.error(
+      'SEED_ADMIN_PASSWORD غير مضبوط أو أقصر من ١٠ حروف. حطّه في .env قبل npm run db:seed.'
+    );
+    process.exit(1);
+  }
+  const passwordHash = await bcrypt.hash(adminPassword, 10);
 
   const admin = await prisma.user.upsert({
     where: { username: 'admin' },

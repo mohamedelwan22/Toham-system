@@ -21,6 +21,9 @@ npm install
 # 3) الإعداد
 cp .env.example .env
 # عدّل DATABASE_URL لو كلمة سر postgres مختلفة
+# وحط JWT_SECRET (٣٢ حرف على الأقل، مثلاً openssl rand -base64 48)
+# و SEED_ADMIN_PASSWORD (كلمة سر الأدمن في البذرة)
+# السيرفر بيرفض يقلع لو JWT_SECRET ناقص أو قصير.
 
 # 4) الداتابيز
 npm run db:push
@@ -35,8 +38,11 @@ npm run dev:web     # http://localhost:5173
 
 | الدور | اسم الدخول | كلمة المرور |
 |---|---|---|
-| أدمن | `admin` | `Admin@12345` |
+| أدمن | `admin` | من `SEED_ADMIN_PASSWORD` في `.env` |
 | مندوب | `mostafa` | `Rep@12345` |
+
+كلمة سر الأدمن مالهاش قيمة افتراضية في الكود؛ `npm run db:seed` بيقف برسالة
+واضحة لو `SEED_ADMIN_PASSWORD` مش مضبوط.
 
 ## الاختبارات
 

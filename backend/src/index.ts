@@ -1,4 +1,6 @@
 import 'dotenv/config';
+// لازم قبل أي Router عشان يلف كل الـhandlers.
+import './lib/asyncErrors';
 import express from 'express';
 import cors from 'cors';
 import authRoutes from './routes/auth';
@@ -11,6 +13,8 @@ import approvalRoutes from './routes/approvals';
 import repRoutes from './routes/reps';
 import auditRoutes from './routes/audit';
 import exportRoutes from './routes/exports';
+import { errorHandler, notFoundHandler } from './middleware/error';
+import { installProcessErrorHandlers } from './lib/processErrors';
 
 export const app = express();
 
@@ -32,13 +36,15 @@ app.use('/api/reps', repRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/exports', exportRoutes);
 
-app.use((_req, res) => {
-  res.status(404).json({ success: false, error: 'not_found' });
-});
+app.use(notFoundHandler);
+
+// آخر ميدلوير في السلسلة: أي خطأ من أي مسار بيخرج JSON بدل ما يقتل العملية.
+app.use(errorHandler);
 
 const port = Number(process.env.PORT ?? 3000);
 
 if (require.main === module) {
+  installProcessErrorHandlers();
   app.listen(port, () => {
     console.log(`API ready on http://localhost:${port}`);
   });
