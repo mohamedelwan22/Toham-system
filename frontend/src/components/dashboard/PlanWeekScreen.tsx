@@ -493,11 +493,11 @@ export const PlanWeekScreen = ({ districts }: PlanWeekScreenProps) => {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>المقاطعة</th>
-                  <th>التاريخ المستهدف</th>
-                  <th className="t-col-planned">الزيارة المخططة</th>
-                  <th>التذكير</th>
-                  <th className="t-col-actions">إجراءات</th>
+                  <th scope="col">المقاطعة</th>
+                  <th scope="col">التاريخ المستهدف</th>
+                  <th scope="col" className="t-col-planned">الزيارة المخططة</th>
+                  <th scope="col">التذكير</th>
+                  <th scope="col" className="t-col-actions">إجراءات</th>
                 </tr>
               </thead>
               <tbody>
