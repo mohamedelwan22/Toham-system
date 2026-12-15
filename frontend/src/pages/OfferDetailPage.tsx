@@ -137,9 +137,14 @@ export default function OfferDetailPage() {
   });
 
   // إلغاء الاعتماد للمندوب وحده: بيرجّع العرض مرحلة لورا ويشيل التعميد.
+  // خطوتين: زرار بيفتح تأكيد، والتأكيد هو اللي بينفّذ.
+  const [confirmUnapprove, setConfirmUnapprove] = useState(false);
   const unapprove = useMutation({
     mutationFn: async () => api.post(`/offers/${id}/unapprove`, {}),
-    onSuccess: () => refresh(),
+    onSuccess: () => {
+      setConfirmUnapprove(false);
+      refresh();
+    },
   });
 
   // حذف الدفعة: بسبب مكتوب إلزامي، والسجل بيحفظ الدفعة كاملة.
@@ -534,14 +539,40 @@ export default function OfferDetailPage() {
                       <div className="t-def-item">
                         <span className="t-def-label">إلغاء الاعتماد</span>
                         <span className="t-def-value">
-                          <button
-                            type="button"
-                            className="t-btn t-btn-sm"
-                            disabled={o.payments.length > 0 || unapprove.isPending}
-                            onClick={() => unapprove.mutate()}
-                          >
-                            {unapprove.isPending ? 'جارٍ الإلغاء…' : 'إلغاء الاعتماد'}
-                          </button>
+                          {confirmUnapprove ? (
+                            <span className="t-stack" style={{ gap: 'var(--space-2)' }}>
+                              <span className="t-hint">
+                                إلغاء الاعتماد بيرجّع العرض «مُرسل» ويشيل التعميد من التقارير. متأكد؟
+                              </span>
+                              <span style={{ display: 'flex', gap: 'var(--space-2)' }}>
+                                <button
+                                  type="button"
+                                  className="t-btn t-btn-danger t-btn-sm"
+                                  disabled={unapprove.isPending}
+                                  onClick={() => unapprove.mutate()}
+                                >
+                                  {unapprove.isPending ? 'جارٍ الإلغاء…' : 'تأكيد إلغاء الاعتماد'}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="t-btn t-btn-ghost t-btn-sm"
+                                  disabled={unapprove.isPending}
+                                  onClick={() => setConfirmUnapprove(false)}
+                                >
+                                  رجوع
+                                </button>
+                              </span>
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="t-btn t-btn-sm"
+                              disabled={o.payments.length > 0 || unapprove.isPending}
+                              onClick={() => setConfirmUnapprove(true)}
+                            >
+                              إلغاء الاعتماد
+                            </button>
+                          )}
                           {o.payments.length > 0 && (
                             <span className="t-hint">غير متاح: توجد دفعات مسجّلة على العرض. احذف الدفعات أولًا.</span>
                           )}
@@ -759,11 +790,17 @@ export default function OfferDetailPage() {
                                 onClick={() => {
                                   setDeletePaymentId(null);
                                   setDeleteReason('');
+                                  deletePayment.reset();
                                 }}
                               >
                                 إلغاء
                               </button>
                             </div>
+                            {deletePayment.isError && (
+                              <span className="t-error" role="alert">
+                                {errorMessage(deletePayment.error)}
+                              </span>
+                            )}
                           </div>
                         ) : (
                           <button
