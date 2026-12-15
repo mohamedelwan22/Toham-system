@@ -1381,6 +1381,47 @@
   .t-table td.t-cell-hide-phone {
     display: none;
   }
+
+  /* قايمة مش كارت لكل صف: سطر مضغوط لكل شهر، الشهر يمين والرقم جنبه. */
+  .t-table.t-table-flat tbody tr {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding-block: var(--space-2);
+    border: 0;
+    border-block-end: 1px solid var(--border);
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .t-table.t-table-flat tbody tr + tr {
+    margin-block-start: 0;
+  }
+
+  .t-table.t-table-flat tbody tr:last-child {
+    border-block-end: 0;
+  }
+
+  .t-table.t-table-flat td {
+    padding: 0;
+    font-size: var(--text-15);
+  }
+
+  .t-table.t-table-flat td.t-cell-muted {
+    display: none;
+  }
+
+  /* صف فيه أكتر من رقم عريان: كل قيمة بتاخد عنوان عمودها من data-label،
+     فالكارت بيقول الرقم ده إيه بدل ما يرميه لوحده. */
+  .t-table.t-table-labelled td[data-label]:not(.t-cell-name):not(.t-cell-status):not(.t-cell-actions)::before {
+    content: attr(data-label);
+    display: inline;
+    margin-inline-end: var(--space-1);
+    color: var(--text-faint);
+    font-size: var(--text-13);
+    font-weight: var(--weight-normal);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
