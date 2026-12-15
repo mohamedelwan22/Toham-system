@@ -19,9 +19,15 @@ export const formatMoney = (value: string | number): string => {
   }).format(amount);
 };
 
-/** A whole number with grouping and no decimals: counts, percentages. */
-export const formatCount = (value: string | number): string =>
-  new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Number(value));
+/**
+ * A whole number with grouping and no decimals: counts, percentages.
+ * Anything that is not a finite number reads as 0, so a missing or unexpected
+ * field can never print "NaN" in a card.
+ */
+export const formatCount = (value: string | number | null | undefined): string => {
+  const n = Number(value);
+  return new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 }).format(Number.isFinite(n) ? n : 0);
+};
 
 /**
  * dd/MM/yyyy with Latin digits. A date-only string ("2026-12-14") is read as a
