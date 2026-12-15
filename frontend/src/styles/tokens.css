@@ -219,7 +219,6 @@ td {
 .field input:focus,
 .field select:focus,
 .field textarea:focus {
-  outline: none;
   border-color: var(--brand);
   box-shadow: 0 0 0 3px rgba(198, 0, 0, 0.12);
 }
