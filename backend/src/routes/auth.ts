@@ -5,6 +5,7 @@ import prisma from '../lib/prisma';
 import { signToken } from '../lib/jwt';
 import { requireAuth } from '../middleware/auth';
 import { loginRateLimit } from '../middleware/rateLimit';
+import { audit } from '../lib/audit';
 
 const router = Router();
 
@@ -50,6 +51,7 @@ router.post('/login', loginRateLimit, async (req, res) => {
       user: {
         id: user.id,
         name: user.name,
+        username: user.username,
         role: user.role,
         repId: user.rep?.id ?? null,
       },
@@ -68,6 +70,14 @@ router.post('/password', requireAuth, async (req, res) => {
     .object({
       currentPassword: z.string().min(1, 'كلمة المرور الحالية مطلوبة'),
       newPassword: z.string().min(8, 'كلمة المرور الجديدة لازم ٨ أحرف على الأقل'),
+      // اسم المستخدم يتغيّر مع كلمة المرور في نفس الفورم (قرار المستخدم).
+      newUsername: z
+        .string()
+        .trim()
+        .min(3, 'اسم المستخدم لازم ٣ حروف على الأقل')
+        .max(32, 'اسم المستخدم أطول من المسموح')
+        .regex(/^[A-Za-z0-9._-]+$/, 'اسم المستخدم بحروف إنجليزية وأرقام فقط')
+        .optional(),
     })
     .safeParse(req.body);
   if (!parsed.success) {
@@ -87,12 +97,43 @@ router.post('/password', requireAuth, async (req, res) => {
     return;
   }
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { passwordHash: await bcrypt.hash(parsed.data.newPassword, 10) },
+  const nextUsername = parsed.data.newUsername?.trim();
+  if (nextUsername && nextUsername !== user.username) {
+    const taken = await prisma.user.findUnique({ where: { username: nextUsername } });
+    if (taken) {
+      res.status(409).json({
+        success: false,
+        error: 'اسم المستخدم محجوز لحساب تاني',
+        field: 'newUsername',
+      });
+      return;
+    }
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const saved = await tx.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash: await bcrypt.hash(parsed.data.newPassword, 10),
+        ...(nextUsername && nextUsername !== user.username ? { username: nextUsername } : {}),
+      },
+    });
+    await audit({
+      tx,
+      userId: user.id,
+      action: 'update',
+      entity: 'user',
+      entityId: user.id,
+      oldValue: { username: user.username },
+      newValue: {
+        username: saved.username,
+        passwordChanged: true,
+      },
+    });
+    return saved;
   });
 
-  res.json({ success: true, data: { id: user.id } });
+  res.json({ success: true, data: { id: updated.id, username: updated.username } });
 });
 
 router.get('/me', requireAuth, async (req, res) => {
@@ -102,6 +143,10 @@ router.get('/me', requireAuth, async (req, res) => {
     data: {
       userId: auth.userId,
       name: auth.name,
+      username: (await prisma.user.findUnique({
+        where: { id: auth.userId },
+        select: { username: true },
+      }))?.username ?? null,
       role: auth.role,
       repId: auth.repId,
     },
