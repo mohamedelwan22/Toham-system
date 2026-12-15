@@ -11,7 +11,7 @@ import '../../styles/toham.css';
  * والباقي قواعد يعمل بها النظام ويجب أن يعرفها من يديره.
  */
 export default function AdminSettingsPage(): JSX.Element {
-  const { user } = useAuth();
+  const { user, refresh } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newUsername, setNewUsername] = useState(user?.username ?? '');
@@ -19,20 +19,23 @@ export default function AdminSettingsPage(): JSX.Element {
   const [saved, setSaved] = useState(false);
 
   const changePassword = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (requestedUsername: string) => {
       await api.post('/auth/password', {
         currentPassword,
         newPassword,
-        ...(newUsername.trim() && newUsername.trim() !== user?.username
-          ? { newUsername: newUsername.trim() }
+        ...(requestedUsername.trim() && requestedUsername.trim() !== user?.username
+          ? { newUsername: requestedUsername.trim() }
           : {}),
       });
     },
-    onSuccess: () => {
+    onSuccess: async (_data, requestedUsername) => {
       setSaved(true);
       setError(null);
       setCurrentPassword('');
       setNewPassword('');
+      // الاسم الجديد لازم يبان في كارت «حسابي» فورًا، مش بعد خروج ودخول.
+      await refresh();
+      setNewUsername(requestedUsername);
     },
     onError: (mutationError) => {
       setSaved(false);
@@ -83,7 +86,7 @@ export default function AdminSettingsPage(): JSX.Element {
             return;
           }
           setError(null);
-          changePassword.mutate();
+          changePassword.mutate(newUsername);
         }}
       >
         <div className="t-card-head">
