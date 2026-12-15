@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { Prisma } from '@prisma/client';
+import { signToken, verifyToken, TokenPayload } from '../lib/jwt';
 
 const SALT_ROUNDS = 10;
 
@@ -14,33 +14,18 @@ export async function comparePassword(
   return bcrypt.compare(candidate, hash);
 }
 
-export function generateToken(payload: {
-  userId: string;
-  role: 'admin' | 'rep';
-  repId: string | null;
-  name: string;
-}): string {
-  const secret = process.env.JWT_SECRET ?? 'dev-secret';
-  const jwt = require('jsonwebtoken');
-  return jwt.sign(payload, secret, { expiresIn: '12h' });
+/**
+ * التوقيع والتحقق بيمروا على `lib/jwt` عشان يبقى فيه مصدر واحد للسر وشرط
+ * الإقلاع. الملف ده كان فيه نسخة تانية من السر الافتراضي، فأي حد يستورده
+ * كان بيلف على شرط `jwt.ts`.
+ */
+export function generateToken(payload: TokenPayload): string {
+  return signToken(payload);
 }
 
-export function verifyToken(token: string): {
-  userId: string;
-  role: 'admin' | 'rep';
-  repId: string | null;
-  name: string;
-} | null {
+export function verifyTokenOrNull(token: string): TokenPayload | null {
   try {
-    const secret = process.env.JWT_SECRET ?? 'dev-secret';
-    const jwt = require('jsonwebtoken');
-    const decoded: any = jwt.verify(token, secret);
-    return {
-      userId: decoded.userId,
-      role: decoded.role,
-      repId: decoded.repId,
-      name: decoded.name,
-    };
+    return verifyToken(token);
   } catch {
     return null;
   }
