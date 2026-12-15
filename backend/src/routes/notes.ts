@@ -88,6 +88,14 @@ router.post('/', saudiPhone, async (req, res) => {
     },
   });
 
+  await audit({
+    userId: auth.userId,
+    action: 'create',
+    entity: 'note',
+    entityId: note.id,
+    newValue: { clientName: note.clientName, reminderDate: note.reminderDate },
+  });
+
   res.status(201).json({ success: true, data: note });
 });
 
@@ -176,6 +184,14 @@ router.patch('/:id/done', async (req, res) => {
     where: { id: note.id },
     data: { status: 'done' },
   });
+  await audit({
+    userId: auth.userId,
+    action: 'done',
+    entity: 'note',
+    entityId: note.id,
+    oldValue: { status: note.status },
+    newValue: { status: updated.status },
+  });
   res.json({ success: true, data: updated });
 });
 
@@ -195,6 +211,13 @@ router.delete('/:id', async (req, res) => {
   }
   await prisma.note.delete({
     where: { id: note.id },
+  });
+  await audit({
+    userId: auth.userId,
+    action: 'delete',
+    entity: 'note',
+    entityId: note.id,
+    oldValue: { clientName: note.clientName },
   });
   res.json({ success: true, data: { id: note.id } });
 });

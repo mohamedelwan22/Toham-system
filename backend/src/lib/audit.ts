@@ -1,6 +1,12 @@
+import { Prisma } from '@prisma/client';
 import prisma from './prisma';
 
+/**
+ * `tx` اختياري: السجل يتكتب جوّه نفس المعاملة اللي عدّلت البيانات، فما يبقاش
+ * فيه تغيير بلا أثر لو الكتابة وقعت بعد المعاملة.
+ */
 export async function audit(params: {
+  tx?: Prisma.TransactionClient;
   userId: string;
   action: string;
   entity: string;
@@ -8,7 +14,8 @@ export async function audit(params: {
   oldValue?: unknown;
   newValue?: unknown;
 }): Promise<void> {
-  await prisma.auditLog.create({
+  const client = params.tx ?? prisma;
+  await client.auditLog.create({
     data: {
       userId: params.userId,
       action: params.action,

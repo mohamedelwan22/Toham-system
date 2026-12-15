@@ -371,6 +371,14 @@ router.delete('/:id', async (req, res) => {
   // leadId is a nullable FK on Opportunity: deleting the opportunity keeps the lead
   await prisma.opportunity.delete({ where: { id: opportunity.id } });
 
+  await audit({
+    userId: auth.userId,
+    action: 'delete',
+    entity: 'opportunity',
+    entityId: opportunity.id,
+    oldValue: { name: opportunity.name, status: opportunity.status },
+  });
+
   res.json({ success: true, data: { id: opportunity.id } });
 });
 
