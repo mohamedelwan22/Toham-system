@@ -89,13 +89,20 @@ router.get('/full.xlsx', async (req, res) => {
   const range = dateRange(filters);
   const repScope = filters.repId ? { repId: filters.repId } : {};
 
+  // حد واضح للتصدير الكامل: الملف ما يحمّلش الداتابيز كلها في الذاكرة،
+  // ولو اتقطع بيقول ده في شيت «ملاحظة» بدل ما يسيب المستخدم فاضي.
+  const FULL_EXPORT_LIMIT = 20000;
+  const take = FULL_EXPORT_LIMIT + 1;
+
   const [opportunities, offers, approvals, payments, notes] = await Promise.all([
     prisma.opportunity.findMany({
+      take,
       where: { ...repScope, ...(range ? { visitDate: range } : {}) },
       orderBy: { visitDate: 'desc' },
       include: { district: { select: { name: true, city: true } }, rep: { select: { name: true } } },
     }),
     prisma.offer.findMany({
+      take,
       where: {
         ...(filters.repId ? { lead: { repId: filters.repId } } : {}),
         ...(range ? { offerDate: range } : {}),
@@ -113,6 +120,7 @@ router.get('/full.xlsx', async (req, res) => {
       },
     }),
     prisma.approval.findMany({
+      take,
       where: {
         ...(filters.repId ? { offer: { lead: { repId: filters.repId } } } : {}),
         ...(range ? { approvedAt: range } : {}),
@@ -129,6 +137,7 @@ router.get('/full.xlsx', async (req, res) => {
       },
     }),
     prisma.payment.findMany({
+      take,
       where: {
         ...(filters.repId ? { offer: { lead: { repId: filters.repId } } } : {}),
         ...(range ? { date: range } : {}),
@@ -141,6 +150,7 @@ router.get('/full.xlsx', async (req, res) => {
       },
     }),
     prisma.note.findMany({
+      take,
       where: {
         ...(filters.repId ? { creator: { rep: { id: filters.repId } } } : {}),
         ...(range ? { reminderDate: range } : {}),
@@ -274,6 +284,26 @@ router.get('/full.xlsx', async (req, res) => {
     }))
   );
 
+  for (const list of [opportunities, offers, approvals, payments, notes]) {
+    if (list.length > FULL_EXPORT_LIMIT) list.length = FULL_EXPORT_LIMIT;
+  }
+
+  const truncatedSheets = [
+    opportunities.length > FULL_EXPORT_LIMIT ? 'الفرص' : null,
+    offers.length > FULL_EXPORT_LIMIT ? 'العروض' : null,
+    approvals.length > FULL_EXPORT_LIMIT ? 'التعميدات' : null,
+    payments.length > FULL_EXPORT_LIMIT ? 'الدفعات' : null,
+    notes.length > FULL_EXPORT_LIMIT ? 'التذاكر' : null,
+  ].filter(Boolean);
+  if (truncatedSheets.length > 0) {
+    const noteSheetExtra = workbook.addWorksheet('ملاحظة');
+    noteSheetExtra.addRow(['الملف مقطوع']);
+    noteSheetExtra.addRow([
+      `الشيتات دي فيها أكتر من ${FULL_EXPORT_LIMIT} صف واتقصّت: ${truncatedSheets.join('، ')}.`,
+    ]);
+    noteSheetExtra.addRow(['ضيّق الفترة أو المندوب عشان تشوف الباقي.']);
+  }
+
   res.setHeader(
     'Content-Type',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -350,12 +380,17 @@ router.get('/audit.xlsx', async (req, res) => {
       : {}),
   };
 
+  // سقف واضح: بنقرا صف زيادة عشان نعرف إن فيه اللي اتقطع، والملف بيقول
+  // ده في آخره بدل ما يسيب المستخدم فاكر إنه شاف كل حاجة.
+  const AUDIT_EXPORT_LIMIT = 5000;
   const rows = await prisma.auditLog.findMany({
     where,
     orderBy: { at: 'desc' },
-    take: 5000,
+    take: AUDIT_EXPORT_LIMIT + 1,
     include: { user: { select: { name: true, role: true } } },
   });
+  const truncated = rows.length > AUDIT_EXPORT_LIMIT;
+  if (truncated) rows.length = AUDIT_EXPORT_LIMIT;
 
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'TOHAM SAFETY';
@@ -381,6 +416,17 @@ router.get('/audit.xlsx', async (req, res) => {
       after: readableValue(row.newValue),
     }))
   );
+  if (truncated) {
+    sheet.addRow({
+      at: new Date(),
+      user: 'ملاحظة',
+      role: '',
+      action: 'الملف مقطوع',
+      entity: '',
+      before: '',
+      after: `الملف بيحتوي أول ${AUDIT_EXPORT_LIMIT} حركة فقط. ضيّق الفترة أو الفلاتر عشان تشوف الباقي.`,
+    });
+  }
 
   res.setHeader(
     'Content-Type',
