@@ -64,8 +64,9 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   approvedAmount: 'المبلغ المعتمد',
   installmentsCount: 'الأقساط',
   reason: 'السبب',
+  rejectionCategory: 'تصنيف السبب',
   username: 'اسم المستخدم',
-  passwordChanged: 'كلمة المرور اتغيرت',
+  passwordChanged: 'تم تغيير كلمة المرور',
   city: 'المدينة',
   phone: 'الجوال',
   requiredAction: 'المطلوب',
@@ -77,6 +78,16 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   seq: 'التسلسل',
   date: 'التاريخ',
   method: 'طريقة التحصيل',
+  followups: 'المتابعات',
+  opportunityReturned: 'رجعت لقائمة الفرص',
+  note: 'ملاحظة',
+  approvedAt: 'تاريخ الاعتماد',
+  scheduledFor: 'موعد الإرسال',
+  role: 'الدور',
+  district: 'الحي',
+  targetAmount: 'المستهدف',
+  visits: 'الزيارات',
+  offers: 'العروض',
 };
 
 const AUDIT_VALUE_LABELS: Record<string, string> = {
@@ -94,31 +105,63 @@ const AUDIT_VALUE_LABELS: Record<string, string> = {
   late: 'متأخرة',
   admin: 'مدير',
   rep: 'مندوب',
+  price_over_budget: 'السعر أعلى من الميزانية',
+  other_resource: 'مصدر آخر',
+  project_delayed: 'المشروع متأخر',
+  specs_mismatch: 'المواصفات مختلفة',
 };
 
 /** JSON المخزَّن في السجل بيتحول جملة عربية: «الحالة: فرصة»، مش أقواس ومفاتيح. */
-function auditDetailText(raw: string | null): string {
-  if (!raw) return '';
+function auditValueText(value: unknown): string {
+  if (typeof value === 'boolean') return value ? 'نعم' : 'لا';
+  if (typeof value === 'string') return AUDIT_VALUE_LABELS[value] ?? value;
+  return String(value);
+}
+
+function auditPairs(raw: string | null): Map<string, unknown> | null {
+  if (!raw) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch {
+    return null;
+  }
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  return new Map(Object.entries(parsed as Record<string, unknown>));
+}
+
+/**
+ * الحركة بتتقرأ سطر واحد: الحقل اللي اتغيّر بيتكتب «من القديم إلى الجديد»،
+ * والحقل اللي ظهر في ناحية واحدة بس بيتكتب بقيمته. القديم مابيتشالش.
+ */
+function auditDetailText(raw: string | null, after: string | null = null): string {
+  const before = auditPairs(raw);
+  const next = auditPairs(after);
+  if (!before && !next) {
+    if (!raw) return '';
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed === null || typeof parsed !== 'object') return String(parsed);
+    } catch {
+      return String(raw);
+    }
     return String(raw);
   }
-  if (parsed === null || typeof parsed !== 'object') return String(parsed);
+  const keys = new Set([...(before?.keys() ?? []), ...(next?.keys() ?? [])]);
   const parts: string[] = [];
-  for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
-    if (value === null || value === undefined) continue;
+  for (const key of keys) {
     const label = AUDIT_FIELD_LABELS[key] ?? key;
-    const text =
-      typeof value === 'boolean'
-        ? value
-          ? 'نعم'
-          : 'لا'
-        : typeof value === 'string'
-          ? (AUDIT_VALUE_LABELS[value] ?? value)
-          : String(value);
-    parts.push(`${label}: ${text}`);
+    const oldValue = before?.get(key);
+    const newValue = next?.get(key);
+    const hasOld = oldValue !== null && oldValue !== undefined;
+    const hasNew = newValue !== null && newValue !== undefined;
+    if (hasOld && hasNew && String(oldValue) !== String(newValue)) {
+      parts.push(`${label}: ${auditValueText(oldValue)} ← ${auditValueText(newValue)}`);
+    } else if (hasNew) {
+      parts.push(`${label}: ${auditValueText(newValue)}`);
+    } else if (hasOld) {
+      parts.push(`${label}: ${auditValueText(oldValue)}`);
+    }
   }
   return parts.join(' · ');
 }
@@ -637,7 +680,7 @@ router.get('/:id', async (req, res) => {
       type: 'audit',
       at: log.at.toISOString(),
       title: AUDIT_ACTION_LABELS[log.action] ?? log.action,
-      detail: auditDetailText(log.newValue) || auditDetailText(log.oldValue),
+      detail: auditDetailText(log.oldValue, log.newValue),
       amount: null,
       status: null,
       by: log.user.name,
