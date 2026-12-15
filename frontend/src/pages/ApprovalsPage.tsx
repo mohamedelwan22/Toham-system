@@ -126,6 +126,7 @@ export default function ApprovalsPage() {
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftAmount, setDraftAmount] = useState('');
+  const [draftReason, setDraftReason] = useState('');
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -150,11 +151,15 @@ export default function ApprovalsPage() {
   });
 
   const editAmount = useMutation({
-    mutationFn: async (input: { offerId: string; approvedAmount: string }) =>
-      api.patch(`/offers/${input.offerId}/approval`, { approvedAmount: input.approvedAmount }),
+    mutationFn: async (input: { offerId: string; approvedAmount: string; reason: string }) =>
+      api.patch(`/offers/${input.offerId}/approval`, {
+        approvedAmount: input.approvedAmount,
+        reason: input.reason,
+      }),
     onSuccess: () => {
       setEditingId(null);
       setDraftAmount('');
+      setDraftReason('');
       queryClient.invalidateQueries({ queryKey: ['approvals'] });
       queryClient.invalidateQueries({ queryKey: ['offers'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
@@ -355,12 +360,24 @@ export default function ApprovalsPage() {
                                 aria-label={`المبلغ المعتمد لـ${row.opportunityName ?? row.clientName}`}
                                 style={{ maxWidth: 130 }}
                               />
+                              <input
+                                className="t-input"
+                                value={draftReason}
+                                onChange={(event) => setDraftReason(event.target.value)}
+                                placeholder="سبب التعديل (إلزامي)"
+                                aria-label={`سبب تعديل المبلغ المعتمد لـ${row.opportunityName ?? row.clientName}`}
+                                style={{ maxWidth: 200 }}
+                              />
                               <button
                                 type="button"
                                 className="t-btn t-btn-accent t-btn-sm"
-                                disabled={editAmount.isPending}
+                                disabled={editAmount.isPending || draftReason.trim().length < 3}
                                 onClick={() =>
-                                  editAmount.mutate({ offerId: row.offerId, approvedAmount: draftAmount })
+                                  editAmount.mutate({
+                                    offerId: row.offerId,
+                                    approvedAmount: draftAmount,
+                                    reason: draftReason.trim(),
+                                  })
                                 }
                               >
                                 حفظ
@@ -400,6 +417,7 @@ export default function ApprovalsPage() {
                               onClick={() => {
                                 setEditingId(row.id);
                                 setDraftAmount(String(row.approvedAmount));
+                                setDraftReason('');
                               }}
                             >
                               تعديل المبلغ
