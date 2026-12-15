@@ -1,4 +1,5 @@
-import 'dotenv/config';
+// لازم أول import: بيحمّل .env من روت الريبو قبل أي ملف يقرا منه.
+import './lib/env';
 // لازم قبل أي Router عشان يلف كل الـhandlers.
 import './lib/asyncErrors';
 import express from 'express';
