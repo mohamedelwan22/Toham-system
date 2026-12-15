@@ -1508,3 +1508,14 @@ nav.t-hint a::after,
     animation: none;
   }
 }
+
+/* ------------------------------------------------------------------ pager */
+
+/* شريط ترقيم بسيط تحت القوائم: زرين وحالة الصفحة، بنفس هوية الأزرار. */
+.t-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+}
