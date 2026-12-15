@@ -224,13 +224,13 @@ export default function AdminOffersPage(): JSX.Element {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>العرض</th>
-                  <th>العميل</th>
-                  <th>المندوب</th>
-                  <th>المبلغ</th>
-                  <th>الحالة</th>
-                  <th>التاريخ</th>
-                  <th>إجراءات</th>
+                  <th scope="col">العرض</th>
+                  <th scope="col">العميل</th>
+                  <th scope="col">المندوب</th>
+                  <th scope="col">المبلغ</th>
+                  <th scope="col">الحالة</th>
+                  <th scope="col">التاريخ</th>
+                  <th scope="col">إجراءات</th>
                 </tr>
               </thead>
               <tbody>

@@ -209,15 +209,15 @@ export default function AdminDashboardPage(): JSX.Element {
             <table className="t-table t-table-labelled">
               <thead>
                 <tr>
-                  <th>المندوب</th>
-                  <th>الحالة</th>
-                  <th>المستهدف</th>
-                  <th>منجز الشهر</th>
-                  <th>التحقيق</th>
-                  <th>معتمد</th>
-                  <th>محصّل</th>
-                  <th>اليوم</th>
-                  <th>إجراءات</th>
+                  <th scope="col">المندوب</th>
+                  <th scope="col">الحالة</th>
+                  <th scope="col">المستهدف</th>
+                  <th scope="col">منجز الشهر</th>
+                  <th scope="col">التحقيق</th>
+                  <th scope="col">معتمد</th>
+                  <th scope="col">محصّل</th>
+                  <th scope="col">اليوم</th>
+                  <th scope="col">إجراءات</th>
                 </tr>
               </thead>
               <tbody>
@@ -277,12 +277,12 @@ export default function AdminDashboardPage(): JSX.Element {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>العميل</th>
-                  <th>الفرصة</th>
-                  <th>الحي</th>
-                  <th>الحالة</th>
-                  <th>آخر إجراء</th>
-                  <th>المطلوب</th>
+                  <th scope="col">العميل</th>
+                  <th scope="col">الفرصة</th>
+                  <th scope="col">الحي</th>
+                  <th scope="col">الحالة</th>
+                  <th scope="col">آخر إجراء</th>
+                  <th scope="col">المطلوب</th>
                 </tr>
               </thead>
               <tbody>

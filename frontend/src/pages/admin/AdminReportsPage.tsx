@@ -184,10 +184,10 @@ export default function AdminReportsPage(): JSX.Element {
             <table className="t-table t-table-flat">
               <thead>
                 <tr>
-                  <th>الشهر</th>
-                  <th>المعتمد</th>
-                  <th>الاتجاه</th>
-                  <th>التغيّر</th>
+                  <th scope="col">الشهر</th>
+                  <th scope="col">المعتمد</th>
+                  <th scope="col">الاتجاه</th>
+                  <th scope="col">التغيّر</th>
                 </tr>
               </thead>
               <tbody>
@@ -265,13 +265,13 @@ export default function AdminReportsPage(): JSX.Element {
             <table className="t-table t-table-labelled">
               <thead>
                 <tr>
-                  <th>المندوب</th>
-                  <th>المستهدف</th>
-                  <th>منجز الشهر</th>
-                  <th>التحقيق</th>
-                  <th>معتمد (كل الفترات)</th>
-                  <th>محصّل</th>
-                  <th>فرص / عروض</th>
+                  <th scope="col">المندوب</th>
+                  <th scope="col">المستهدف</th>
+                  <th scope="col">منجز الشهر</th>
+                  <th scope="col">التحقيق</th>
+                  <th scope="col">معتمد (كل الفترات)</th>
+                  <th scope="col">محصّل</th>
+                  <th scope="col">فرص / عروض</th>
                 </tr>
               </thead>
               <tbody>

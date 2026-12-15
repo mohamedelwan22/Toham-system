@@ -621,14 +621,14 @@ export default function AdminRepsPage(): JSX.Element {
             <table className="t-table t-table-labelled">
               <thead>
                 <tr>
-                  <th>المندوب</th>
-                  <th>الجوال</th>
-                  <th>الحالة</th>
-                  <th>الأحياء والفرص</th>
-                  <th>العروض</th>
-                  <th>المعتمد</th>
-                  <th>مستهدف الشهر</th>
-                  <th>إجراءات</th>
+                  <th scope="col">المندوب</th>
+                  <th scope="col">الجوال</th>
+                  <th scope="col">الحالة</th>
+                  <th scope="col">الأحياء والفرص</th>
+                  <th scope="col">العروض</th>
+                  <th scope="col">المعتمد</th>
+                  <th scope="col">مستهدف الشهر</th>
+                  <th scope="col">إجراءات</th>
                 </tr>
               </thead>
               <tbody>

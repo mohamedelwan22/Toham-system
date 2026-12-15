@@ -398,10 +398,10 @@ export default function AdminRepDetailPage(): JSX.Element {
             <table className="t-table t-table-labelled">
               <thead>
                 <tr>
-                  <th>الحي</th>
-                  <th>المدينة</th>
-                  <th>الحالة</th>
-                  <th>الفرص</th>
+                  <th scope="col">الحي</th>
+                  <th scope="col">المدينة</th>
+                  <th scope="col">الحالة</th>
+                  <th scope="col">الفرص</th>
                 </tr>
               </thead>
               <tbody>
@@ -446,11 +446,11 @@ export default function AdminRepDetailPage(): JSX.Element {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>العميل</th>
-                  <th>المطلوب</th>
-                  <th>التاريخ</th>
-                  <th>الحالة</th>
-                  <th>العرض</th>
+                  <th scope="col">العميل</th>
+                  <th scope="col">المطلوب</th>
+                  <th scope="col">التاريخ</th>
+                  <th scope="col">الحالة</th>
+                  <th scope="col">العرض</th>
                 </tr>
               </thead>
               <tbody>
@@ -517,12 +517,12 @@ export default function AdminRepDetailPage(): JSX.Element {
             <table className="t-table t-table-labelled">
               <thead>
                 <tr>
-                  <th>النوع</th>
-                  <th>الحركة</th>
-                  <th>التفاصيل</th>
-                  <th>المبلغ</th>
-                  <th>بواسطة</th>
-                  <th>الوقت</th>
+                  <th scope="col">النوع</th>
+                  <th scope="col">الحركة</th>
+                  <th scope="col">التفاصيل</th>
+                  <th scope="col">المبلغ</th>
+                  <th scope="col">بواسطة</th>
+                  <th scope="col">الوقت</th>
                 </tr>
               </thead>
               <tbody>
