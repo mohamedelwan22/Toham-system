@@ -38,10 +38,14 @@ const FOCUSABLE =
 // its own label instead of a hardcoded one. Child routes (/offers/:id) resolve
 // to their section.
 function sectionLabel(pathname: string, nav: Array<{ to: string; label: string }>): string {
-  const match = nav.find((item) =>
-    item.to === '/' ? pathname === '/' : pathname === item.to || pathname.startsWith(`${item.to}/`)
-  );
-  return match?.label ?? nav[0]?.label ?? 'لوحة التحكم';
+  // Exact match first, then the longest section prefix: /admin/reps belongs to
+  // المناديب, not to /admin which is only a prefix of every admin screen.
+  const exact = nav.find((item) => item.to === pathname);
+  if (exact) return exact.label;
+  const parent = nav
+    .filter((item) => item.to !== '/' && pathname.startsWith(`${item.to}/`))
+    .sort((a, b) => b.to.length - a.to.length)[0];
+  return parent?.label ?? nav[0]?.label ?? 'لوحة التحكم';
 }
 
 const TODAY = new Intl.DateTimeFormat('ar-SA', {
@@ -165,7 +169,7 @@ export default function Layout(): JSX.Element {
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.to === '/'}
+              end={item.to === '/' || item.to === '/admin'}
               className={({ isActive }) => (isActive ? 'active' : '')}
               onClick={closeNav}
             >
