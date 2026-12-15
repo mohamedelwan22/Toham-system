@@ -5,6 +5,7 @@ import { requireAuth } from '../middleware/auth';
 import { appToday, storedDay } from '../lib/day';
 import { reminderInstant, reminderState } from '../lib/districtReminder';
 import { clockInZone } from '../lib/day';
+import { audit } from '../lib/audit';
 
 const router = Router();
 router.use(requireAuth);
@@ -147,6 +148,14 @@ router.post('/', async (req, res) => {
 
   await saveVisitReminder(district.id, district.plannedVisitDate);
 
+  await audit({
+    userId: auth.userId,
+    action: 'create',
+    entity: 'district',
+    entityId: district.id,
+    newValue: { name: district.name, city: district.city, repId: district.repId },
+  });
+
   res.status(201).json({ success: true, data: district });
 });
 
@@ -180,6 +189,15 @@ router.patch('/:id/plan', async (req, res) => {
   });
 
   await saveVisitReminder(updated.id, updated.plannedVisitDate);
+
+  await audit({
+    userId: auth.userId,
+    action: 'plan',
+    entity: 'district',
+    entityId: updated.id,
+    oldValue: { plannedVisitDate: district.plannedVisitDate },
+    newValue: { plannedVisitDate: updated.plannedVisitDate },
+  });
 
   res.json({ success: true, data: updated });
 });
@@ -242,6 +260,15 @@ router.patch('/:id', async (req, res) => {
     await saveVisitReminder(updated.id, updated.plannedVisitDate);
   }
 
+  await audit({
+    userId: auth.userId,
+    action: 'update',
+    entity: 'district',
+    entityId: updated.id,
+    oldValue: { name: district.name, city: district.city, targetDate: district.targetDate },
+    newValue: data,
+  });
+
   res.json({ success: true, data: updated });
 });
 
@@ -267,6 +294,15 @@ router.patch('/:id/reminder/done', async (req, res) => {
   const updated = await prisma.districtReminder.update({
     where: { districtId: district.id },
     data: { doneAt: new Date() },
+  });
+
+  await audit({
+    userId: auth.userId,
+    action: 'reminder_done',
+    entity: 'district',
+    entityId: district.id,
+    oldValue: { doneAt: reminder.doneAt },
+    newValue: { doneAt: updated.doneAt },
   });
 
   res.json({ success: true, data: updated });
@@ -295,6 +331,14 @@ router.delete('/:id', async (req, res) => {
   }
 
   await prisma.district.delete({ where: { id: district.id } });
+
+  await audit({
+    userId: auth.userId,
+    action: 'delete',
+    entity: 'district',
+    entityId: district.id,
+    oldValue: { name: district.name, city: district.city },
+  });
 
   res.json({ success: true, data: { id: district.id } });
 });
