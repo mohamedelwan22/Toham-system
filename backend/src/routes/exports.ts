@@ -335,11 +335,19 @@ router.get('/audit.xlsx', async (req, res) => {
   const action = typeof req.query.action === 'string' ? req.query.action : undefined;
   const range = dateRange(filters);
 
+  // audit_log.userId معرّف مستخدم (users.id) مش معرّف مندوب (reps.id)،
+  // فالفلتر بيحوّل الأول قبل ما يقارن.
+  const repUserId = filters.repId
+    ? (await prisma.rep.findUnique({ where: { id: filters.repId }, select: { userId: true } }))?.userId
+    : null;
+
   const where: Prisma.AuditLogWhereInput = {
     ...(entity ? { entity } : {}),
     ...(action ? { action } : {}),
     ...(range ? { at: range } : {}),
-    ...(filters.repId ? { OR: [{ userId: filters.repId }, { entityId: filters.repId }] } : {}),
+    ...(filters.repId
+      ? { OR: [{ userId: repUserId ?? '__none__' }, { entityId: filters.repId }] }
+      : {}),
   };
 
   const rows = await prisma.auditLog.findMany({

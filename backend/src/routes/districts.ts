@@ -46,11 +46,15 @@ router.get('/', async (req, res) => {
   const now = new Date();
   const today = appToday(now);
   const planned = districts.filter((d) => d.plannedVisitDate !== null);
+  // المقارنة على الأزواج (حي + يوم) مش على قائمتين منفصلتين: الضرب التقاطعي
+  // كان بيعلّم تذكير حي أ «منجز» بسبب زيارة في حي ب في نفس اليوم.
   const recorded = planned.length
     ? await prisma.opportunity.findMany({
         where: {
-          districtId: { in: planned.map((d) => d.id) },
-          visitDate: { in: planned.map((d) => d.plannedVisitDate as Date) },
+          OR: planned.map((d) => ({
+            districtId: d.id,
+            visitDate: d.plannedVisitDate as Date,
+          })),
         },
         select: { districtId: true, visitDate: true },
       })
@@ -60,15 +64,23 @@ router.get('/', async (req, res) => {
   // A district planned before this reminder existed, or seeded straight into
   // the table, has no reminder row yet. The planned date is what schedules it,
   // so the read fills the gap instead of showing the row without a reminder.
-  for (const district of planned) {
-    if (district.reminder || !district.plannedVisitDate) continue;
-    const scheduledFor = reminderInstant(storedDay(district.plannedVisitDate));
-    await prisma.districtReminder.upsert({
-      where: { districtId: district.id },
-      create: { districtId: district.id, scheduledFor },
-      update: {},
+  const missing = planned.filter((d) => !d.reminder && d.plannedVisitDate);
+  if (missing.length > 0) {
+    // قراءة على GET ما تعملش كتابة في لوب (N+1): كتابة واحدة، والتكرار
+    // بيتجاهله الفهرس الفريد على districtId.
+    await prisma.districtReminder.createMany({
+      data: missing.map((d) => ({
+        districtId: d.id,
+        scheduledFor: reminderInstant(storedDay(d.plannedVisitDate as Date)),
+      })),
+      skipDuplicates: true,
     });
-    district.reminder = { scheduledFor, doneAt: null };
+    for (const district of missing) {
+      district.reminder = {
+        scheduledFor: reminderInstant(storedDay(district.plannedVisitDate as Date)),
+        doneAt: null,
+      };
+    }
   }
 
   res.json({

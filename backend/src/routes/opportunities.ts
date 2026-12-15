@@ -327,9 +327,28 @@ router.patch('/:id/status', async (req, res) => {
     return;
   }
 
+  // «مرفوضة» بإيد المندوب مطلوبة في FR-13، لكن «معتمدة» و«تم إرسال عرض»
+  // مسارهم التعميد. لو اتحطوا بإيد المندوب العدّادات بتعد معتمدات مش موجودة.
+  if (auth.role !== 'admin' && (parsed.data.status === 'approved' || parsed.data.status === 'offer_sent')) {
+    res.status(403).json({
+      success: false,
+      error: 'الحالة دي بتتحدد من مسار العرض، مش من شاشة الفرصة.',
+    });
+    return;
+  }
+
   const updated = await prisma.opportunity.update({
     where: { id: opportunity.id },
     data: { status: parsed.data.status },
+  });
+
+  await audit({
+    userId: auth.userId,
+    action: 'status',
+    entity: 'opportunity',
+    entityId: opportunity.id,
+    oldValue: { status: opportunity.status },
+    newValue: { status: updated.status },
   });
 
   res.json({ success: true, data: updated });

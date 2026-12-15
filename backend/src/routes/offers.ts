@@ -16,6 +16,7 @@ import { isOfferDecided } from '../lib/offerStatus';
 import { storedDay } from '../lib/day';
 import { canAccessRep } from '../lib/access';
 import { dayBound } from '../lib/day';
+import { parseDateOnly } from '../lib/visitDate';
 
 const router = Router();
 router.use(requireAuth);
@@ -180,13 +181,25 @@ router.post('/', async (req, res) => {
     return;
   }
 
+  // الشاشة بتمنع المبلغ السالب والتاريخ الغلط، والـAPI ما كانش بيمنعهم.
+  const amount = Number(parsed.data.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1e10) {
+    res.status(400).json({ success: false, error: 'قيمة العرض لازم تكون أكبر من صفر' });
+    return;
+  }
+  const offerDate = parseDateOnly(parsed.data.offerDate);
+  if (!offerDate) {
+    res.status(400).json({ success: false, error: 'تاريخ العرض غير صالح' });
+    return;
+  }
+
   const offerNo = await nextOfferNo();
   const offer = await prisma.offer.create({
     data: {
       offerNo,
       leadId: lead.id,
-      amount: new Prisma.Decimal(String(parsed.data.amount)),
-      offerDate: new Date(parsed.data.offerDate),
+      amount: new Prisma.Decimal(String(amount)),
+      offerDate,
     },
   });
 
@@ -465,10 +478,12 @@ router.post('/:id/followups/extra', async (req, res) => {
   res.status(201).json({ success: true, data: followup });
 });
 
+const MAX_AMOUNT = 1e10;
+const MAX_INSTALLMENTS = 60;
+
 const approveSchema = z.object({
   approvedAmount: z.union([z.number(), z.string()]),
-  installmentsCount: z.coerce.number().int().min(1),
-  approvedAt: z.string().optional(),
+  installmentsCount: z.coerce.number().int().min(1).max(MAX_INSTALLMENTS),
 });
 
 router.post('/:id/approve', async (req, res) => {
@@ -489,18 +504,26 @@ router.post('/:id/approve', async (req, res) => {
     return;
   }
 
+  const approvedAmount = Number(parsed.data.approvedAmount);
+  if (!Number.isFinite(approvedAmount) || approvedAmount <= 0 || approvedAmount > MAX_AMOUNT) {
+    res.status(400).json({ success: false, error: 'المبلغ المعتمد لازم يكون أكبر من صفر' });
+    return;
+  }
+
   try {
     const approval = await prisma.$transaction(async (tx) => {
       const saved = await tx.approval.upsert({
         where: { offerId: offer.id },
         create: {
           offerId: offer.id,
-          approvedAt: parsed.data.approvedAt ? new Date(parsed.data.approvedAt) : new Date(),
-          approvedAmount: new Prisma.Decimal(String(parsed.data.approvedAmount)),
+          // تاريخ التعميد من السيرفر: هو أساس كل مقاييس الفترة، وما ينفعش
+          // ييجي من جسم الطلب فينقل مبلغ معتمد بين الشهور.
+          approvedAt: new Date(),
+          approvedAmount: new Prisma.Decimal(String(approvedAmount)),
           installmentsCount: parsed.data.installmentsCount,
         },
         update: {
-          approvedAmount: new Prisma.Decimal(String(parsed.data.approvedAmount)),
+          approvedAmount: new Prisma.Decimal(String(approvedAmount)),
           installmentsCount: parsed.data.installmentsCount,
         },
       });
@@ -554,7 +577,7 @@ router.post('/:id/approve', async (req, res) => {
 // approval, and the change is written to the audit log with the old value.
 const approvalEditSchema = z.object({
   approvedAmount: z.union([z.number(), z.string()]),
-  installmentsCount: z.coerce.number().int().min(1).optional(),
+  installmentsCount: z.coerce.number().int().min(1).max(MAX_INSTALLMENTS).optional(),
 });
 
 router.patch('/:id/approval', async (req, res) => {
@@ -746,8 +769,26 @@ router.post('/:id/payments', async (req, res) => {
   const remaining = approved - collected;
   const amount = Number(parsed.data.amount);
 
-  if (amount <= 0) {
+  if (!Number.isFinite(amount) || amount <= 0) {
     res.status(400).json({ success: false, error: 'قيمة الدفعة يجب أن تكون أكبر من صفر' });
+    return;
+  }
+
+  if (offer.payments.length >= offer.approval.installmentsCount) {
+    res.status(409).json({
+      success: false,
+      error: `عدد الدفعات وصل للحد المسجّل في التعميد (${offer.approval.installmentsCount}).`,
+    });
+    return;
+  }
+
+  const paymentDate = parseDateOnly(parsed.data.date);
+  if (!paymentDate) {
+    res.status(400).json({ success: false, error: 'تاريخ الدفعة غير صالح' });
+    return;
+  }
+  if (paymentDate.getTime() < new Date(offer.approval.approvedAt).getTime()) {
+    res.status(400).json({ success: false, error: 'تاريخ الدفعة لا يسبق تاريخ التعميد' });
     return;
   }
   if (amount > remaining + 0.001) {
@@ -762,7 +803,7 @@ router.post('/:id/payments', async (req, res) => {
     data: {
       offerId: offer.id,
       seq: offer.payments.length + 1,
-      date: new Date(parsed.data.date),
+      date: paymentDate,
       amount: new Prisma.Decimal(String(amount)),
       method: parsed.data.method,
       note: parsed.data.note ?? null,
@@ -831,6 +872,16 @@ router.delete('/:id', async (req, res) => {
       success: false,
       error:
         'هذا العرض عليه دفعات محصّلة مسجلة، فلا يمكن حذفه. أخفِ العرض بدل حذفه حتى لا يُمحى سجل التحصيل.',
+    });
+    return;
+  }
+
+  // عرض معتمد من غير دفعات: حذفه كان بيمسح صف التعميد، فالمبلغ المعتمد
+  // بيختفي من كل التقارير ويفضل في السجل بس. المسار هنا إخفاء.
+  if (offer.approval) {
+    res.status(409).json({
+      success: false,
+      error: 'العرض معتمد، فلا يمكن حذفه. أخفِ العرض بدل حذفه حتى لا يختفي المبلغ المعتمد من التقارير.',
     });
     return;
   }
