@@ -258,17 +258,17 @@ describe('قرار العرض يحسم حالة الفرصة', () => {
     );
   });
 
-  it('الرفض يحول الفرصة إلى rejected ويكتب تذكرة باسم الفرصة', async () => {
+  it('الرفض يرجّع الفرصة لقائمة الفرص ويكتب تذكرة باسم الفرصة', async () => {
     const name = `رفض ${RUN_ID}`;
     const { opportunityId, offerId } = await opportunityWithDraftOffer(name);
     expect((await sendOffer(offerId)).status).toBe(200);
     expect((await rejectOffer(offerId)).status).toBe(200);
 
+    // قرار المستخدم: العرض المرفوض بيرجّع الفرصة لقائمة «الفرص» عشان
+    // المندوب يشوفها تاني أو يمسحها، مش يخزّنها مرفوضة.
     const stored = await prisma.opportunity.findUnique({ where: { id: opportunityId } });
-    expect(stored?.status).toBe('rejected');
-    expect((await listOpportunities('?status=rejected')).map((row) => row.id)).toContain(
-      opportunityId
-    );
+    expect(stored?.status).toBe('opportunity');
+    expect((await listOpportunities()).map((row) => row.id)).toContain(opportunityId);
 
     const notes = await call('GET', '/api/notes', { token });
     expect(notes.status).toBe(200);
@@ -361,7 +361,8 @@ describe('عدّادات لوحة التحكم تتفق مع القوائم', ()
     );
     expect(counts.offer_sent).toBeGreaterThan(0);
     expect(counts.approved).toBeGreaterThan(0);
-    expect(counts.rejected).toBeGreaterThan(0);
+    // الرفض بقى بيرجّع الفرصة مفتوحة، فمفيش فرص بحالة rejected بعد الآن.
+    expect(counts.rejected).toBe(0);
   });
 });
 
