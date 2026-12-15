@@ -29,11 +29,9 @@ export default function LoginPage() {
     <div className="login-wrap">
       <form className="login-card t-card" onSubmit={onSubmit}>
         <div className="login-brand">
-          <span className="brand-mark" aria-hidden="true">
-            ت
-          </span>
+          <img className="brand-logo brand-logo--login" src="/brand/logo-toham.png" alt="تُهام" />
           <div>
-            <h1 className="t-title">تُهام</h1>
+            <h1 className="t-title">نظام تُهام</h1>
             <p className="t-sub">رحلة المندوب — تسجيل الدخول</p>
           </div>
         </div>
