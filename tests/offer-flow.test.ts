@@ -103,6 +103,13 @@ const approveOffer = (offerId: string) =>
     body: { approvedAmount: 5000, installmentsCount: 3 },
   });
 
+const opportunityCounts = async (): Promise<Record<string, number>> => {
+  const dashboard = await call('GET', '/api/dashboard', { token });
+  expect(dashboard.status).toBe(200);
+  return (dashboard.body.data as { opportunityStatusCounts: Record<string, number> })
+    .opportunityStatusCounts;
+};
+
 const rejectOffer = (offerId: string) =>
   call('POST', `/api/offers/${offerId}/reject`, {
     token,
@@ -361,8 +368,20 @@ describe('عدّادات لوحة التحكم تتفق مع القوائم', ()
     );
     expect(counts.offer_sent).toBeGreaterThan(0);
     expect(counts.approved).toBeGreaterThan(0);
-    // الرفض بقى بيرجّع الفرصة مفتوحة، فمفيش فرص بحالة rejected بعد الآن.
-    expect(counts.rejected).toBe(0);
+  });
+
+  it('رفض عرض ما بيزوّدش عدّاد «مرفوض» ولا بيخفي الفرصة', async () => {
+    const before = await opportunityCounts();
+    const { opportunityId, offerId } = await opportunityWithDraftOffer(`رفض ${RUN_ID}`);
+    expect((await sendOffer(offerId)).status).toBe(200);
+    expect((await rejectOffer(offerId)).status).toBe(200);
+
+    const after = await opportunityCounts();
+    // الحالة بتتقاس بالنسبة للداتابيز نفسها، مش بافتراض إنها فاضية: صفوف
+    // قديمة بحالة rejected على داتابيز حقيقية مش المفروض تفشّل الاختبار.
+    expect(after.rejected).toBe(before.rejected);
+    expect(after.opportunity + after.lead).toBe(before.opportunity + before.lead + 1);
+    expect((await listOpportunities()).map((row) => row.id)).toContain(opportunityId);
   });
 });
 

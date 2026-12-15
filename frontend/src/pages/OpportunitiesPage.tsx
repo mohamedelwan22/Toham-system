@@ -61,7 +61,6 @@ const STATUS_OPTIONS: Array<{ value: OpportunityStatus; label: string }> = [
   { value: 'lead', label: 'عميل محتمل' },
   { value: 'offer_sent', label: 'عرض مُرسل' },
   { value: 'approved', label: 'معتمد' },
-  { value: 'rejected', label: 'مرفوض' },
 ];
 
 const emptyForm = (visitDate: string): OpportunityForm => ({
@@ -186,7 +185,9 @@ const IconX = () => (
 export default function OpportunitiesPage() {
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
-  const focusLeadId = searchParams.get('leadId');
+  // زر «فتح» في سجل الحركة بيبعت معرّف الفرصة نفسها في ?focus، وبعض الروابط
+  // القديمة بتبعت ?leadId. الاتنين بيتقرأوا، والتصفية بتقبل الاتنين.
+  const focusId = searchParams.get('focus') ?? searchParams.get('leadId');
 
   const [status, setStatus] = useState(() => searchParams.get('status') ?? OPEN_FILTER);
   // عرض المخفية: القائمة الافتراضية تخفي ما أخفاه المندوب، والزر بيعرضها لوحده
@@ -222,11 +223,12 @@ export default function OpportunitiesPage() {
   const registrationDay = registrationDate.data?.date ?? localDay();
 
   const list = useQuery({
-    queryKey: ['opportunities', focusLeadId ? 'all' : status, showHidden],
+    queryKey: ['opportunities', focusId ? 'all' : status, showHidden],
     queryFn: async () => {
       const res = await api.get('/opportunities', {
         params: {
-          status: focusLeadId ? 'all' : status,
+          status: focusId ? 'all' : status,
+          ...(focusId ? { focus: focusId } : {}),
           ...(showHidden ? { hidden: 'true' } : {}),
         },
       });
@@ -395,8 +397,10 @@ export default function OpportunitiesPage() {
   };
 
   const rows = list.data?.rows ?? [];
-  const visibleRows = focusLeadId ? rows.filter((row) => row.lead?.id === focusLeadId) : rows;
-  const total = focusLeadId ? visibleRows.length : (list.data?.total ?? rows.length);
+  const visibleRows = focusId
+    ? rows.filter((row) => row.id === focusId || row.lead?.id === focusId)
+    : rows;
+  const total = focusId ? visibleRows.length : (list.data?.total ?? rows.length);
   const opportunityCount = total === 1 ? 'فرصة واحدة' : total === 2 ? 'فرصتان' : `${total} فرصة`;
   const pageLabel =
     list.data && list.data.pages > 1 ? ` · صفحة ${list.data.page} من ${list.data.pages}` : '';
@@ -480,14 +484,12 @@ export default function OpportunitiesPage() {
         </div>
         {!showForm && (
           <div className="t-actions">
-            <button
-              type="button"
-              className="t-btn t-btn-primary"
-              onClick={openForm}
-            >
-              <IconPlus />
-              فرصة جديدة
-            </button>
+            {user?.role === 'rep' && (
+              <button type="button" className="t-btn t-btn-primary" onClick={openForm}>
+                <IconPlus />
+                فرصة جديدة
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -777,7 +779,7 @@ export default function OpportunitiesPage() {
           </FilterBar>
         </div>
 
-        {focusLeadId && (
+        {focusId && (
           <div className="t-card-body" style={{ paddingBlockEnd: 0 }}>
             <p className="t-hint">
               تعرض القائمة فرصة العميل المحدد من صفحة العرض.

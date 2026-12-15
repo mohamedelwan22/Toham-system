@@ -13,6 +13,8 @@ type AuthContextValue = {
   user: SessionUser | null;
   login: (username: string, password: string) => Promise<void>;
   logout: () => void;
+  /** بعد تعديل بيانات الحساب: بيقرا /auth/me ويحدّث الجلسة والاسم في الشاشة. */
+  refresh: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -47,6 +49,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.removeItem('token');
         localStorage.removeItem('user');
         setUser(null);
+      },
+      async refresh() {
+        const res = await api.get('/auth/me');
+        const d = res.data.data as {
+          userId: string;
+          name: string;
+          username: string | null;
+          role: 'admin' | 'rep';
+          repId: string | null;
+        };
+        const fresh: SessionUser = {
+          id: d.userId,
+          name: d.name,
+          username: d.username ?? undefined,
+          role: d.role,
+          repId: d.repId,
+        };
+        localStorage.setItem('user', JSON.stringify(fresh));
+        setUser(fresh);
       },
     }),
     [user]

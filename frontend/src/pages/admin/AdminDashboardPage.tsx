@@ -122,10 +122,8 @@ export default function AdminDashboardPage(): JSX.Element {
   const todayByRep = new Map((data?.repsToday ?? []).map((row) => [row.repId, row]));
   const counts = data?.offerStatusCounts;
   const conversion =
-    counts && counts.pending + counts.approved + counts.rejected > 0
-      ? Math.round(
-          (counts.approved / (counts.pending + counts.approved + counts.rejected)) * 100
-        )
+    counts && counts.pending + counts.approved > 0
+      ? Math.round((counts.approved / (counts.pending + counts.approved)) * 100)
       : null;
 
   return (
@@ -165,7 +163,7 @@ export default function AdminDashboardPage(): JSX.Element {
         <Kpi
           label="مستهدف الشركة"
           value={companyTarget > 0 ? formatMoney(companyTarget) : 'لا يوجد'}
-          note={companyPercent === null ? 'لا يوجد مستهدف للشهر' : `تحقيق ${companyPercent}% · ${formatMoney(companyAchieved)}`}
+          note={companyPercent === null ? 'لا يوجد مستهدف للشهر' : `نسبة الإنجاز ${companyPercent}% · ${formatMoney(companyAchieved)}`}
         />
         <Kpi
           label="عروض معلّقة"
@@ -344,17 +342,13 @@ export default function AdminDashboardPage(): JSX.Element {
                 <span className="t-def-value t-num">{formatCount(counts.approved)}</span>
               </div>
               <div className="t-def-item">
-                <span className="t-def-label">مرفوض</span>
-                <span className="t-def-value t-num">{formatCount(counts.rejected)}</span>
-              </div>
-              <div className="t-def-item">
                 <span className="t-def-label">نسبة الاعتماد</span>
                 <span className="t-def-value t-num">{percent(conversion)}</span>
               </div>
             </div>
             <p className="t-hint" style={{ marginBlockStart: 'var(--space-3)' }}>
-              نسبة الاعتماد = المعتمد ÷ (المُرسل + المعتمد + المرفوض). كل ما ترتفع، كان العرض
-              أوضح للعميل من أول مرة.
+              نسبة الاعتماد = المعتمد ÷ (المُرسل + المعتمد). الرفض بقى يرجّع الفرصة لقائمة
+              الفرص، فمابيدخلش في المقام.
             </p>
           </div>
         </div>

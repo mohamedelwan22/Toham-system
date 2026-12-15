@@ -1264,7 +1264,7 @@ nav.t-hint a::after,
 }
 
 /* Phone: rows become labelled blocks. No horizontal scrolling for core work. */
-@media (max-width: 640px) {
+@media (max-width: 768px) {
   .t-table-wrap {
     max-height: none;
   }
@@ -1556,10 +1556,11 @@ nav.t-hint a::after,
 /* على الموبايل الجداول بقت كروت (فوق)، فمفيش أي تمرير أفقي في الصفحة:
    اللي محتاج تمرير بيمشي رأسيًا بس، وبلون العلامة. */
 @media (max-width: 768px) {
-  .t-table-wrap,
-  .t-card,
-  .t-page {
-    overflow-x: clip;
+  /* الجداول اللي لسه أعرض من الشاشة بتتمرر جوه الكارت نفسه (تمرير بلون
+     العلامة) بدل ما محتواها يتقص ويبقى مش قابلو للوصول. */
+  .t-table-wrap {
+    overflow-x: auto;
+    max-inline-size: 100%;
   }
 
   .t-table {

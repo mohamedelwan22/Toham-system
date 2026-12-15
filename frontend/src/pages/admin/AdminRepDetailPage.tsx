@@ -62,7 +62,7 @@ const TYPE_LABELS: Record<TimelineRow['type'], string> = {
   payment: 'دفعة',
   note: 'ملاحظة',
   approval: 'اعتماد',
-  audit: 'تعديل',
+  audit: 'تدقيق',
 };
 
 const STATUS_LABELS: Record<string, string> = {
@@ -539,7 +539,7 @@ export default function AdminRepDetailPage(): JSX.Element {
                               : 't-badge t-badge-brand'
                         }
                       >
-                        {row.type === 'audit' ? row.title : TYPE_LABELS[row.type]}
+                        {TYPE_LABELS[row.type]}
                       </span>
                     </td>
                     <td className="t-cell-name" data-label="الحركة">

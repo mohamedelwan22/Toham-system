@@ -125,8 +125,9 @@ router.get('/', async (req, res) => {
   const where: Prisma.OfferWhereInput = { lead: leadWhere };
   if (status && status !== 'all') {
     where.status = status as Prisma.OfferWhereInput['status'];
-  } else if (!status && auth.role === 'rep') {
-    // العرض المعتمد بيخرج من «عروض السعر» ويظهر في «المشاريع المعتمدة» بس.
+  } else if (auth.role === 'rep' && (!status || status === 'all')) {
+    // العرض المعتمد بيخرج من «عروض السعر» ويظهر في «المشاريع المعتمدة» بس،
+    // وده بيسري على طلب «الكل» كمان مش على الطلب الافتراضي وحده.
     where.status = { not: 'approved' };
   }
 
@@ -835,16 +836,29 @@ router.post('/:id/unapprove', async (req, res) => {
 
   const approval = offer.approval;
 
+  // نفس القفل الاستشاري اللي تسجيل الدفعة بياخده: من غيره ممكن دفعة تتسجل
+  // في نفس اللحظة اللي بنلغي فيها الاعتماد، فتطلع دفعة على عرض مش معتمد.
   await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${offer.id}))`;
+
+    const fresh = await tx.offer.findUnique({
+      where: { id: offer.id },
+      select: { approval: { select: { id: true } }, _count: { select: { payments: true } } },
+    });
+    if (!fresh?.approval) throw new Error('UNAPPROVE_ALREADY_DONE');
+    if (fresh._count.payments > 0) throw new Error('UNAPPROVE_HAS_PAYMENTS');
+
     await tx.approval.delete({ where: { offerId: offer.id } });
     await tx.offer.update({
       where: { id: offer.id },
-      data: { status: 'sent', closedAt: null, lastActionAt: new Date() },
+      data: { status: 'sent', closedAt: null, lastActionAt: new Date(), sentAt: new Date() },
     });
     await tx.opportunity.updateMany({
       where: { leadId: offer.leadId },
       data: { status: 'offer_sent' },
     });
+    // الأثر الكامل للتعميد اللي اتشال: المبلغ والأقساط وتاريخ الاعتماد ومين
+    // اعتمد، عشان الصف يفضل قابل للتتبع بعد ما يتمسح من العرض.
     await audit({
       tx,
       userId: auth.userId,
@@ -854,8 +868,22 @@ router.post('/:id/unapprove', async (req, res) => {
       oldValue: {
         approvedAmount: String(approval.approvedAmount),
         installmentsCount: approval.installmentsCount,
+        approvedAt: approval.approvedAt.toISOString(),
       },
     });
+  }).catch((error: unknown) => {
+    if (error instanceof Error && error.message === 'UNAPPROVE_HAS_PAYMENTS') {
+      res.status(409).json({
+        success: false,
+        error: 'لا يمكن إلغاء الاعتماد لوجود دفعات مسجّلة. احذف الدفعات أولًا بسبب مكتوب.',
+      });
+      return;
+    }
+    if (error instanceof Error && error.message === 'UNAPPROVE_ALREADY_DONE') {
+      res.status(409).json({ success: false, error: 'العرض غير معتمد أصلًا.' });
+      return;
+    }
+    throw error;
   });
 
   res.json({ success: true, data: { id: offer.id, status: 'sent' } });
@@ -940,7 +968,7 @@ router.post('/:id/payments', async (req, res) => {
         return tx.payment.create({
           data: {
             offerId: offer.id,
-            seq: saved.length + 1,
+            seq: saved.reduce((max, p) => Math.max(max, p.seq), 0) + 1,
             date: paymentDate,
             amount: new Prisma.Decimal(String(amount)),
             method: parsed.data.method,

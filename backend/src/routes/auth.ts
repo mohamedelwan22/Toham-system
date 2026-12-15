@@ -103,7 +103,7 @@ router.post('/password', requireAuth, async (req, res) => {
     if (taken) {
       res.status(409).json({
         success: false,
-        error: 'اسم المستخدم محجوز لحساب تاني',
+        error: 'اسم المستخدم محجوز لحساب آخر',
         field: 'newUsername',
       });
       return;

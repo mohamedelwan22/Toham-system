@@ -322,7 +322,6 @@ function OfferStatusChart({ counts }: { counts: OfferStatusCounts }) {
     },
     { key: 'pending', label: 'قيد المتابعة', value: counts.pending, colour: 'var(--warn)' },
     { key: 'approved', label: 'معتمدة', value: counts.approved, colour: 'var(--ok)' },
-    { key: 'rejected', label: 'مرفوضة', value: counts.rejected, colour: 'var(--danger)' },
   ];
   const max = rows.reduce((m, r) => Math.max(m, r.value), 0);
   const total = rows.reduce((sum, r) => sum + r.value, 0);
@@ -419,7 +418,6 @@ function OpportunityStatusChart({ counts }: { counts: OpportunityStatusCounts })
     { key: 'lead', label: 'عميل محتمل', value: counts.lead, colour: 'var(--text-muted)' },
     { key: 'offer_sent', label: 'عرض مرسل', value: counts.offer_sent, colour: 'var(--warn)' },
     { key: 'approved', label: 'معتمد', value: counts.approved, colour: 'var(--ok)' },
-    { key: 'rejected', label: 'مرفوض', value: counts.rejected, colour: 'var(--danger)' },
   ];
   const max = rows.reduce((m, r) => Math.max(m, r.value), 0);
   const total = rows.reduce((sum, r) => sum + r.value, 0);
