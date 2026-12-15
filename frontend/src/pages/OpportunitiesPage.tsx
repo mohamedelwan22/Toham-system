@@ -894,7 +894,7 @@ export default function OpportunitiesPage() {
                                 </option>
                               ))}
                             </select>
-                            {row.status === 'opportunity' && (
+                            {user?.role === 'rep' && row.status === 'opportunity' && (
                               <button
                                 type="button"
                                 className="t-btn t-btn-sm"
@@ -922,6 +922,7 @@ export default function OpportunitiesPage() {
                                 العرض
                               </Link>
                             )}
+                            {user?.role === 'rep' && (
                             <button
                               type="button"
                               className="t-btn t-btn-sm"
@@ -932,6 +933,8 @@ export default function OpportunitiesPage() {
                               <IconEye />
                               {hiding ? 'جارٍ…' : row.hidden ? 'إظهار' : 'إخفاء'}
                             </button>
+                            )}
+                            {user?.role === 'rep' && (
                             <button
                               type="button"
                               className="t-btn t-btn-danger t-btn-sm"
@@ -942,6 +945,7 @@ export default function OpportunitiesPage() {
                               <IconTrash />
                               {deleting ? 'جارٍ الحذف…' : 'حذف'}
                             </button>
+                            )}
                           </div>
                         </td>
                       </tr>
