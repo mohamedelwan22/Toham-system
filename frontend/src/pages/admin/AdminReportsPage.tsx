@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import DateField from '../../components/DateField';
 import { api, errorMessage } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
 import '../../styles/toham.css';
@@ -145,25 +146,13 @@ export default function AdminReportsPage(): JSX.Element {
               <label className="t-label" htmlFor="export-from">
                 من تاريخ
               </label>
-              <input
-                id="export-from"
-                className="t-input"
-                type="date"
-                value={from}
-                onChange={(event) => setFrom(event.target.value)}
-              />
+              <DateField id="export-from" value={from} onChange={(event) => setFrom(event.target.value)} />
             </div>
             <div className="t-field">
               <label className="t-label" htmlFor="export-to">
                 إلى تاريخ
               </label>
-              <input
-                id="export-to"
-                className="t-input"
-                type="date"
-                value={to}
-                onChange={(event) => setTo(event.target.value)}
-              />
+              <DateField id="export-to" value={to} onChange={(event) => setTo(event.target.value)} />
             </div>
           </div>
           <p className="t-hint" style={{ marginBlockStart: 'var(--space-3)' }}>

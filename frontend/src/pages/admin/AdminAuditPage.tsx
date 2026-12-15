@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import DateField from '../../components/DateField';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../../lib/api';
 import { formatDate, formatMoney, formatTime } from '../../lib/format';
@@ -131,6 +132,7 @@ const valuePairs = (raw: string | null): ValuePair[] => {
     if (typeof value === 'string' && /^[0-9a-f-]{20,}$/i.test(value)) {
       return { label, value: `${value.slice(0, 8)}…` };
     }
+    if (Array.isArray(value)) return { label, value: value.map(String).join('، ') || '—' };
     if (typeof value === 'string') return { label, value: translateValue(value) };
     return { label, value: String(value) };
   });
@@ -303,25 +305,13 @@ export default function AdminAuditPage(): JSX.Element {
           <label className="t-label" htmlFor="audit-from">
             من تاريخ
           </label>
-          <input
-            id="audit-from"
-            className="t-input"
-            type="date"
-            value={from}
-            onChange={(event) => setFrom(event.target.value)}
-          />
+          <DateField id="audit-from" value={from} onChange={(event) => setFrom(event.target.value)} />
         </div>
         <div className="t-field">
           <label className="t-label" htmlFor="audit-to">
             إلى تاريخ
           </label>
-          <input
-            id="audit-to"
-            className="t-input"
-            type="date"
-            value={to}
-            onChange={(event) => setTo(event.target.value)}
-          />
+          <DateField id="audit-to" value={to} onChange={(event) => setTo(event.target.value)} />
         </div>
         <div className="t-field">
           <label className="t-label" htmlFor="audit-action">
