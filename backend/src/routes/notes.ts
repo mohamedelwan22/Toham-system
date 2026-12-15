@@ -3,6 +3,7 @@ import { z } from 'zod';
 import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
 import { canAccessRep } from '../lib/access';
+import { saudiPhone } from '../middleware/zod.middleware';
 import { audit } from '../lib/audit';
 import { appToday, storedDay } from '../lib/day';
 import type { TokenPayload } from '../lib/jwt';
@@ -55,12 +56,25 @@ const createSchema = z.object({
   offerId: z.string().uuid().optional().nullable(),
 });
 
-router.post('/', async (req, res) => {
+router.post('/', saudiPhone, async (req, res) => {
   const auth = req.auth!;
   const parsed = createSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ success: false, error: 'بيانات التذكير غير مكتملة' });
     return;
+  }
+
+  // ربط التذكرة بعرض لازم يتحقق من ملكية العرض: من غير كده مندوب يقدر
+  // يعلّق على عرض مندوب تاني لو معاه الـid.
+  if (parsed.data.offerId) {
+    const offer = await prisma.offer.findUnique({
+      where: { id: parsed.data.offerId },
+      select: { id: true, lead: { select: { repId: true } } },
+    });
+    if (!offer || !canAccessRep(auth, offer.lead.repId)) {
+      res.status(404).json({ success: false, error: 'العرض غير موجود' });
+      return;
+    }
   }
 
   const note = await prisma.note.create({
@@ -87,7 +101,7 @@ const updateSchema = z.object({
   reminderDate: z.string().min(1).optional(),
 });
 
-router.patch('/:id', async (req, res) => {
+router.patch('/:id', saudiPhone, async (req, res) => {
   const auth = req.auth as TokenPayload;
   const parsed = updateSchema.safeParse(req.body);
   if (!parsed.success) {

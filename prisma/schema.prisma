@@ -159,6 +159,7 @@ model Opportunity {
   lead     Lead?    @relation(fields: [leadId], references: [id])
 
   @@index([repId, status])
+  @@index([visitDate])
   @@map("opportunities")
 }
 
@@ -171,6 +172,8 @@ model Lead {
   createdAt     DateTime @default(now())
 
   opportunity Opportunity?
+
+  @@index([districtId])
   rep         Rep         @relation(fields: [repId], references: [id])
   district    District    @relation(fields: [districtId], references: [id])
   offers      Offer[]
@@ -203,6 +206,8 @@ model Offer {
 
   @@index([leadId])
   @@index([hidden])
+  @@index([status])
+  @@index([offerDate])
   @@map("offers")
 }
 
@@ -280,5 +285,6 @@ model AuditLog {
   user User @relation(fields: [userId], references: [id])
 
   @@index([entity, entityId])
+  @@index([userId, at])
   @@map("audit_log")
 }

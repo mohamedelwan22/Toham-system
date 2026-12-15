@@ -48,23 +48,32 @@ function sectionLabel(pathname: string, nav: Array<{ to: string; label: string }
   return parent?.label ?? nav[0]?.label ?? 'لوحة التحكم';
 }
 
-const TODAY = new Intl.DateTimeFormat('ar-SA', {
+// نفس صيغة باقي الشاشات (15/12/2026): التقويم الميلادي والأرقام اللاتينية.
+// الحساب جوه المكوّن، وإلا التاريخ بيفضل زي ما هو بعد نص الليل.
+const DATE_FORMAT = new Intl.DateTimeFormat('ar-SA', {
+  calendar: 'gregory',
+  numberingSystem: 'latn',
   weekday: 'long',
   day: 'numeric',
   month: 'long',
   year: 'numeric',
-}).format(new Date());
+});
 
 // The phone-width top bar holds one line with the weekday and the year dropped.
-const TODAY_SHORT = new Intl.DateTimeFormat('ar-SA', {
+const DATE_FORMAT_SHORT = new Intl.DateTimeFormat('ar-SA', {
+  calendar: 'gregory',
+  numberingSystem: 'latn',
   day: 'numeric',
   month: 'long',
-}).format(new Date());
+});
 
 export default function Layout(): JSX.Element {
   const { user, logout } = useAuth();
   const location = useLocation();
   const navItems = user?.role === 'admin' ? ADMIN_NAV : REP_NAV;
+  const today = new Date();
+  const TODAY = DATE_FORMAT.format(today);
+  const TODAY_SHORT = DATE_FORMAT_SHORT.format(today);
   const [navOpen, setNavOpen] = useState(false);
   const burgerRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);

@@ -832,12 +832,12 @@ export default function OpportunitiesPage() {
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>الفرصة</th>
-                    <th>الحي</th>
-                    <th>تاريخ الزيارة</th>
-                    <th>النتيجة</th>
-                    <th>الحالة</th>
-                    <th>إجراءات</th>
+                    <th scope="col">الفرصة</th>
+                    <th scope="col">الحي</th>
+                    <th scope="col">تاريخ الزيارة</th>
+                    <th scope="col">النتيجة</th>
+                    <th scope="col">الحالة</th>
+                    <th scope="col">إجراءات</th>
                   </tr>
                 </thead>
                 <tbody>
