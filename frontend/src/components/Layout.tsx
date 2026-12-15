@@ -8,13 +8,26 @@ type DashboardData = {
   notesDue: number;
 };
 
-const NAV = [
+// Two products in one shell. The rep's sidebar is the field tools he uses every
+// day. The admin's is the control room: the company, its reps, the offers and
+// the record. The admin never carries the rep's field screens, and a rep never
+// sees a link the API refuses them.
+const REP_NAV: Array<{ to: string; label: string }> = [
   { to: '/', label: 'لوحة التحكم' },
   { to: '/opportunities', label: 'الفرص' },
   { to: '/offers', label: 'عروض السعر' },
   { to: '/approvals', label: 'المشاريع المعتمدة' },
   { to: '/plan-week', label: 'التخطيط الأسبوعي' },
   { to: '/notes', label: 'ملاحظات' },
+];
+
+const ADMIN_NAV: Array<{ to: string; label: string }> = [
+  { to: '/admin', label: 'لوحة الشركة' },
+  { to: '/admin/reps', label: 'المناديب' },
+  { to: '/admin/offers', label: 'العروض' },
+  { to: '/admin/reports', label: 'الأرقام والتقارير' },
+  { to: '/admin/audit', label: 'سجل الحركة' },
+  { to: '/admin/settings', label: 'الإعدادات' },
 ];
 
 // Everything the drawer can hold focus on, in document order.
@@ -24,11 +37,15 @@ const FOCUSABLE =
 // The breadcrumb follows the same list as the sidebar, so a new screen shows
 // its own label instead of a hardcoded one. Child routes (/offers/:id) resolve
 // to their section.
-function sectionLabel(pathname: string): string {
-  const match = NAV.find((item) =>
-    item.to === '/' ? pathname === '/' : pathname === item.to || pathname.startsWith(`${item.to}/`)
-  );
-  return match?.label ?? 'لوحة التحكم';
+function sectionLabel(pathname: string, nav: Array<{ to: string; label: string }>): string {
+  // Exact match first, then the longest section prefix: /admin/reps belongs to
+  // المناديب, not to /admin which is only a prefix of every admin screen.
+  const exact = nav.find((item) => item.to === pathname);
+  if (exact) return exact.label;
+  const parent = nav
+    .filter((item) => item.to !== '/' && pathname.startsWith(`${item.to}/`))
+    .sort((a, b) => b.to.length - a.to.length)[0];
+  return parent?.label ?? nav[0]?.label ?? 'لوحة التحكم';
 }
 
 const TODAY = new Intl.DateTimeFormat('ar-SA', {
@@ -47,6 +64,7 @@ const TODAY_SHORT = new Intl.DateTimeFormat('ar-SA', {
 export default function Layout(): JSX.Element {
   const { user, logout } = useAuth();
   const location = useLocation();
+  const navItems = user?.role === 'admin' ? ADMIN_NAV : REP_NAV;
   const [navOpen, setNavOpen] = useState(false);
   const burgerRef = useRef<HTMLButtonElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
@@ -147,11 +165,11 @@ export default function Layout(): JSX.Element {
           </div>
         </div>
         <nav className="nav">
-          {NAV.map((item) => (
+          {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.to === '/'}
+              end={item.to === '/' || item.to === '/admin'}
               className={({ isActive }) => (isActive ? 'active' : '')}
               onClick={closeNav}
             >
@@ -192,7 +210,7 @@ export default function Layout(): JSX.Element {
           </button>
           <div className="crumbs">
             <span className="crumbs-root">الرئيسية / </span>
-            <b>{sectionLabel(location.pathname)}</b>
+            <b>{sectionLabel(location.pathname, navItems)}</b>
           </div>
           <div className="right">
             <span className="chip">
