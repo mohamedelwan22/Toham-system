@@ -331,6 +331,8 @@ select.t-input {
    الصف يتغيّر: طبقة شفافة في وسط العنصر بحجم 44 أو حجمه الحقيقي، أيهما أكبر.
    الحشو الشفاف ده جزء من العنصر، فالكليك بيمسك من بره الرسمة كمان. */
 .nav a,
+.crumbs a,
+nav.t-hint a,
 .t-table td a,
 .t-btn-sm,
 .t-chip,
@@ -342,6 +344,8 @@ select.t-input {
 }
 
 .nav a::after,
+.crumbs a::after,
+nav.t-hint a::after,
 .t-table td a::after,
 .t-btn-sm::after,
 .t-chip::after,
@@ -983,6 +987,12 @@ select.t-input {
   align-items: center;
   gap: var(--space-2);
   padding: 0 var(--space-5) var(--space-5);
+}
+
+/* درج التنقل بيتزح بره الشاشة لما يكون مقفول. من غير قص، الزحّة دي بتحسب
+   تمرير أفقي على الصفحة كلها (scrollWidth أكبر من العرض). */
+.layout {
+  overflow-x: clip;
 }
 
 .t-chip {
