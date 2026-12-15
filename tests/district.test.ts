@@ -121,6 +121,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   if (prisma) {
+    // مسارات الحي بقت بتكتب سجل حركة، والسجل مرتبط بالمستخدم بمنع حذف:
+    // نمسح سجلات الاختبار قبل المستخدمين.
+    if (userIds.length > 0) {
+      await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
+    }
     await prisma.district.deleteMany({
       where: { repId: { in: [repAId, repBId].filter(Boolean) } },
     });
