@@ -340,13 +340,13 @@ export default function ApprovalsPage() {
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>الفرصة</th>
-                    <th>العرض</th>
-                    <th>المبلغ المعتمد</th>
-                    <th>تاريخ التعميد</th>
-                    <th>الدفعات</th>
-                    <th className="t-col-status">الحالة</th>
-                    <th className="t-col-actions">إجراءات</th>
+                    <th scope="col">الفرصة</th>
+                    <th scope="col">العرض</th>
+                    <th scope="col">المبلغ المعتمد</th>
+                    <th scope="col">تاريخ التعميد</th>
+                    <th scope="col">الدفعات</th>
+                    <th scope="col" className="t-col-status">الحالة</th>
+                    <th scope="col" className="t-col-actions">إجراءات</th>
                   </tr>
                 </thead>
                 <tbody>

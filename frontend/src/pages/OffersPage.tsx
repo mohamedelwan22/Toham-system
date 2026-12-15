@@ -151,20 +151,13 @@ function lastActionOf(offer: OfferRow): Date | null {
 }
 
 // GET /api/offers carries the lead but not the opportunity it came from, and
-// GET /api/opportunities is paginated at 20 rows with no leadId filter, so the
-// list joins the two client-side over the first pages of opportunities.
-const OPPORTUNITY_JOIN_PAGES = 5;
-
-async function fetchOpportunities(): Promise<OpportunityRow[]> {
-  const first = await api.get('/opportunities', { params: { status: 'all', page: 1 } });
-  const data = first.data.data as OpportunityPage;
-  const rows = [...data.rows];
-  const lastPage = Math.min(data.pages, OPPORTUNITY_JOIN_PAGES);
-  for (let page = 2; page <= lastPage; page += 1) {
-    const next = await api.get('/opportunities', { params: { status: 'all', page } });
-    rows.push(...(next.data.data as OpportunityPage).rows);
-  }
-  return rows;
+// اختيار العميل بيعتمد على بحث على السيرفر: طلب واحد بدل خمس صفحات، ومندوب
+// عنده أكتر من ١٠٠ فرصة لسه بيلاقي عميله القديم.
+async function fetchOpportunities(search: string): Promise<OpportunityRow[]> {
+  const res = await api.get('/opportunities', {
+    params: { status: 'all', page: 1, ...(search.trim() ? { q: search.trim() } : {}) },
+  });
+  return (res.data.data as OpportunityPage).rows;
 }
 
 const createSchema = z.object({
@@ -352,9 +345,16 @@ export default function OffersPage() {
     queryFn: async () => (await api.get('/districts')).data.data as District[],
   });
 
+  const [leadSearch, setLeadSearch] = useState('');
+  const [leadSearchDebounced, setLeadSearchDebounced] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setLeadSearchDebounced(leadSearch), 300);
+    return () => clearTimeout(timer);
+  }, [leadSearch]);
+
   const opportunities = useQuery({
-    queryKey: ['opportunities', 'offer-links'],
-    queryFn: fetchOpportunities,
+    queryKey: ['opportunities', 'offer-links', leadSearchDebounced],
+    queryFn: () => fetchOpportunities(leadSearchDebounced),
   });
 
   const preselected = useQuery({
@@ -600,6 +600,19 @@ export default function OffersPage() {
                   {errorMessage(preselected.error)}
                 </div>
               )}
+
+              <div className="t-field t-field-wide">
+                <label className="t-label" htmlFor="offer-lead-search">
+                  ابحث عن العميل
+                </label>
+                <input
+                  id="offer-lead-search"
+                  className="t-input"
+                  value={leadSearch}
+                  onChange={(event) => setLeadSearch(event.target.value)}
+                  placeholder="اسم العميل أو الفرصة أو الجوال"
+                />
+              </div>
 
               <div className="t-form-grid">
                 <div className="t-field t-field-wide">
