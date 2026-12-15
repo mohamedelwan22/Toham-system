@@ -78,13 +78,14 @@ const STATUS_LABELS: Record<OfferStatus, string> = {
   rejected: 'مرفوض',
 };
 
+// «عروض السعر» ما بقتش تعرض المعتمد (مكانه «المشاريع المعتمدة»)، فالفلتر
+// ما يعرضش حالة مالهاش صفوف هنا.
 const STATUS_ORDER: OfferStatus[] = [
   'draft',
   'sent',
   'followup_1',
   'followup_2',
   'followup_3',
-  'approved',
   'rejected',
 ];
 
