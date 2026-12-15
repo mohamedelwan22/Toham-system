@@ -1519,3 +1519,97 @@ nav.t-hint a::after,
   gap: var(--space-3);
   padding: var(--space-3) 0;
 }
+
+/* زر معطّل: يفضل بنفس مقاس الأزرار ومش بيتداس، من غير ما يبان كزر شغال. */
+.t-btn[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ------------------------------------------------------------- responsive */
+
+/* شريط التمرير بهوية العلامة: أحمر رفيع فوق خلفية شفافة، في كل مكان
+   يحتاج تمريرًا — الجداول والدرج والقوائم الطويلة. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--brand) transparent;
+}
+
+*::-webkit-scrollbar {
+  inline-size: 8px;
+  block-size: 8px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--brand);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--brand-dark, var(--brand));
+}
+
+/* على الموبايل الجداول بقت كروت (فوق)، فمفيش أي تمرير أفقي في الصفحة:
+   اللي محتاج تمرير بيمشي رأسيًا بس، وبلون العلامة. */
+@media (max-width: 768px) {
+  .t-table-wrap,
+  .t-card,
+  .t-page {
+    overflow-x: clip;
+  }
+
+  .t-table {
+    inline-size: 100%;
+    max-inline-size: 100%;
+    table-layout: fixed;
+  }
+
+  .t-table td,
+  .t-table th {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  /* أعمدة الأرقام والأزرار مبتتقطعش: بتلف بدل ما تمدد الصف. */
+  .t-cell-amount,
+  .t-cell-date,
+  .t-cell-status,
+  .t-cell-actions {
+    white-space: normal;
+  }
+}
+
+@media (max-width: 768px) {
+  /* أزرار الصف بتلف بدل ما تمدد الجدول: زرين في السطر، والصف يفضل جوه الشاشة. */
+  .t-row-actions {
+    flex-wrap: wrap;
+    row-gap: var(--space-1);
+  }
+
+  .t-row-actions .t-btn {
+    flex: 1 1 45%;
+    min-inline-size: 0;
+    white-space: normal;
+  }
+}
+
+/* أزرار الإجراءات في أي جدول بتلف على أكتر من سطر بدل ما تمدد الجدول
+   أوسع من الشاشة — ده اللي كان بيعمل تمرير أفقي جوه الكروت. */
+.t-row-actions {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+
+.t-row-actions .t-btn {
+  min-inline-size: 0;
+  white-space: normal;
+}
+
+.t-table td.t-cell-actions {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
