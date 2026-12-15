@@ -10,6 +10,7 @@ import dashboardRoutes from './routes/dashboard';
 import approvalRoutes from './routes/approvals';
 import repRoutes from './routes/reps';
 import auditRoutes from './routes/audit';
+import exportRoutes from './routes/exports';
 
 export const app = express();
 
@@ -29,6 +30,7 @@ app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/approvals', approvalRoutes);
 app.use('/api/reps', repRoutes);
 app.use('/api/audit', auditRoutes);
+app.use('/api/exports', exportRoutes);
 
 app.use((_req, res) => {
   res.status(404).json({ success: false, error: 'not_found' });

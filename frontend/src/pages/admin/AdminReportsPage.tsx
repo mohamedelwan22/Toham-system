@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
@@ -42,6 +43,34 @@ const monthName = (month: number): string =>
  * تتجمع الأموال غير المحصّلة؟ ولا رقم هنا يُكتب يدويًا؛ كلها من نفس مصادر اللوحة.
  */
 export default function AdminReportsPage(): JSX.Element {
+  const [repId, setRepId] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  // T054 / T059: الملف يُبنى بنفس فلاتر الشاشة، وكل شيت يخضع لها.
+  const exportFull = async (): Promise<void> => {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const params = new URLSearchParams();
+      if (repId) params.set('repId', repId);
+      if (from) params.set('from', from);
+      if (to) params.set('to', to);
+      const res = await api.get(`/exports/full.xlsx?${params.toString()}`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data as Blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'toham-full-export.xlsx';
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setExportError(errorMessage(error));
+    } finally {
+      setExporting(false);
+    }
+  };
   const dashboard = useQuery({
     queryKey: ['admin-dashboard'],
     queryFn: async () => {
@@ -81,6 +110,79 @@ export default function AdminReportsPage(): JSX.Element {
         </div>
       )}
 
+      {exportError && (
+        <div className="t-alert" role="alert">
+          {exportError}
+        </div>
+      )}
+
+      <div className="t-card">
+        <div className="t-card-head">
+          <h2 className="t-card-title">تصدير Excel</h2>
+          <span className="t-card-meta">خمس شيتات في ملف واحد</span>
+        </div>
+        <div className="t-card-body">
+          <div className="t-form-grid t-form-grid--3">
+            <div className="t-field">
+              <label className="t-label" htmlFor="export-rep">
+                المندوب
+              </label>
+              <select
+                id="export-rep"
+                className="t-input"
+                value={repId}
+                onChange={(event) => setRepId(event.target.value)}
+              >
+                <option value="">كل المناديب</option>
+                {repRows.map((rep) => (
+                  <option key={rep.id} value={rep.id}>
+                    {rep.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="t-field">
+              <label className="t-label" htmlFor="export-from">
+                من تاريخ
+              </label>
+              <input
+                id="export-from"
+                className="t-input"
+                type="date"
+                value={from}
+                onChange={(event) => setFrom(event.target.value)}
+              />
+            </div>
+            <div className="t-field">
+              <label className="t-label" htmlFor="export-to">
+                إلى تاريخ
+              </label>
+              <input
+                id="export-to"
+                className="t-input"
+                type="date"
+                value={to}
+                onChange={(event) => setTo(event.target.value)}
+              />
+            </div>
+          </div>
+          <p className="t-hint" style={{ marginBlockStart: 'var(--space-3)' }}>
+            الشيتات: الفرص، العروض، المعتمدة، الدفعات، الملاحظات. الفلاتر تُطبَّق على الخمسة،
+            والتواريخ تُقرأ كتواريخ Excel.
+          </p>
+        </div>
+        <div className="t-card-foot">
+          <button
+            type="button"
+            className="t-btn t-btn-primary"
+            onClick={() => void exportFull()}
+            disabled={exporting}
+          >
+            {exporting ? 'جارٍ التصدير…' : 'تصدير Excel (5 شيتات)'}
+          </button>
+        </div>
+      </div>
+
       <div className="t-card">
         <div className="t-card-head">
           <h2 className="t-card-title">اتجاه الاعتماد</h2>
@@ -114,17 +216,21 @@ export default function AdminReportsPage(): JSX.Element {
                       <td className="t-cell-amount" data-label="المعتمد">
                         {formatMoney(point.approved)}
                       </td>
-                      <td data-label="الاتجاه">
-                        <span
-                          aria-hidden="true"
-                          style={{
-                            display: 'block',
-                            blockSize: 8,
-                            inlineSize: `${Math.max((point.approved / maxApproved) * 100, 2)}%`,
-                            borderRadius: 999,
-                            background: 'var(--brand)',
-                          }}
-                        />
+                      <td className="t-cell-trend" data-label="الاتجاه">
+                        {point.approved === 0 ? (
+                          <span className="t-cell-muted">—</span>
+                        ) : (
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              display: 'block',
+                              blockSize: 8,
+                              inlineSize: `${Math.max((point.approved / maxApproved) * 100, 4)}%`,
+                              borderRadius: 999,
+                              background: 'var(--brand)',
+                            }}
+                          />
+                        )}
                       </td>
                       <td className="t-cell-muted" data-label="التغيّر">
                         {delta === null ? '—' : `${delta > 0 ? '+' : ''}${delta}%`}

@@ -13,6 +13,7 @@ import {
   RULE_HOURS,
 } from '../lib/rule72';
 import { isOfferDecided } from '../lib/offerStatus';
+import { storedDay } from '../lib/day';
 import { canAccessRep } from '../lib/access';
 import { dayBound } from '../lib/day';
 
@@ -349,6 +350,27 @@ router.post('/:id/followups', async (req, res) => {
     res.status(409).json({
       success: false,
       error: 'تم تسجيل المتابعات الإلزامية الثلاثة الأولى',
+    });
+    return;
+  }
+
+  // T031 / T036: تاريخ المتابعة لا يسبق تاريخ الإرسال، ولا يسبق المتابعة التي
+  // قبلها. التاريخ يُقارن يومًا بيوم في توقيت العمل، لا لحظة بلحظة.
+  const followupDay = parsed.data.date;
+  if (offer.sentAt && followupDay < storedDay(offer.sentAt)) {
+    res.status(400).json({
+      success: false,
+      error: 'تاريخ المتابعة لا يسبق تاريخ إرسال العرض',
+      field: 'date',
+    });
+    return;
+  }
+  const previous = offer.followups[offer.followups.length - 1];
+  if (previous && followupDay < storedDay(previous.date)) {
+    res.status(400).json({
+      success: false,
+      error: 'تاريخ المتابعة لا يسبق تاريخ المتابعة السابقة',
+      field: 'date',
     });
     return;
   }

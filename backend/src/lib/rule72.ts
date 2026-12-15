@@ -4,19 +4,14 @@ export const MANDATORY_FOLLOWUPS = 3;
 
 export type FollowupLike = { seq: number; date: Date };
 
+// لا توجد دالة تحسب «آخر إجراء»: قرار ١٥ ديسمبر ألغى تصفير المهلة مع المتابعة،
+// فالمهلة من sentAt وحدها. حُذفت الدالة القديمة حتى لا يعود أحد يستخدمها.
+
 /**
  * قاعدة الـ72 ساعة: المهلة تُقاس من وقت إرسال العرض فقط، ولا تتصفّر مع أي
  * متابعة. المتابعات لها عدّادها المستقل (المتابعات الإلزامية الباقية)،
  * والمهلة توقف فقط لما العرض يتعمّد أو يترفض.
  */
-export function latestActionAt(sentAt: Date | null, followups: FollowupLike[]): Date | null {
-  if (followups.length > 0) {
-    const latest = followups.reduce((a, b) => (a.date >= b.date ? a : b));
-    return latest.date;
-  }
-  return sentAt;
-}
-
 export function elapsedHours(from: Date | null, now: Date = new Date()): number | null {
   if (!from) return null;
   return Math.floor((now.getTime() - from.getTime()) / HOURS);

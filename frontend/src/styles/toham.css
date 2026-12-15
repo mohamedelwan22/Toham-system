@@ -316,6 +316,26 @@
   grid-column: 1 / -1;
 }
 
+/* Three fields in one row, e.g. المندوب + من + إلى في كارت التصدير. */
+/* عمود الاتجاه رسم بياني صغير: على الهاتف الرقم في عمود «المعتمد» يكفي،
+   والشريط العاري كان يظهر كنقطة بلا عنوان. */
+@media (max-width: 640px) {
+  /* .t-table td sets display:block on phones, so the hide must out-specify it. */
+  .t-table td.t-cell-trend {
+    display: none;
+  }
+}
+
+.t-form-grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 768px) {
+  .t-form-grid--3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Checkbox row: the whole label is the hit area, tall enough for a thumb. */
 .t-check {
   display: inline-flex;
