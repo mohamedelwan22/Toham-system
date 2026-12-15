@@ -39,7 +39,13 @@ async function loadOffer(id: string) {
   return prisma.offer.findUnique({
     where: { id },
     include: {
-      lead: { include: { district: true, opportunity: { select: { id: true, name: true, status: true } } } },
+      lead: {
+        include: {
+          district: true,
+          opportunity: { select: { id: true, name: true, status: true } },
+          rep: { select: { userId: true } },
+        },
+      },
       followups: { orderBy: { seq: 'asc' } },
       approval: true,
       payments: { orderBy: { seq: 'asc' } },
@@ -726,7 +732,9 @@ router.post('/:id/reject', async (req, res) => {
           reminderDate: new Date(),
           status: 'done',
           offerId: offer.id,
-          createdBy: auth.userId,
+          // التذكرة بتتكتب باسم صاحب العرض، مش باسم اللي رفض: مندوب ما يقدرش
+          // يشوف أو يعدّل تذكرة كاتبها الأدمن، فسبب الرفض كان بيضيع عليه.
+          createdBy: offer.lead.rep?.userId ?? auth.userId,
         },
       });
     });
