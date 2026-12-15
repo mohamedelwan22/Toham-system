@@ -309,9 +309,9 @@ export default function OfferDetailPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>المتابعة</th>
-                  <th>التاريخ</th>
-                  <th>النتيجة</th>
+                  <th scope="col">المتابعة</th>
+                  <th scope="col">التاريخ</th>
+                  <th scope="col">النتيجة</th>
                 </tr>
               </thead>
               <tbody>
@@ -665,10 +665,10 @@ export default function OfferDetailPage() {
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>#</th>
-                    <th>التاريخ</th>
-                    <th>المبلغ</th>
-                    <th>الطريقة</th>
+                    <th scope="col">#</th>
+                    <th scope="col">التاريخ</th>
+                    <th scope="col">المبلغ</th>
+                    <th scope="col">الطريقة</th>
                   </tr>
                 </thead>
                 <tbody>

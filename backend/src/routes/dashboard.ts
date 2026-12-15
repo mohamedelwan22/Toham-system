@@ -46,12 +46,14 @@ type RepTodayRow = {
   approvedTotal: number;
 };
 
+// حدود الشهر بـUTC: `approvedAt` مخزّن UTC، وبناء الحدود بتوقيت السيرفر كان
+// بيزح الشهر يوم كامل على أي سيرفر غرب UTC.
 function startOfMonth(year: number, month: number): Date {
-  return new Date(year, month - 1, 1, 0, 0, 0, 0);
+  return new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0));
 }
 
 function startOfNextMonth(year: number, month: number): Date {
-  return new Date(year, month, 1, 0, 0, 0, 0);
+  return new Date(Date.UTC(year, month, 1, 0, 0, 0, 0));
 }
 
 function previousPeriod(year: number, month: number): { year: number; month: number } {
@@ -186,6 +188,7 @@ router.get('/', async (req, res) => {
     dueNotes,
     todaysNotes,
     opportunityStatusGroups,
+    remainingRows,
   ] = await Promise.all([
     prisma.approval.findMany({
       where: { offer: offerScope, approvedAt: { gte: periodStart, lt: periodEnd } },
@@ -271,7 +274,27 @@ router.get('/', async (req, res) => {
       orderBy: { clientName: 'asc' },
     }),
     prisma.opportunity.groupBy({ by: ['status'], where: oppScope, _count: { _all: true } }),
+    prisma.approval.findMany({
+      where: { offer: offerScope },
+      select: {
+        approvedAmount: true,
+        offer: { select: { payments: { select: { amount: true } } } },
+      },
+    }).then((approvals) =>
+      approvals.map((approval) => ({
+        approvedAmount: approval.approvedAmount,
+        paid: approval.offer.payments.reduce((sum, p) => sum + Number(p.amount), 0),
+      }))
+    ),
   ]);
+
+  // ---- remaining (FR-17): approved minus collected per offer, across every
+  // approval — not (approved of the month − collected of the month), which
+  // showed 0 for an offer approved in November and paid in December. ----
+  const remainingTotal = remainingRows.reduce(
+    (sum, row) => sum + Math.max(0, Number(row.approvedAmount) - Number(row.paid)),
+    0
+  );
 
   // ---- period metrics (PRD 3.4: approved = approvals dated inside the period) ----
   const approvedTotal = periodApprovals.reduce((sum, a) => sum + Number(a.approvedAmount), 0);
@@ -280,7 +303,6 @@ router.get('/', async (req, res) => {
     0
   );
   const collectedTotal = periodPayments.reduce((sum, p) => sum + Number(p.amount), 0);
-  const remainingTotal = Math.max(0, approvedTotal - collectedTotal);
   const targetNum = targetAmountRaw ? Number(targetAmountRaw) : 0;
   const hasTarget = targetNum > 0;
   const achievement = hasTarget ? (approvedTotal / targetNum) * 100 : null;

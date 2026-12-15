@@ -145,7 +145,8 @@ router.get('/', async (req, res) => {
   const [offers, total] = await Promise.all([
     prisma.offer.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      // id كـtiebreaker: صفوف بنفس createdAt كانت بتتنقل بين الصفحات.
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       ...(paging ? { skip: paging.skip, take: paging.take } : {}),
       include: {
         lead: { include: { opportunity: { select: { id: true, name: true, status: true } } } },
@@ -832,13 +833,9 @@ router.post('/:id/payments', async (req, res) => {
     return;
   }
 
-  if (offer.payments.length >= offer.approval.installmentsCount) {
-    res.status(409).json({
-      success: false,
-      error: `عدد الدفعات وصل للحد المسجّل في التعميد (${offer.approval.installmentsCount}).`,
-    });
-    return;
-  }
+  // عدد الدفعات في التعميد تقدير مش سقف: الفلوس المقبوضة بتتسجل دايمًا.
+  // الـPRD بيمنع تجاوز المبلغ، مش تجاوز العدد، فالتجاوز هنا تحذير في الرد.
+  const overInstallments = offer.payments.length + 1 > offer.approval.installmentsCount;
 
   const paymentDate = parseDateOnly(parsed.data.date);
   if (!paymentDate) {
@@ -904,7 +901,15 @@ router.post('/:id/payments', async (req, res) => {
     newValue: { amount, seq: payment.seq },
   });
 
-  res.status(201).json({ success: true, data: payment });
+  res.status(201).json({
+    success: true,
+    data: payment,
+    ...(overInstallments
+      ? {
+          warning: `عدد الدفعات بقى ${offer.payments.length + 1} والمسجّل في التعميد ${offer.approval.installmentsCount}.`,
+        }
+      : {}),
+  });
 });
 
 router.patch('/:id/hide', async (req, res) => {

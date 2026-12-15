@@ -39,10 +39,10 @@ npm run dev:web     # http://localhost:5173
 | الدور | اسم الدخول | كلمة المرور |
 |---|---|---|
 | أدمن | `admin` | من `SEED_ADMIN_PASSWORD` في `.env` |
-| مندوب | `mostafa` | `Rep@12345` |
+| مندوب | `mostafa` | من `SEED_REP_PASSWORD` في `.env` |
 
-كلمة سر الأدمن مالهاش قيمة افتراضية في الكود؛ `npm run db:seed` بيقف برسالة
-واضحة لو `SEED_ADMIN_PASSWORD` مش مضبوط.
+كلمتا السر (الأدمن والمندوب) مالهمش قيمة افتراضية في الكود؛ `npm run db:seed`
+بيقف برسالة واضحة لو `SEED_ADMIN_PASSWORD` أو `SEED_REP_PASSWORD` مش مضبوطين.
 
 ## الاختبارات
 

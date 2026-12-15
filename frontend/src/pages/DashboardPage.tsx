@@ -821,10 +821,10 @@ export default function DashboardPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>النوع</th>
-                  <th>العميل أو الحي</th>
-                  <th>الموعد</th>
-                  <th>الحالة</th>
+                  <th scope="col">النوع</th>
+                  <th scope="col">العميل أو الحي</th>
+                  <th scope="col">الموعد</th>
+                  <th scope="col">الحالة</th>
                 </tr>
               </thead>
               <tbody>
@@ -880,11 +880,11 @@ export default function DashboardPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الفرصة</th>
-                  <th>الحي</th>
-                  <th>الحالة</th>
-                  <th>آخر إجراء</th>
-                  <th>المطلوب</th>
+                  <th scope="col">الفرصة</th>
+                  <th scope="col">الحي</th>
+                  <th scope="col">الحالة</th>
+                  <th scope="col">آخر إجراء</th>
+                  <th scope="col">المطلوب</th>
                 </tr>
               </thead>
               <tbody>
@@ -936,11 +936,11 @@ export default function DashboardPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>المندوب</th>
-                  <th>زيارات اليوم</th>
-                  <th>عروض مرسلة اليوم</th>
-                  <th>تذكيرات اليوم</th>
-                  <th>المعتمد في الفترة</th>
+                  <th scope="col">المندوب</th>
+                  <th scope="col">زيارات اليوم</th>
+                  <th scope="col">عروض مرسلة اليوم</th>
+                  <th scope="col">تذكيرات اليوم</th>
+                  <th scope="col">المعتمد في الفترة</th>
                 </tr>
               </thead>
               <tbody>

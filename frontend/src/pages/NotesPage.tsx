@@ -399,12 +399,12 @@ export default function NotesPage() {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>العميل</th>
-                  <th>الجوال</th>
-                  <th>الإجراء المطلوب</th>
-                  <th>تاريخ التذكير</th>
-                  <th className="t-col-status">الحالة</th>
-                  <th className="t-col-actions">إجراءات</th>
+                  <th scope="col">العميل</th>
+                  <th scope="col">الجوال</th>
+                  <th scope="col">الإجراء المطلوب</th>
+                  <th scope="col">تاريخ التذكير</th>
+                  <th scope="col" className="t-col-status">الحالة</th>
+                  <th scope="col" className="t-col-actions">إجراءات</th>
                 </tr>
               </thead>
               <tbody>

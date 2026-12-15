@@ -363,12 +363,12 @@ export default function AdminAuditPage(): JSX.Element {
             <table className="t-table">
               <thead>
                 <tr>
-                  <th>الوقت</th>
-                  <th>مَن</th>
-                  <th>الحركة</th>
-                  <th>الكيان</th>
-                  <th>قبل</th>
-                  <th>بعد</th>
+                  <th scope="col">الوقت</th>
+                  <th scope="col">مَن</th>
+                  <th scope="col">الحركة</th>
+                  <th scope="col">الكيان</th>
+                  <th scope="col">قبل</th>
+                  <th scope="col">بعد</th>
                 </tr>
               </thead>
               <tbody>
