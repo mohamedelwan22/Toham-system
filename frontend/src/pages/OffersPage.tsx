@@ -872,13 +872,13 @@ export default function OffersPage() {
               <table className="t-table">
                 <thead>
                   <tr>
-                    <th>الفرصة</th>
-                    <th>العميل</th>
-                    <th>المبلغ</th>
-                    <th className="t-col-status">الحالة</th>
-                    <th>تاريخ الإرسال</th>
-                    <th>آخر متابعة</th>
-                    <th className="t-col-actions">إجراءات</th>
+                    <th scope="col">الفرصة</th>
+                    <th scope="col">العميل</th>
+                    <th scope="col">المبلغ</th>
+                    <th scope="col" className="t-col-status">الحالة</th>
+                    <th scope="col">تاريخ الإرسال</th>
+                    <th scope="col">آخر متابعة</th>
+                    <th scope="col" className="t-col-actions">إجراءات</th>
                   </tr>
                 </thead>
                 <tbody>
