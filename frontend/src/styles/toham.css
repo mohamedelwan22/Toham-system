@@ -323,7 +323,7 @@
 /* القائمة المنسدلة الأصلية بتاخد ارتفاعها من المتصفح، فبنثبته على 44. */
 select.t-input {
   min-block-size: 44px;
-  block-size: auto;
+  block-size: 44px;
   padding-block: 0;
 }
 
