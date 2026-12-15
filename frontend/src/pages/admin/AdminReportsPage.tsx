@@ -92,14 +92,17 @@ export default function AdminReportsPage(): JSX.Element {
   const months = data?.monthlyApproved ?? [];
   const repRows = reps.data?.reps ?? [];
   const sorted = [...repRows].sort((a, b) => (b.achievement ?? -1) - (a.achievement ?? -1));
-    // الشهور اللي فيها حركة فقط: الشهر الفاضي ما بياخدش عمود ولا صف.
+    // الشهور اللي فيها حركة فقط: الشهر الفاضي ما بياخدش عمود.
   const activeMonths = months.filter((point) => point.approved > 0);
   const maxApproved = Math.max(1, ...activeMonths.map((point) => point.approved));
-  const changeOf = (index: number): number | null => {
-    if (index === 0) return null;
-    const previous = activeMonths[index - 1].approved;
+  // النسبة بتتقاس على الشهر اللي قبله في التقويم بالظبط، مش على آخر شهر ظاهر:
+  // لو فيه فجوة (يونيو ثم سبتمبر) النسبة بتفضل «—» بدل ما تتحسب على ٣ شهور.
+  const changeOf = (point: MonthlyPoint): number | null => {
+    const index = months.findIndex((m) => m.year === point.year && m.month === point.month);
+    if (index <= 0) return null;
+    const previous = months[index - 1].approved;
     if (!previous) return null;
-    return Math.round(((activeMonths[index].approved - previous) / previous) * 100);
+    return Math.round(((point.approved - previous) / previous) * 100);
   };
 
   return (
@@ -162,20 +165,21 @@ export default function AdminReportsPage(): JSX.Element {
                 gridAutoColumns: 'minmax(0, 1fr)',
                 alignItems: 'end',
                 gap: 'var(--space-3)',
-                blockSize: 180,
                 borderBlockEnd: '1px solid var(--border)',
-                paddingBlockEnd: 'var(--space-2)',
               }}
             >
-              {activeMonths.map((point, index) => {
-                const delta = changeOf(index);
+              {activeMonths.map((point) => {
+                const delta = changeOf(point);
+                const height = Math.max((point.approved / maxApproved) * 120, 8);
                 return (
                   <div
                     key={`${point.year}-${point.month}`}
                     role="listitem"
                     title={`${monthName(point.month)} ${point.year}: ${formatMoney(point.approved)}`}
-                    style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: 6, blockSize: '100%', minWidth: 0 }}
+                    style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}
                   >
+                    {/* المبلغ فوق العمود مش جواه: مساحة الرسم ثابتة 120px فمهما
+                        كبر الرقم العمود بيفضل تحت حد الرسم. */}
                     <span className="t-num" style={{ fontSize: 'var(--text-12)', textAlign: 'center' }}>
                       {formatMoney(point.approved)}
                     </span>
@@ -183,12 +187,12 @@ export default function AdminReportsPage(): JSX.Element {
                       aria-hidden="true"
                       style={{
                         display: 'block',
-                        blockSize: `${Math.max((point.approved / maxApproved) * 100, 6)}%`,
+                        blockSize: height,
                         borderRadius: '6px 6px 0 0',
                         background: 'var(--brand)',
                       }}
                     />
-                    <span className="t-hint" style={{ textAlign: 'center' }}>
+                    <span className="t-hint" style={{ textAlign: 'center', paddingBlockStart: 6 }}>
                       {monthName(point.month)}
                       {delta === null ? '' : ` · ${delta > 0 ? '+' : ''}${delta}%`}
                     </span>
