@@ -91,7 +91,10 @@ router.get('/full.xlsx', async (req, res) => {
 
   // حد واضح للتصدير الكامل: الملف ما يحمّلش الداتابيز كلها في الذاكرة،
   // ولو اتقطع بيقول ده في شيت «ملاحظة» بدل ما يسيب المستخدم فاضي.
-  const FULL_EXPORT_LIMIT = 20000;
+  // الحد ثابت ٢٠٠٠٠ في التشغيل. في الاختبار بس ينفع يتصغّر من البيئة عشان
+  // التيست يثبت إن شيت «ملاحظة» بيتكتب لما القص يحصل فعلًا.
+  const FULL_EXPORT_LIMIT =
+    process.env.NODE_ENV === 'test' ? Number(process.env.FULL_EXPORT_LIMIT ?? 20000) : 20000;
   const take = FULL_EXPORT_LIMIT + 1;
 
   const [opportunities, offers, approvals, payments, notes] = await Promise.all([
