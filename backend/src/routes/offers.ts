@@ -611,16 +611,24 @@ router.post('/:id/approve', async (req, res) => {
 
 // PRD screen 08 / FR-15: the approved amount is editable by hand after the
 // approval, and the change is written to the audit log with the old value.
+// PRD:1117: تعديل المبلغ المعتمد يحتاج سببًا مكتوبًا مع سجل التدقيق.
 const approvalEditSchema = z.object({
   approvedAmount: z.union([z.number(), z.string()]),
   installmentsCount: z.coerce.number().int().min(1).max(MAX_INSTALLMENTS).optional(),
+  reason: z
+    .string({ required_error: 'سبب التعديل مكتوب وإلزامي' })
+    .trim()
+    .min(3, 'سبب التعديل مكتوب وإلزامي'),
 });
 
 router.patch('/:id/approval', async (req, res) => {
   const auth = req.auth!;
   const parsed = approvalEditSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ success: false, error: 'بيانات المبلغ المعتمد غير مكتملة' });
+    res.status(400).json({
+      success: false,
+      error: parsed.error.issues[0]?.message ?? 'بيانات المبلغ المعتمد غير مكتملة',
+    });
     return;
   }
 
@@ -674,6 +682,7 @@ router.patch('/:id/approval', async (req, res) => {
     newValue: {
       approvedAmount: String(updated.approvedAmount),
       installmentsCount: updated.installmentsCount,
+      reason: parsed.data.reason,
     },
   });
 
