@@ -21,10 +21,12 @@ import { parseDateOnly } from '../lib/visitDate';
 const router = Router();
 router.use(requireAuth);
 
-async function nextOfferNo(): Promise<string> {
+type Tx = Prisma.TransactionClient;
+
+async function nextOfferNo(tx: Tx = prisma as unknown as Tx): Promise<string> {
   const year = new Date().getFullYear();
   const prefix = `OF-${year}-`;
-  const last = await prisma.offer.findFirst({
+  const last = await tx.offer.findFirst({
     where: { offerNo: { startsWith: prefix } },
     orderBy: { offerNo: 'desc' },
     select: { offerNo: true },
@@ -193,22 +195,43 @@ router.post('/', async (req, res) => {
     return;
   }
 
-  const offerNo = await nextOfferNo();
-  const offer = await prisma.offer.create({
-    data: {
-      offerNo,
-      leadId: lead.id,
-      amount: new Prisma.Decimal(String(amount)),
-      offerDate,
-    },
-  });
+  // القراءة ثم الكتابة على رقم العرض بتتصادم لو عرضين اتفتحوا في نفس اللحظة.
+  // المعاملة بتخلي القراءة والكتابة وحدة واحدة، وإعادة المحاولة على P2002
+  // بتاخد الرقم اللي بعده بدل ما ترمي 409 للمندوب.
+  let offer: Awaited<ReturnType<typeof prisma.offer.create>> | null = null;
+  for (let attempt = 0; attempt < 5 && !offer; attempt += 1) {
+    try {
+      offer = await prisma.$transaction(async (tx) => {
+        // قفل استشاري على مستوى المعاملة: بيسلسل توليد الرقم بين الطلبات
+        // المتزامنة، فمفيش اتنين ياخدوا نفس الرقم أصلاً.
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(918273)`;
+        const offerNo = await nextOfferNo(tx);
+        return tx.offer.create({
+          data: {
+            offerNo,
+            leadId: lead.id,
+            amount: new Prisma.Decimal(String(amount)),
+            offerDate,
+          },
+        });
+      });
+    } catch (error) {
+      const collision =
+        error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+      if (!collision || attempt === 4) throw error;
+    }
+  }
+  if (!offer) {
+    res.status(409).json({ success: false, error: 'تعذّر توليد رقم عرض جديد، جرّب تاني.' });
+    return;
+  }
 
   await audit({
     userId: auth.userId,
     action: 'create',
     entity: 'offer',
     entityId: offer.id,
-    newValue: { offerNo, amount: String(offer.amount) },
+    newValue: { offerNo: offer.offerNo, amount: String(offer.amount) },
   });
 
   res.status(201).json({ success: true, data: offer });
@@ -799,16 +822,44 @@ router.post('/:id/payments', async (req, res) => {
     return;
   }
 
-  const payment = await prisma.payment.create({
-    data: {
-      offerId: offer.id,
-      seq: offer.payments.length + 1,
-      date: paymentDate,
-      amount: new Prisma.Decimal(String(amount)),
-      method: parsed.data.method,
-      note: parsed.data.note ?? null,
-    },
-  });
+  // الفحص والإنشاء في معاملة واحدة: التسلسل (seq) بيتحسب جوّه، وأي تصادم
+  // من طلب متزامن بيتعاد عليه بدل ما يرجّع خطأ للمندوب.
+  let payment: Awaited<ReturnType<typeof prisma.payment.create>> | null = null;
+  for (let attempt = 0; attempt < 3 && !payment; attempt += 1) {
+    try {
+      payment = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${offer.id}))`;
+        const saved = await tx.payment.findMany({
+          where: { offerId: offer.id },
+          select: { seq: true, amount: true },
+        });
+        const collectedInTx = saved.reduce((sum, p) => sum + Number(p.amount), 0);
+        if (collectedInTx + amount > approved + 0.001) throw new Error('PAYMENT_OVER_REMAINING');
+        return tx.payment.create({
+          data: {
+            offerId: offer.id,
+            seq: saved.length + 1,
+            date: paymentDate,
+            amount: new Prisma.Decimal(String(amount)),
+            method: parsed.data.method,
+            note: parsed.data.note ?? null,
+          },
+        });
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'PAYMENT_OVER_REMAINING') {
+        res.status(400).json({ success: false, error: 'قيمة الدفعة أكبر من المتبقي.' });
+        return;
+      }
+      const collision =
+        error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+      if (!collision || attempt === 2) throw error;
+    }
+  }
+  if (!payment) {
+    res.status(409).json({ success: false, error: 'تعذّر تسجيل الدفعة، جرّب تاني.' });
+    return;
+  }
 
   await audit({
     userId: auth.userId,
