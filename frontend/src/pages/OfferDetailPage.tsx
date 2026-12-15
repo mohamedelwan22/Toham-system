@@ -34,6 +34,10 @@ type Offer = {
     opportunity?: { id: string; name: string; status: string } | null;
   };
   serverNow?: string;
+  // المبالغ محسوبة على الخادم (البند ١٢)، والفرونت بيعرض مش بيجمع.
+  collected?: number;
+  approvedTotal?: number;
+  remaining?: number;
   deadlineAt?: string | null;
   remainingSeconds?: number | null;
   ruleHours?: number;
@@ -43,13 +47,6 @@ type Offer = {
   payments: Array<{ id: string; seq: number; amount: string; date: string; method: string }>;
 };
 
-type OpportunityRef = {
-  id: string;
-  name: string;
-  status: string;
-  district: { name: string } | null;
-  lead: { id: string } | null;
-};
 
 const REJECTION_CATEGORY_LABELS: Record<string, string> = {
   price_over_budget: 'السعر أعلى من الميزانية',
@@ -85,23 +82,6 @@ export default function OfferDetailPage() {
     queryFn: async () => (await api.get(`/offers/${id}`)).data.data as Offer,
   });
 
-  // GET /api/offers carries the lead and its district but no opportunity
-  // reference, so the opportunity is resolved from the opportunities list
-  // (20 rows per page, no leadId filter) over the first pages.
-  const opportunity = useQuery({
-    queryKey: ['opportunity-for-lead', offer.data?.lead.id],
-    enabled: Boolean(offer.data?.lead.id),
-    queryFn: async () => {
-      for (let page = 1; page <= 5; page += 1) {
-        const res = await api.get('/opportunities', { params: { status: 'all', page } });
-        const data = res.data.data as { rows: OpportunityRef[]; pages: number };
-        const match = data.rows.find((row) => row.lead?.id === offer.data?.lead.id);
-        if (match) return match;
-        if (page >= data.pages) break;
-      }
-      return null;
-    },
-  });
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['offer', id] });
@@ -160,16 +140,19 @@ export default function OfferDetailPage() {
 
   const o = offer.data;
   // العرض يتعرف باسم الفرصة، لا باسم العميل.
-  const opportunityName =
-    o.lead.opportunity?.name ?? opportunity.data?.name ?? o.lead.clientName;
-  const opportunityStatus = o.lead.opportunity?.status ?? opportunity.data?.status ?? null;
+  // اسم الفرصة بييجي مع العرض نفسه من الخادم، مش من لوب على صفحات الفرص.
+  const opportunityName = o.lead.opportunity?.name ?? o.lead.clientName;
+  const opportunityStatus = o.lead.opportunity?.status ?? null;
   const opportunityOpen =
     opportunityStatus === 'opportunity' || opportunityStatus === 'lead';
   // العرض المعتمد أو المرفوض مقفول: مفيش متابعة مستحقة ولا فورم متابعة إلزامية.
   const decided = o.decided ?? isOfferDecided(o.status);
-  const collected = o.payments.reduce((sum, p) => sum + Number(p.amount), 0);
-  const approvedTotal = o.approval ? Number(o.approval.approvedAmount) : 0;
-  const remaining = approvedTotal - collected;
+  // الأرقام محسوبة على الخادم (collected/approvedTotal/remaining)، والفرونت
+  // بيعرض بس؛ الحساب المحلي بقى احتياطيًا لو الرد قديم.
+  const collected =
+    o.collected ?? o.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+  const approvedTotal = o.approvedTotal ?? (o.approval ? Number(o.approval.approvedAmount) : 0);
+  const remaining = o.remaining ?? approvedTotal - collected;
 
   // T012: every follow-up that exists is drawn. The first three are the
   // mandatory sequence; anything past them is an additional follow-up and is

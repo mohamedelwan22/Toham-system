@@ -285,7 +285,7 @@ function downloadCsv(rows: OfferRow[], opportunityByLead: Map<string, Opportunit
       offer.offerNo,
       offer.lead.clientName,
       offer.lead.phone,
-      opportunityByLead.get(offer.leadId)?.name ?? '',
+      offer.lead.opportunity?.name ?? opportunityByLead.get(offer.leadId)?.name ?? '',
       opportunityByLead.get(offer.leadId)?.district?.name ?? '',
       money(offer.amount),
       STATUS_LABELS[offer.status],
@@ -419,7 +419,7 @@ export default function OffersPage() {
           offer.lead.clientName,
           offer.lead.phone,
           offer.offerNo,
-          opportunity?.name ?? '',
+          offer.lead.opportunity?.name ?? opportunity?.name ?? '',
           districtName(offer.lead.districtId),
         ]
           .join(' ')
@@ -889,8 +889,9 @@ export default function OffersPage() {
                     const deleting = remove.isPending && remove.variables === offer.id;
                     // اسم الفرصة هو اللي يعرّف العرض. الخادم بيبعته مع العرض،
                     // والخريطة المحلية تفضل احتياطيًا.
+                    // الاسم بييجي مع العرض من الخادم؛ الخريطة المحلية احتياطي.
                     const opportunityName =
-                      opportunity?.name ?? offer.lead.opportunity?.name ?? '—';
+                      offer.lead.opportunity?.name ?? opportunity?.name ?? '—';
                     const lastAction = lastActionOf(offer);
                     return (
                       <tr key={offer.id}>

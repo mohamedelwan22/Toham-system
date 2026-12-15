@@ -88,9 +88,16 @@ function decorate(
   const nextSeq = decided ? null : offer.followups.length + 1;
   const deadline = deadlineOf(offer.sentAt, now);
 
+  // المبالغ محسوبة على الخادم مرة واحدة، فالفرونت بيعرض مش بيجمع.
+  const collected = offer.payments.reduce((sum, p) => sum + Number(p.amount), 0);
+  const approvedTotal = offer.approval ? Number(offer.approval.approvedAmount) : 0;
+
   return {
     ...offer,
     decided,
+    collected,
+    approvedTotal,
+    remaining: approvedTotal - collected,
     elapsedHours: hours,
     reminderDue: decided ? false : reminderDue(offer.sentAt, offer.followups, now),
     mandatoryDone,
