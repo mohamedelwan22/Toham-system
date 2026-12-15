@@ -880,20 +880,29 @@ export default function OpportunitiesPage() {
                         </td>
                         <td className="t-cell-actions">
                           <div className="t-row-actions">
-                            <select
-                              className="t-input"
-                              style={{ maxWidth: 150, minHeight: 36 }}
-                              value={row.status}
-                              onChange={(e) => handleStatusChange(row, e.target.value)}
-                              disabled={savingStatus || deleting}
-                              aria-label={`حالة فرصة ${row.name}`}
-                            >
-                              {STATUS_OPTIONS.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </select>
+                            {/* تغيير الحالة حركة مندوب؛ المدير بيشوف الحالة نص
+                                للقراءة بدل قائمة بتضرب 403. */}
+                            {user?.role === 'rep' ? (
+                              <select
+                                className="t-input"
+                                style={{ maxWidth: 150, minHeight: 36 }}
+                                value={row.status}
+                                onChange={(e) => handleStatusChange(row, e.target.value)}
+                                disabled={savingStatus || deleting}
+                                aria-label={`حالة فرصة ${row.name}`}
+                              >
+                                {STATUS_OPTIONS.map((option) => (
+                                  <option key={option.value} value={option.value}>
+                                    {option.label}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <span className="t-badge t-badge-brand">
+                                {STATUS_OPTIONS.find((o) => o.value === row.status)?.label ??
+                                  row.status}
+                              </span>
+                            )}
                             {user?.role === 'rep' && row.status === 'opportunity' && (
                               <button
                                 type="button"
