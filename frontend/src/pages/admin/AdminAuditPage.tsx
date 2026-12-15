@@ -128,18 +128,50 @@ const ENTITY_LABELS: Record<string, string> = {
 export default function AdminAuditPage(): JSX.Element {
   const [entity, setEntity] = useState('');
   const [action, setAction] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [search, setSearch] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+
+  // نفس الفلاتر التي تُبنى منها القائمة تُمرَّر إلى التصدير، فالملف يطابق
+  // الشاشة صفًا بصف.
+  const filterParams = (): URLSearchParams => {
+    const params = new URLSearchParams();
+    if (entity) params.set('entity', entity);
+    if (action) params.set('action', action);
+    if (from) params.set('from', from);
+    if (to) params.set('to', to);
+    return params;
+  };
 
   const audit = useQuery({
-    queryKey: ['audit', entity, action],
+    queryKey: ['audit', entity, action, from, to],
     queryFn: async () => {
-      const params = new URLSearchParams();
-      if (entity) params.set('entity', entity);
-      if (action) params.set('action', action);
-      const res = await api.get(`/audit?${params.toString()}`);
+      const res = await api.get(`/audit?${filterParams().toString()}`);
       return res.data.data as { total: number; limit: number; rows: AuditRow[] };
     },
   });
+
+  const exportAudit = async (): Promise<void> => {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const res = await api.get(`/exports/audit.xlsx?${filterParams().toString()}`, {
+        responseType: 'blob',
+      });
+      const url = URL.createObjectURL(res.data as Blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'toham-audit-log.xlsx';
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      setExportError(errorMessage(error));
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const rows = (audit.data?.rows ?? []).filter((row) => {
     if (!search.trim()) return true;
@@ -158,6 +190,8 @@ export default function AdminAuditPage(): JSX.Element {
     ...(action
       ? [{ key: 'action', label: `الحركة: ${ACTION_LABELS[action] ?? action}`, onClear: () => setAction('') }]
       : []),
+    ...(from ? [{ key: 'from', label: `من: ${from}`, onClear: () => setFrom('') }] : []),
+    ...(to ? [{ key: 'to', label: `إلى: ${to}`, onClear: () => setTo('') }] : []),
   ];
 
   return (
@@ -178,11 +212,19 @@ export default function AdminAuditPage(): JSX.Element {
         </div>
       )}
 
+      {exportError && (
+        <div className="t-alert" role="alert">
+          {exportError}
+        </div>
+      )}
+
       <FilterBar
         active={activeFilters}
         onClearAll={() => {
           setEntity('');
           setAction('');
+          setFrom('');
+          setTo('');
         }}
       >
         <div className="t-field">
@@ -216,6 +258,30 @@ export default function AdminAuditPage(): JSX.Element {
           </select>
         </div>
         <div className="t-field">
+          <label className="t-label" htmlFor="audit-from">
+            من تاريخ
+          </label>
+          <input
+            id="audit-from"
+            className="t-input"
+            type="date"
+            value={from}
+            onChange={(event) => setFrom(event.target.value)}
+          />
+        </div>
+        <div className="t-field">
+          <label className="t-label" htmlFor="audit-to">
+            إلى تاريخ
+          </label>
+          <input
+            id="audit-to"
+            className="t-input"
+            type="date"
+            value={to}
+            onChange={(event) => setTo(event.target.value)}
+          />
+        </div>
+        <div className="t-field">
           <label className="t-label" htmlFor="audit-action">
             الحركة
           </label>
@@ -238,9 +304,19 @@ export default function AdminAuditPage(): JSX.Element {
       <div className="t-card">
         <div className="t-card-head">
           <h2 className="t-card-title">آخر الحركات</h2>
-          <span className="t-card-meta">
-            {rows.length} من {audit.data?.total ?? 0}
-          </span>
+          <div className="t-row-actions">
+            <span className="t-card-meta">
+              {rows.length} من {audit.data?.total ?? 0}
+            </span>
+            <button
+              type="button"
+              className="t-btn t-btn-sm"
+              onClick={() => void exportAudit()}
+              disabled={exporting || rows.length === 0}
+            >
+              {exporting ? 'جارٍ التصدير…' : 'تصدير Excel'}
+            </button>
+          </div>
         </div>
 
         {audit.isLoading ? (
