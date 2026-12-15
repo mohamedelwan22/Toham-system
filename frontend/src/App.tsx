@@ -60,14 +60,9 @@ export default function App() {
         }
       >
         <Route index element={<RoleHome />} />
-        <Route
-          path="opportunities"
-          element={
-            <RepOnly>
-              <OpportunitiesPage />
-            </RepOnly>
-          }
-        />
+        {/* الفرص مفتوحة للدورين: زر «فتح» في سجل الحركة بيودّي على فرصة
+            بعينها، ولازم المدير يقدر يفتحها بدل ما يترمي على لوحته. */}
+        <Route path="opportunities" element={<OpportunitiesPage />} />
         <Route
           path="offers"
           element={
