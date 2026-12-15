@@ -395,7 +395,7 @@ export default function AdminRepDetailPage(): JSX.Element {
           </div>
         ) : (
           <div className="t-table-wrap">
-            <table className="t-table">
+            <table className="t-table t-table-labelled">
               <thead>
                 <tr>
                   <th>الحي</th>
@@ -514,7 +514,7 @@ export default function AdminRepDetailPage(): JSX.Element {
           </div>
         ) : (
           <div className="t-table-wrap">
-            <table className="t-table">
+            <table className="t-table t-table-labelled">
               <thead>
                 <tr>
                   <th>النوع</th>

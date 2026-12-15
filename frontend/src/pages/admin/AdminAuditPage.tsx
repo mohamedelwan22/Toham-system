@@ -51,9 +51,48 @@ const VALUE_LABELS: Record<string, string> = {
   targetAmount: 'المستهدف',
   approvedAmount: 'المبلغ المعتمد',
   installmentsCount: 'الأقساط',
+  offerNo: 'رقم العرض',
+  clientName: 'العميل',
+  leadId: 'العميل',
+  districtId: 'الحي',
+  visitDate: 'تاريخ الزيارة',
+  result: 'النتيجة',
+  sentAt: 'تاريخ الإرسال',
+  opportunityStatus: 'حالة الفرصة',
+  reason: 'سبب الرفض',
+  rejectionCategory: 'تصنيف الرفض',
+  followups: 'المتابعات',
+  opportunityReturned: 'الفرصة رجعت',
+  seq: 'المتابعة رقم',
 };
 
 const MONEY_KEYS = new Set(['amount', 'targetAmount', 'approvedAmount']);
+
+/**
+ * قيم الحقول المحدودة (status, role, …) تُخزَّن إنجليزية وتُقرأ عربية. أي قيمة
+ * معروفة بتتترجم، والمجهولة تفضل زي ما هي بدل ما تختفي.
+ */
+const ENUM_VALUES: Record<string, string> = {
+  active: 'نشط',
+  disabled: 'موقوف',
+  inactive: 'موقوف',
+  admin: 'مدير',
+  rep: 'مندوب',
+  draft: 'مسودة',
+  sent: 'مُرسل',
+  followup_1: 'متابعة ١',
+  followup_2: 'متابعة ٢',
+  followup_3: 'متابعة ٣',
+  approved: 'معتمد',
+  rejected: 'مرفوض',
+  opportunity: 'فرصة',
+  lead: 'عميل محتمل',
+  offer_sent: 'عرض مُرسل',
+  yes: 'نعم',
+  no: 'لا',
+};
+
+const translateValue = (value: string): string => ENUM_VALUES[value] ?? value;
 
 type ValuePair = { label: string; value: string };
 
@@ -76,6 +115,8 @@ const valuePairs = (raw: string | null): ValuePair[] => {
     return [{ label: '', value: parsed.map(String).join('، ') || '—' }];
   }
   return Object.entries(parsed as Record<string, unknown>).map(([key, value]) => {
+    // «المتابعة رقم 1» جملة واحدة، مش مفتاح إنجليزي وقيمة جنبه.
+    if (key === 'seq') return { label: '', value: `المتابعة رقم ${String(value)}` };
     const label = VALUE_LABELS[key] ?? key;
     if (value === true) return { label, value: 'نعم' };
     if (value === false) return { label, value: 'لا' };
@@ -90,6 +131,7 @@ const valuePairs = (raw: string | null): ValuePair[] => {
     if (typeof value === 'string' && /^[0-9a-f-]{20,}$/i.test(value)) {
       return { label, value: `${value.slice(0, 8)}…` };
     }
+    if (typeof value === 'string') return { label, value: translateValue(value) };
     return { label, value: String(value) };
   });
 };
