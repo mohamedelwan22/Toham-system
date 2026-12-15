@@ -897,12 +897,7 @@ export default function OpportunitiesPage() {
                                   </option>
                                 ))}
                               </select>
-                            ) : (
-                              <span className="t-badge t-badge-brand">
-                                {STATUS_OPTIONS.find((o) => o.value === row.status)?.label ??
-                                  row.status}
-                              </span>
-                            )}
+                            ) : null}
                             {user?.role === 'rep' && row.status === 'opportunity' && (
                               <button
                                 type="button"
