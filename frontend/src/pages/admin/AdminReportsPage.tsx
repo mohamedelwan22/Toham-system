@@ -92,7 +92,15 @@ export default function AdminReportsPage(): JSX.Element {
   const months = data?.monthlyApproved ?? [];
   const repRows = reps.data?.reps ?? [];
   const sorted = [...repRows].sort((a, b) => (b.achievement ?? -1) - (a.achievement ?? -1));
-  const maxApproved = Math.max(1, ...months.map((point) => point.approved));
+    // الشهور اللي فيها حركة فقط: الشهر الفاضي ما بياخدش عمود ولا صف.
+  const activeMonths = months.filter((point) => point.approved > 0);
+  const maxApproved = Math.max(1, ...activeMonths.map((point) => point.approved));
+  const changeOf = (index: number): number | null => {
+    if (index === 0) return null;
+    const previous = activeMonths[index - 1].approved;
+    if (!previous) return null;
+    return Math.round(((activeMonths[index].approved - previous) / previous) * 100);
+  };
 
   return (
     <div className="t-page">
@@ -100,7 +108,7 @@ export default function AdminReportsPage(): JSX.Element {
         <div className="t-header-text">
           <h1 className="t-title">الأرقام والتقارير</h1>
           <p className="t-sub">
-            اتجاه الاعتماد على ستة أشهر، وأداء كل مندوب مقابل مستهدفه، والمبالغ التي لم تُحصّل بعد.
+            الأرقام أولًا، ثم اتجاه الاعتماد على الشهور التي فيها حركة، ثم أداء كل مندوب مقابل مستهدفه.
           </p>
         </div>
       </div>
@@ -111,11 +119,148 @@ export default function AdminReportsPage(): JSX.Element {
         </div>
       )}
 
-      {exportError && (
-        <div className="t-alert" role="alert">
-          {exportError}
+      <div className="t-kpi-grid t-kpi-grid--auto">
+        <div className="t-card t-kpi">
+          <span className="t-label">المبلغ المعتمد</span>
+          <span className="t-def-value t-num">{formatMoney(data?.approvedTotal ?? 0)}</span>
+          <span className="t-hint">إجمالي ما اعتمده العملاء</span>
         </div>
-      )}
+        <div className="t-card t-kpi">
+          <span className="t-label">المحصّل</span>
+          <span className="t-def-value t-num">{formatMoney(data?.collectedTotal ?? 0)}</span>
+          <span className="t-hint">ما دخل الخزنة فعلًا</span>
+        </div>
+        <div className="t-card t-kpi">
+          <span className="t-label">لم يُحصّل بعد</span>
+          <span className="t-def-value t-num">{formatMoney(data?.remainingTotal ?? 0)}</span>
+          <span className="t-hint">معتمد ولم تُسجَّل دفعته</span>
+        </div>
+        <div className="t-card t-kpi">
+          <span className="t-label">التغيّر عن الشهر السابق</span>
+          <span className="t-def-value t-num">{percent(data?.approvedDeltaPercent)}</span>
+          <span className="t-hint">
+            عروض معلّقة الآن: <span className="t-num">{data?.offerStatusCounts?.pending ?? 0}</span>
+          </span>
+        </div>
+      </div>
+
+      <div className="t-card">
+        <div className="t-card-head">
+          <h2 className="t-card-title">اتجاه الاعتماد</h2>
+          <span className="t-card-meta">الشهور التي فيها حركة فقط</span>
+        </div>
+        <div className="t-card-body">
+          {activeMonths.length === 0 ? (
+            <div className="t-empty">لا توجد اعتمادات مسجّلة بعد.</div>
+          ) : (
+            <div
+              role="list"
+              aria-label="المبلغ المعتمد في كل شهر"
+              style={{
+                display: 'grid',
+                gridAutoFlow: 'column',
+                gridAutoColumns: 'minmax(0, 1fr)',
+                alignItems: 'end',
+                gap: 'var(--space-3)',
+                blockSize: 180,
+                borderBlockEnd: '1px solid var(--border)',
+                paddingBlockEnd: 'var(--space-2)',
+              }}
+            >
+              {activeMonths.map((point, index) => {
+                const delta = changeOf(index);
+                return (
+                  <div
+                    key={`${point.year}-${point.month}`}
+                    role="listitem"
+                    title={`${monthName(point.month)} ${point.year}: ${formatMoney(point.approved)}`}
+                    style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', gap: 6, blockSize: '100%', minWidth: 0 }}
+                  >
+                    <span className="t-num" style={{ fontSize: 'var(--text-12)', textAlign: 'center' }}>
+                      {formatMoney(point.approved)}
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        display: 'block',
+                        blockSize: `${Math.max((point.approved / maxApproved) * 100, 6)}%`,
+                        borderRadius: '6px 6px 0 0',
+                        background: 'var(--brand)',
+                      }}
+                    />
+                    <span className="t-hint" style={{ textAlign: 'center' }}>
+                      {monthName(point.month)}
+                      {delta === null ? '' : ` · ${delta > 0 ? '+' : ''}${delta}%`}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="t-card">
+        <div className="t-card-head">
+          <h2 className="t-card-title">أداء المناديب مقابل المستهدف</h2>
+          <span className="t-card-meta">مرتّب من الأعلى إنجازًا</span>
+        </div>
+        {repRows.length === 0 ? (
+          <div className="t-empty">لا يوجد مناديب بعد.</div>
+        ) : (
+          <div className="t-table-wrap">
+            <table className="t-table t-table-labelled">
+              <thead>
+                <tr>
+                  <th scope="col">المندوب</th>
+                  <th scope="col">المستهدف</th>
+                  <th scope="col">منجز الشهر</th>
+                  <th scope="col">نسبة الإنجاز</th>
+                  <th scope="col">معتمد</th>
+                  <th scope="col">محصّل</th>
+                  <th scope="col">فرص</th>
+                  <th scope="col">عروض</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map((rep) => (
+                  <tr key={rep.id}>
+                    <td className="t-cell-name" data-label="المندوب">
+                      {rep.name}
+                    </td>
+                    <td className="t-cell-amount" data-label="المستهدف">
+                      {rep.targetAmount === null ? 'لا يوجد' : formatMoney(rep.targetAmount)}
+                    </td>
+                    <td className="t-cell-amount" data-label="منجز الشهر">
+                      {formatMoney(rep.achievedThisMonth)}
+                    </td>
+                    <td className="t-cell-amount" data-label="نسبة الإنجاز">
+                      {percent(rep.achievement)}
+                    </td>
+                    <td className="t-cell-amount" data-label="معتمد">
+                      {formatMoney(rep.approvedTotal)}
+                    </td>
+                    <td className="t-cell-amount" data-label="محصّل">
+                      {formatMoney(rep.collectedTotal)}
+                    </td>
+                    <td className="t-cell-amount" data-label="فرص">
+                      {rep.opportunities}
+                    </td>
+                    <td className="t-cell-amount" data-label="عروض">
+                      {rep.offers}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="t-card-body">
+          <p className="t-hint">
+            المندوب الذي تحت مستهدفه بفارق كبير يحتاج زيارة منك قبل آخر الشهر، لا تقريرًا بعده.
+          </p>
+        </div>
+      </div>
 
       <div className="t-card">
         <div className="t-card-head">
@@ -123,6 +268,11 @@ export default function AdminReportsPage(): JSX.Element {
           <span className="t-card-meta">خمس شيتات في ملف واحد</span>
         </div>
         <div className="t-card-body">
+          {exportError && (
+            <div className="t-alert" role="alert">
+              {exportError}
+            </div>
+          )}
           <div className="t-form-grid t-form-grid--3">
             <div className="t-field">
               <label className="t-label" htmlFor="export-rep">
@@ -169,139 +319,6 @@ export default function AdminReportsPage(): JSX.Element {
           >
             {exporting ? 'جارٍ التصدير…' : 'تصدير Excel (5 شيتات)'}
           </button>
-        </div>
-      </div>
-
-      <div className="t-card">
-        <div className="t-card-head">
-          <h2 className="t-card-title">اتجاه الاعتماد</h2>
-          <span className="t-card-meta">آخر ستة أشهر</span>
-        </div>
-        {months.length === 0 ? (
-          <div className="t-empty">لا توجد اعتمادات مسجّلة بعد.</div>
-        ) : (
-          <div className="t-table-wrap">
-            <table className="t-table t-table-flat">
-              <thead>
-                <tr>
-                  <th scope="col">الشهر</th>
-                  <th scope="col">المعتمد</th>
-                  <th scope="col">الاتجاه</th>
-                  <th scope="col">التغيّر</th>
-                </tr>
-              </thead>
-              <tbody>
-                {months.map((point, index) => {
-                  const previous = index > 0 ? months[index - 1].approved : null;
-                  const delta =
-                    previous === null || previous === 0
-                      ? null
-                      : Math.round(((point.approved - previous) / previous) * 100);
-                  return (
-                    <tr key={point.label}>
-                      <td className="t-cell-name" data-label="الشهر">
-                        {monthName(point.month)} {point.year}
-                      </td>
-                      <td className="t-cell-amount" data-label="المعتمد">
-                        {formatMoney(point.approved)}
-                      </td>
-                      <td className="t-cell-trend" data-label="الاتجاه">
-                        {point.approved === 0 ? (
-                          <span className="t-cell-muted">—</span>
-                        ) : (
-                          <span
-                            aria-hidden="true"
-                            style={{
-                              display: 'block',
-                              blockSize: 8,
-                              inlineSize: `${Math.max((point.approved / maxApproved) * 100, 4)}%`,
-                              borderRadius: 999,
-                              background: 'var(--brand)',
-                            }}
-                          />
-                        )}
-                      </td>
-                      <td className="t-cell-muted" data-label="التغيّر">
-                        {delta === null ? '—' : `${delta > 0 ? '+' : ''}${delta}%`}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <div className="t-card-body">
-          <div className="t-def">
-            <div className="t-def-item">
-              <span className="t-def-label">محصّل</span>
-              <span className="t-def-value t-num">{formatMoney(data?.collectedTotal ?? 0)}</span>
-            </div>
-            <div className="t-def-item">
-              <span className="t-def-label">لم يُحصّل بعد</span>
-              <span className="t-def-value t-num">{formatMoney(data?.remainingTotal ?? 0)}</span>
-            </div>
-            <div className="t-def-item">
-              <span className="t-def-label">التغيّر عن الشهر السابق</span>
-              <span className="t-def-value t-num">{percent(data?.approvedDeltaPercent)}</span>
-            </div>
-            <div className="t-def-item">
-              <span className="t-def-label">عروض معلّقة</span>
-              <span className="t-def-value t-num">{data?.offerStatusCounts?.pending ?? 0}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="t-card">
-        <div className="t-card-head">
-          <h2 className="t-card-title">أداء المناديب مقابل المستهدف</h2>
-          <span className="t-card-meta">مرتّب من الأعلى تحقيقًا</span>
-        </div>
-        {repRows.length === 0 ? (
-          <div className="t-empty">لا يوجد مناديب بعد.</div>
-        ) : (
-          <div className="t-table-wrap">
-            <table className="t-table t-table-labelled">
-              <thead>
-                <tr>
-                  <th scope="col">المندوب</th>
-                  <th scope="col">المستهدف</th>
-                  <th scope="col">منجز الشهر</th>
-                  <th scope="col">التحقيق</th>
-                  <th scope="col">معتمد (كل الفترات)</th>
-                  <th scope="col">محصّل</th>
-                  <th scope="col">فرص / عروض</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sorted.map((rep) => (
-                  <tr key={rep.id}>
-                    <td className="t-cell-name" data-label="المندوب">
-                      {rep.name}
-                    </td>
-                    <td className="t-cell-amount" data-label="المستهدف">
-                      {rep.targetAmount === null ? 'لا يوجد' : formatMoney(rep.targetAmount)}
-                    </td>
-                    <td className="t-cell-amount" data-label="منجز الشهر">
-                      {formatMoney(rep.achievedThisMonth)}
-                    </td>
-                    <td data-label="التحقيق">{percent(rep.achievement)}</td>
-                    <td data-label="معتمد">{formatMoney(rep.approvedTotal)}</td>
-                    <td data-label="محصّل">{formatMoney(rep.collectedTotal)}</td>
-                    <td className="t-cell-muted" data-label="فرص / عروض">
-                      {rep.opportunities} / {rep.offers}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <div className="t-card-body">
-          <p className="t-hint">
-            المندوب الذي تحت مستهدفه بفارق كبير يحتاج زيارة منك قبل آخر الشهر، لا تقريرًا بعده.
-          </p>
         </div>
       </div>
     </div>
