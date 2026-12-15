@@ -163,6 +163,19 @@ router.get('/full.xlsx', async (req, res) => {
     }),
   ]);
 
+  // الأعلام بتتحسب من نتيجة الاستعلام (limit+1) قبل أي قص، وإلا الشرط
+  // اللي بيكتب شيت «ملاحظة» مستحيل يتحقق.
+  const truncatedSheets = [
+    opportunities.length > FULL_EXPORT_LIMIT ? 'الفرص' : null,
+    offers.length > FULL_EXPORT_LIMIT ? 'العروض' : null,
+    approvals.length > FULL_EXPORT_LIMIT ? 'التعميدات' : null,
+    payments.length > FULL_EXPORT_LIMIT ? 'الدفعات' : null,
+    notes.length > FULL_EXPORT_LIMIT ? 'التذاكر' : null,
+  ].filter(Boolean) as string[];
+  for (const list of [opportunities, offers, approvals, payments, notes]) {
+    if (list.length > FULL_EXPORT_LIMIT) list.length = FULL_EXPORT_LIMIT;
+  }
+
   const workbook = new ExcelJS.Workbook();
   workbook.creator = 'TOHAM SAFETY';
   workbook.created = new Date();
@@ -284,17 +297,6 @@ router.get('/full.xlsx', async (req, res) => {
     }))
   );
 
-  for (const list of [opportunities, offers, approvals, payments, notes]) {
-    if (list.length > FULL_EXPORT_LIMIT) list.length = FULL_EXPORT_LIMIT;
-  }
-
-  const truncatedSheets = [
-    opportunities.length > FULL_EXPORT_LIMIT ? 'الفرص' : null,
-    offers.length > FULL_EXPORT_LIMIT ? 'العروض' : null,
-    approvals.length > FULL_EXPORT_LIMIT ? 'التعميدات' : null,
-    payments.length > FULL_EXPORT_LIMIT ? 'الدفعات' : null,
-    notes.length > FULL_EXPORT_LIMIT ? 'التذاكر' : null,
-  ].filter(Boolean);
   if (truncatedSheets.length > 0) {
     const noteSheetExtra = workbook.addWorksheet('ملاحظة');
     noteSheetExtra.addRow(['الملف مقطوع']);

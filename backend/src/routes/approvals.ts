@@ -40,6 +40,46 @@ function rowStatus(collected: number, approved: number, paymentsCount: number): 
   return 'collecting';
 }
 
+/**
+ * ملخص التعميدات على كل الصفوف المطابقة، محسوب على الداتابيز باستعلام واحد
+ * (بدل ما نقرا كل الصفوف في الذاكرة كل مرة) — ونفس تعريف «المتبقي» اللي
+ * الشاشة بتستخدمه: (معتمد − محصّل) لكل عرض، وما ينزلش تحت الصفر.
+ */
+async function summaryOf(
+  auth: { role: string; repId: string | null },
+  filters: { from?: string; to?: string; districtId?: string }
+): Promise<{ count: number; approvedTotal: number; collectedTotal: number; remainingTotal: number }> {
+  const parts: Prisma.Sql[] = [];
+  if (auth.role !== 'admin') parts.push(Prisma.sql`l."repId" = ${auth.repId ?? '__none__'}`);
+  if (filters.districtId) parts.push(Prisma.sql`l."districtId" = ${filters.districtId}`);
+  if (filters.from) parts.push(Prisma.sql`a."approvedAt" >= ${dayBound(filters.from)}`);
+  if (filters.to) parts.push(Prisma.sql`a."approvedAt" <= ${dayBound(filters.to)}`);
+  const whereSql = parts.length > 0 ? Prisma.sql`WHERE ${Prisma.join(parts, ' AND ')}` : Prisma.empty;
+
+  const [row] = await prisma.$queryRaw<
+    Array<{ count: number; approved: string; collected: string; remaining: string }>
+  >`
+    SELECT COUNT(*)::int AS count,
+           COALESCE(SUM(a."approvedAmount"), 0)::text AS approved,
+           COALESCE(SUM(COALESCE(p.paid, 0)), 0)::text AS collected,
+           COALESCE(SUM(GREATEST(a."approvedAmount" - COALESCE(p.paid, 0), 0)), 0)::text AS remaining
+    FROM approvals a
+    JOIN offers o ON o.id = a."offerId"
+    JOIN leads l ON l.id = o."leadId"
+    LEFT JOIN (
+      SELECT "offerId", SUM(amount) AS paid FROM payments GROUP BY "offerId"
+    ) p ON p."offerId" = a."offerId"
+    ${whereSql}
+  `;
+
+  return {
+    count: Number(row?.count ?? 0),
+    approvedTotal: Number(row?.approved ?? 0),
+    collectedTotal: Number(row?.collected ?? 0),
+    remainingTotal: Number(row?.remaining ?? 0),
+  };
+}
+
 router.get('/', async (req, res) => {
   const auth = req.auth!;
   const { from, to, districtId } = req.query as Record<string, string | undefined>;
@@ -104,28 +144,7 @@ router.get('/', async (req, res) => {
   // مع الترقيم، الملخص لازم يغطي كل الصفوف المطابقة مش الصفحة الحالية،
   // فبيتحسب من استعلام خفيف (المبالغ بس) بدل صفوف كاملة.
   const summary = paging
-    ? await (async () => {
-        const all = await prisma.approval.findMany({
-          where,
-          select: {
-            approvedAmount: true,
-            offer: { select: { payments: { select: { amount: true } } } },
-          },
-        });
-        return all.reduce(
-          (acc, approval) => {
-            const approved = Number(approval.approvedAmount);
-            const paid = approval.offer.payments.reduce((sum, p) => sum + Number(p.amount), 0);
-            return {
-              count: acc.count + 1,
-              approvedTotal: acc.approvedTotal + approved,
-              collectedTotal: acc.collectedTotal + paid,
-              remainingTotal: acc.remainingTotal + Math.max(0, approved - paid),
-            };
-          },
-          { count: 0, approvedTotal: 0, collectedTotal: 0, remainingTotal: 0 }
-        );
-      })()
+    ? await summaryOf(auth, { from, to, districtId })
     : rows.reduce(
         (acc, row) => ({
           count: acc.count + 1,

@@ -21,7 +21,7 @@ const OPEN_OPPORTUNITY_STATUSES = ['opportunity', 'lead'] as const;
 
 router.get('/', async (req, res) => {
   const auth = req.auth!;
-  const { districtId, status, from, to, page } = req.query as Record<string, string | undefined>;
+  const { districtId, status, from, to, page, q } = req.query as Record<string, string | undefined>;
 
   const where: Record<string, unknown> = {};
   if (auth.role !== 'admin') where.repId = auth.repId ?? '__none__';
@@ -49,6 +49,17 @@ router.get('/', async (req, res) => {
       ...(from ? { gte: new Date(from) } : {}),
       ...(to ? { lte: new Date(to) } : {}),
     };
+  }
+
+  // بحث نصي على السيرفر: شاشة إنشاء العرض ما تحتاجش تحمّل كل الفرص عشان
+  // تلاقي عميل قديم؛ بتكتب اسم وتروح للبحث.
+  const needle = (q ?? '').trim();
+  if (needle) {
+    where.OR = [
+      { name: { contains: needle, mode: 'insensitive' } },
+      { lead: { is: { clientName: { contains: needle, mode: 'insensitive' } } } },
+      { lead: { is: { phone: { contains: needle } } } },
+    ];
   }
 
   const take = 20;
@@ -293,6 +304,15 @@ router.patch('/:id/hide', async (req, res) => {
   const updated = await prisma.opportunity.update({
     where: { id: opportunity.id },
     data: { hidden: !opportunity.hidden },
+  });
+
+  await audit({
+    userId: auth.userId,
+    action: updated.hidden ? 'hide' : 'show',
+    entity: 'opportunity',
+    entityId: opportunity.id,
+    oldValue: { hidden: opportunity.hidden },
+    newValue: { hidden: updated.hidden },
   });
 
   res.json({ success: true, data: updated });
