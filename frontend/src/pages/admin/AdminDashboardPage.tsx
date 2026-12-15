@@ -39,8 +39,10 @@ type DashboardData = {
   pendingOffers: number;
   overdueOffers: number;
   notesDue: number;
-  todaysVisits?: number;
-  plannedDistricts?: number;
+  // الخادم يرسل القائمتين نفسيهما اللتين يستخدمهما المندوب، فالشاشة تعدّهم
+  // بدل ما تحوّل مصفوفة إلى رقم (اللي كان بيطبع NaN في الكارت).
+  todaysVisits?: unknown[] | number;
+  plannedDistricts?: unknown[] | number;
   approvedDeltaPercent?: number | null;
   offerStatusCounts?: { draft: number; pending: number; approved: number; rejected: number };
   needsAction?: NeedsActionRow[];
@@ -63,6 +65,13 @@ const OFFER_STATUS: Record<string, string> = {
 
 const percent = (value: number | null | undefined): string =>
   value === null || value === undefined ? '—' : `${Math.round(value)}%`;
+
+/** قائمة أو رقم: الشاشة تتعامل مع الاتنين من غير ما تطبع NaN. */
+const countOf = (value: unknown[] | number | null | undefined): number => {
+  if (Array.isArray(value)) return value.length;
+  const n = Number(value ?? 0);
+  return Number.isFinite(n) ? n : 0;
+};
 
 const Kpi = ({
   label,
@@ -165,8 +174,8 @@ export default function AdminDashboardPage(): JSX.Element {
         />
         <Kpi
           label="زيارات اليوم"
-          value={formatCount(data?.todaysVisits ?? 0)}
-          note={`أحياء مخطّطة ${formatCount(data?.plannedDistricts ?? 0)}`}
+          value={formatCount(countOf(data?.todaysVisits))}
+          note={`أحياء مخطّطة ${formatCount(countOf(data?.plannedDistricts))}`}
         />
         <Kpi label="ملاحظات مستحقة" value={formatCount(data?.notesDue ?? 0)} note="على مستوى كل المناديب" />
       </div>
@@ -191,7 +200,7 @@ export default function AdminDashboardPage(): JSX.Element {
           </div>
         ) : (
           <div className="t-table-wrap">
-            <table className="t-table">
+            <table className="t-table t-table-labelled">
               <thead>
                 <tr>
                   <th>المندوب</th>

@@ -618,7 +618,7 @@ export default function AdminRepsPage(): JSX.Element {
           </div>
         ) : (
           <div className="t-table-wrap">
-            <table className="t-table">
+            <table className="t-table t-table-labelled">
               <thead>
                 <tr>
                   <th>المندوب</th>

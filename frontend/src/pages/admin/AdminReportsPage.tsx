@@ -192,7 +192,7 @@ export default function AdminReportsPage(): JSX.Element {
           <div className="t-empty">لا توجد اعتمادات مسجّلة بعد.</div>
         ) : (
           <div className="t-table-wrap">
-            <table className="t-table">
+            <table className="t-table t-table-flat">
               <thead>
                 <tr>
                   <th>الشهر</th>
@@ -273,7 +273,7 @@ export default function AdminReportsPage(): JSX.Element {
           <div className="t-empty">لا يوجد مناديب بعد.</div>
         ) : (
           <div className="t-table-wrap">
-            <table className="t-table">
+            <table className="t-table t-table-labelled">
               <thead>
                 <tr>
                   <th>المندوب</th>
