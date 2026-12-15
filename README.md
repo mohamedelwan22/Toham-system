@@ -20,10 +20,12 @@ npm install
 
 # 3) الإعداد
 cp .env.example .env
+# ملف .env واحد في روت الريبو كفاية للباك والفرونت والسكربتات.
 # عدّل DATABASE_URL لو كلمة سر postgres مختلفة
 # وحط JWT_SECRET (٣٢ حرف على الأقل، مثلاً openssl rand -base64 48)
-# و SEED_ADMIN_PASSWORD (كلمة سر الأدمن في البذرة)
+# و SEED_ADMIN_PASSWORD و SEED_REP_PASSWORD (كلمات سر البذرة)
 # السيرفر بيرفض يقلع لو JWT_SECRET ناقص أو قصير.
+# (اختياري: backend/.env بيتقرا كـoverride فوق ملف الروت للتشغيل المحلي.)
 
 # 4) الداتابيز
 npm run db:push
@@ -50,7 +52,13 @@ npm run dev:web     # http://localhost:5173
 npm test
 ```
 
-اختبارات قاعدة الـ72 ساعة لا تحتاج داتابيز.
+**٦٢ من ٩٤ اختبار محتاجين داتابيز شغالة** (الاختبارات اللي بتشغّل الـAPI
+الحقيقي على قاعدة حقيقية). **٣٢ اختبار بس بيعدّوا من غير داتابيز**:
+`rule72` و`visitDate` و`access` و`error-handling`.
+
+من غير داتابيز هتشوف ٧ ملفات فاشلة و٤ ناجحة، والرسالة هتقول
+`PrismaClientInitializationError`. شغّل `npm run db:push` على قاعدة
+`.env.test` الأول (أو `.env`) وبعدها `npm test`.
 
 ## الهوية
 
