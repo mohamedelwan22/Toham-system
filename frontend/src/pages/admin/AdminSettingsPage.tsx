@@ -14,12 +14,19 @@ export default function AdminSettingsPage(): JSX.Element {
   const { user } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [newUsername, setNewUsername] = useState(user?.username ?? '');
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
   const changePassword = useMutation({
     mutationFn: async () => {
-      await api.post('/auth/password', { currentPassword, newPassword });
+      await api.post('/auth/password', {
+        currentPassword,
+        newPassword,
+        ...(newUsername.trim() && newUsername.trim() !== user?.username
+          ? { newUsername: newUsername.trim() }
+          : {}),
+      });
     },
     onSuccess: () => {
       setSaved(true);
@@ -53,6 +60,12 @@ export default function AdminSettingsPage(): JSX.Element {
               <span className="t-def-value">{user?.name ?? '—'}</span>
             </div>
             <div className="t-def-item">
+              <span className="t-def-label">اسم المستخدم</span>
+              <span className="t-def-value" dir="ltr">
+                {user?.username ?? '—'}
+              </span>
+            </div>
+            <div className="t-def-item">
               <span className="t-def-label">الدور</span>
               <span className="t-def-value">{user?.role === 'admin' ? 'مدير' : 'مندوب'}</span>
             </div>
@@ -74,7 +87,7 @@ export default function AdminSettingsPage(): JSX.Element {
         }}
       >
         <div className="t-card-head">
-          <h2 className="t-card-title">تغيير كلمة المرور</h2>
+          <h2 className="t-card-title">تغيير اسم المستخدم وكلمة المرور</h2>
           <span className="t-card-meta">لا تُعرض بعد الحفظ</span>
         </div>
         <div className="t-card-body">
@@ -86,10 +99,24 @@ export default function AdminSettingsPage(): JSX.Element {
             )}
             {saved && (
               <div className="t-badge t-badge-done" role="status">
-                تم تغيير كلمة المرور
+                تم الحفظ
               </div>
             )}
             <div className="t-form-grid">
+              <div className="t-field">
+                <label className="t-label" htmlFor="settings-username">
+                  اسم المستخدم
+                </label>
+                <input
+                  id="settings-username"
+                  className="t-input"
+                  dir="ltr"
+                  autoComplete="username"
+                  value={newUsername}
+                  onChange={(event) => setNewUsername(event.target.value)}
+                />
+                <span className="t-hint">حروف إنجليزية وأرقام ونقطة/شرطة، ٣ أحرف على الأقل.</span>
+              </div>
               <div className="t-field">
                 <label className="t-label" htmlFor="settings-current">
                   كلمة المرور الحالية
