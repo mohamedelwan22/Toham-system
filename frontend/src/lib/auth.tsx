@@ -4,6 +4,7 @@ import { api } from './api';
 export type SessionUser = {
   id: string;
   name: string;
+  username?: string;
   role: 'admin' | 'rep';
   repId: string | null;
 };
