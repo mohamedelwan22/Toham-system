@@ -54,18 +54,36 @@ router.get('/', async (_req, res) => {
     },
   });
 
-  const [offers, approvals, payments, targets] = await Promise.all([
-    prisma.offer.findMany({ select: { lead: { select: { repId: true } } } }),
-    prisma.approval.findMany({
-      select: {
-        approvedAt: true,
-        approvedAmount: true,
-        offer: { select: { lead: { select: { repId: true } } } },
-      },
-    }),
-    prisma.payment.findMany({
-      select: { amount: true, offer: { select: { lead: { select: { repId: true } } } } },
-    }),
+  // التجميع بقى على الداتابيز: استعلام واحد بيرجّع أرقام كل مندوب، بدل ما
+  // الشاشة تقرا كل العروض وكل التعميدات وكل الدفعات في الذاكرة كل مرة.
+  const [aggregates, targets] = await Promise.all([
+    prisma.$queryRaw<
+      Array<{
+        rep_id: string;
+        offers: number;
+        approved_all: string;
+        approved_month: string;
+        collected: string;
+      }>
+    >`
+      SELECT l."repId" AS rep_id,
+             COUNT(DISTINCT o.id)::int AS offers,
+             COALESCE(SUM(a."approvedAmount"), 0)::text AS approved_all,
+             COALESCE(
+               SUM(CASE WHEN a."approvedAt" >= ${start} AND a."approvedAt" < ${end}
+                        THEN a."approvedAmount" END), 0)::text AS approved_month,
+             COALESCE((
+               SELECT SUM(p.amount)
+               FROM payments p
+               JOIN offers o2 ON o2.id = p."offerId"
+               JOIN leads l2 ON l2.id = o2."leadId"
+               WHERE l2."repId" = l."repId"
+             ), 0)::text AS collected
+      FROM leads l
+      LEFT JOIN offers o ON o."leadId" = l.id
+      LEFT JOIN approvals a ON a."offerId" = o.id
+      GROUP BY l."repId"
+    `,
     prisma.target.findMany({
       where: { year, month },
       select: { representativeId: true, targetAmount: true },
@@ -73,27 +91,14 @@ router.get('/', async (_req, res) => {
   ]);
 
   const offerCount = new Map<string, number>();
-  for (const offer of offers) {
-    const repId = offer.lead.repId;
-    offerCount.set(repId, (offerCount.get(repId) ?? 0) + 1);
-  }
-
   const approvedAll = new Map<string, number>();
   const approvedMonth = new Map<string, number>();
-  for (const approval of approvals) {
-    const repId = approval.offer.lead.repId;
-    const amount = Number(approval.approvedAmount);
-    approvedAll.set(repId, (approvedAll.get(repId) ?? 0) + amount);
-    const at = approval.approvedAt.getTime();
-    if (at >= start.getTime() && at < end.getTime()) {
-      approvedMonth.set(repId, (approvedMonth.get(repId) ?? 0) + amount);
-    }
-  }
-
   const collected = new Map<string, number>();
-  for (const payment of payments) {
-    const repId = payment.offer.lead.repId;
-    collected.set(repId, (collected.get(repId) ?? 0) + Number(payment.amount));
+  for (const row of aggregates) {
+    offerCount.set(row.rep_id, Number(row.offers));
+    approvedAll.set(row.rep_id, Number(row.approved_all));
+    approvedMonth.set(row.rep_id, Number(row.approved_month));
+    collected.set(row.rep_id, Number(row.collected));
   }
 
   const targetByRep = new Map<string, number>();
