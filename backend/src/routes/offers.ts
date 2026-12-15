@@ -17,6 +17,7 @@ import { storedDay } from '../lib/day';
 import { canAccessRep } from '../lib/access';
 import { dayBound } from '../lib/day';
 import { parseDateOnly } from '../lib/visitDate';
+import { pageMeta, readPage } from '../lib/pagination';
 
 const router = Router();
 router.use(requireAuth);
@@ -139,15 +140,21 @@ router.get('/', async (req, res) => {
     };
   }
 
-  const offers = await prisma.offer.findMany({
-    where,
-    orderBy: { createdAt: 'desc' },
-    include: {
-      lead: { include: { opportunity: { select: { id: true, name: true, status: true } } } },
-      followups: true,
-      approval: true,
-    },
-  });
+  // الترقيم اختياري: من غير page المسار بيرجّع كل الصفوف زي قبل.
+  const paging = readPage(req.query as Record<string, unknown>);
+  const [offers, total] = await Promise.all([
+    prisma.offer.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      ...(paging ? { skip: paging.skip, take: paging.take } : {}),
+      include: {
+        lead: { include: { opportunity: { select: { id: true, name: true, status: true } } } },
+        followups: true,
+        approval: true,
+      },
+    }),
+    paging ? prisma.offer.count({ where }) : Promise.resolve(0),
+  ]);
 
   // نفس توقيت الخادم لكل صفوف القائمة، حتى يحسب العدّاد على الشاشة من نفس
   // المصدر ولا يختلف من جهاز لجهاز.
@@ -167,7 +174,11 @@ router.get('/', async (req, res) => {
     };
   });
 
-  res.json({ success: true, data: rows });
+  res.json({
+    success: true,
+    data: rows,
+    ...(paging ? pageMeta(paging, total) : {}),
+  });
 });
 
 const createSchema = z.object({
