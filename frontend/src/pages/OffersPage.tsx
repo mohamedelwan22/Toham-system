@@ -9,6 +9,7 @@ import Rule72Chip from '../components/Rule72Chip';
 import MandatoryChip from '../components/MandatoryChip';
 import FilterBar, { type ActiveFilter } from '../components/FilterBar';
 import '../styles/toham.css';
+import { todayLocal } from '../lib/today';
 
 type OfferRow = {
   id: string;
@@ -181,7 +182,7 @@ const createSchema = z.object({
 type CreateValues = z.infer<typeof createSchema>;
 type CreateErrors = Partial<Record<keyof CreateValues, string>>;
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayLocal();
 
 const emptyCreate = (): CreateValues => ({ leadId: '', amount: '', offerDate: today() });
 

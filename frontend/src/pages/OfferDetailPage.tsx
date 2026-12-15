@@ -9,6 +9,7 @@ import DateField from '../components/DateField';
 import Rule72Chip from '../components/Rule72Chip';
 import MandatoryChip from '../components/MandatoryChip';
 import '../styles/toham.css';
+import { todayLocal } from '../lib/today';
 
 type Offer = {
   id: string;
@@ -57,7 +58,7 @@ const REJECTION_CATEGORY_LABELS: Record<string, string> = {
   specs_mismatch: 'مواصفات غير مطابقة',
 };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayLocal();
 
 export default function OfferDetailPage() {
   const { id } = useParams<{ id: string }>();
