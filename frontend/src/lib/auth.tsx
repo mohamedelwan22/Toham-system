@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { api } from './api';
 
 export type SessionUser = {
@@ -19,6 +19,25 @@ type AuthContextValue = {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+/** شكل /auth/me: الدور هنا هو اللي في التوكن نفسه، مش نسخة محفوظة في المتصفح. */
+type MePayload = {
+  userId: string;
+  name: string;
+  username: string | null;
+  role: 'admin' | 'rep';
+  repId: string | null;
+};
+
+function toSessionUser(payload: MePayload): SessionUser {
+  return {
+    id: payload.userId,
+    name: payload.name,
+    username: payload.username ?? undefined,
+    role: payload.role,
+    repId: payload.repId,
+  };
+}
+
 function readStoredUser(): SessionUser | null {
   const raw = localStorage.getItem('user');
   if (!raw) return null;
@@ -29,8 +48,39 @@ function readStoredUser(): SessionUser | null {
   }
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+export function AuthProvider({ children }: { children: ReactNode }): JSX.Element | null {
   const [user, setUser] = useState<SessionUser | null>(readStoredUser);
+  // الشاشة بتتبني من نسخة المتصفح، والتوكن ممكن يبقى حساب تاني: نفس الأصل
+  // بيتشارك في localStorage، فمندوب دخل في تاب تاني بيبدّل التوكن تحت مدير
+  // لسه فاتح شاشته. أول تحميل بيسأل الخادم مين صاحب التوكن فعلًا، فالدور في
+  // الشاشة يطابق الدور اللي الخادم بيسمح بيه بدل شاشة إدارة كل طلبها 403.
+  const [sessionChecked, setSessionChecked] = useState(false);
+
+  useEffect(() => {
+    if (!localStorage.getItem('token')) {
+      setSessionChecked(true);
+      return undefined;
+    }
+    let alive = true;
+    api
+      .get('/auth/me')
+      .then((res) => {
+        if (!alive) return;
+        const fresh = toSessionUser(res.data.data as MePayload);
+        localStorage.setItem('user', JSON.stringify(fresh));
+        setUser(fresh);
+      })
+      .catch(() => {
+        // 401 بيتولاه الـinterceptor (يمسح التوكن ويوديه على /login).
+        // أي فشل تاني (شبكة مثلًا) بيسيب الجلسة المحفوظة زي ما هي.
+      })
+      .finally(() => {
+        if (alive) setSessionChecked(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -52,26 +102,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       },
       async refresh() {
         const res = await api.get('/auth/me');
-        const d = res.data.data as {
-          userId: string;
-          name: string;
-          username: string | null;
-          role: 'admin' | 'rep';
-          repId: string | null;
-        };
-        const fresh: SessionUser = {
-          id: d.userId,
-          name: d.name,
-          username: d.username ?? undefined,
-          role: d.role,
-          repId: d.repId,
-        };
+        const fresh = toSessionUser(res.data.data as MePayload);
         localStorage.setItem('user', JSON.stringify(fresh));
         setUser(fresh);
       },
     }),
     [user]
   );
+
+  // مفيش رسم قبل ما نعرف مين صاحب التوكن، عشان ما تطلعش شاشة بدور غلط لحظة.
+  if (!sessionChecked) return null;
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
