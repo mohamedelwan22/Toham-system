@@ -150,6 +150,7 @@ function auditDetailText(raw: string | null, after: string | null = null): strin
   const keys = new Set([...(before?.keys() ?? []), ...(next?.keys() ?? [])]);
   const parts: string[] = [];
   for (const key of keys) {
+    if (key === 'repId') continue; // معرّف الربط الداخلي، والمندوب ظاهر في عنوان الصفحة.
     const label = AUDIT_FIELD_LABELS[key] ?? key;
     const oldValue = before?.get(key);
     const newValue = next?.get(key);
@@ -563,10 +564,17 @@ router.get('/:id', async (req, res) => {
   ]);
 
   // سجل التعديل يُقرأ بعد الفرص والفرص المحتملة، لأن صفوفه تُطابق بمعرّفاتها.
+  // اربط الحذف بالمندوب حتى بعد اختفاء صف الحي؛ القيم هنا JSON مسطّح من audit().
+  const repAuditKey = `"repId":${JSON.stringify(rep.id)}`;
   const audits = await prisma.auditLog.findMany({
     where: {
       OR: [
         { userId: rep.userId },
+        { entity: 'district', entityId: { in: districts.map((district) => district.id) } },
+        {
+          entity: 'district',
+          OR: [{ oldValue: { contains: repAuditKey } }, { newValue: { contains: repAuditKey } }],
+        },
         { entityId: { in: offers.map((offer) => offer.id) } },
         { entityId: { in: opportunities.map((opportunity) => opportunity.id) } },
       ],
@@ -679,7 +687,11 @@ router.get('/:id', async (req, res) => {
       id: `audit-${log.id}`,
       type: 'audit',
       at: log.at.toISOString(),
-      title: AUDIT_ACTION_LABELS[log.action] ?? log.action,
+      title: log.entity === 'district' && log.action === 'create'
+        ? 'إضافة حي'
+        : log.entity === 'district' && log.action === 'delete'
+          ? 'إزالة حي'
+          : (AUDIT_ACTION_LABELS[log.action] ?? log.action),
       detail: auditDetailText(log.oldValue, log.newValue),
       amount: null,
       status: null,

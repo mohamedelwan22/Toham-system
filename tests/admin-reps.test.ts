@@ -36,7 +36,7 @@ const repIds: string[] = [];
 type ApiResponse = { status: number; body: Record<string, unknown> };
 
 async function call(
-  method: 'GET' | 'POST' | 'PATCH' | 'PUT',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
   options: { token?: string; body?: unknown } = {}
 ): Promise<ApiResponse> {
@@ -571,5 +571,38 @@ describe('غرفة التحكم: سجل المندوب والمستهدف وسج
 
     expect((await call('POST', '/api/auth/login', { body: { username: body.username, password: body.password } })).status).toBe(401);
     expect((await call('POST', '/api/auth/login', { body: { username: body.username, password: 'Another@123' } })).status).toBe(200);
+  });
+});
+
+
+describe('إدارة أحياء المندوب', () => {
+  it('يضيف الأدمن حيًا ويزيله، وتظهر الحركتان في سجل المندوب بعد الإزالة', async () => {
+    const repId = repIds[0];
+    const path = `/api/reps/${repId}`;
+    const city = 'الرياض';
+    const name = `حي الاختبار ${RUN_ID}`;
+    const add = await call('POST', '/api/districts', { token: adminToken, body: { name, city, repId } });
+    expect(add.status).toBe(201);
+    const district = add.body.data as { id: string; repId: string };
+    expect(district.repId).toBe(repId);
+
+    const afterAdd = await call('GET', path, { token: adminToken });
+    expect(afterAdd.status).toBe(200);
+    expect(afterAdd.body.data).toMatchObject({
+      districts: expect.arrayContaining([expect.objectContaining({ id: district.id, name, city })]),
+      timeline: expect.arrayContaining([expect.objectContaining({ title: 'إضافة حي', refId: district.id })]),
+    });
+
+    const remove = await call('DELETE', `/api/districts/${district.id}`, { token: adminToken });
+    expect(remove.status).toBe(200);
+    const afterRemove = await call('GET', path, { token: adminToken });
+    expect(afterRemove.status).toBe(200);
+    expect(afterRemove.body.data).toMatchObject({
+      timeline: expect.arrayContaining([
+        expect.objectContaining({ title: 'إضافة حي', refId: district.id, detail: expect.stringContaining(name) }),
+        expect.objectContaining({ title: 'إزالة حي', refId: district.id, detail: expect.stringContaining(name) }),
+      ]),
+    });
+    expect((afterRemove.body.data as { districts: { id: string }[] }).districts.map(({ id }) => id)).not.toContain(district.id);
   });
 });

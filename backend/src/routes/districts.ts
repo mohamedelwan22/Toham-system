@@ -1,8 +1,9 @@
 import { Router } from 'express';
+import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import prisma from '../lib/prisma';
 import { requireAuth } from '../middleware/auth';
-import { appToday, storedDay } from '../lib/day';
+import { appToday, dayBound, storedDay } from '../lib/day';
 import { reminderInstant, reminderState } from '../lib/districtReminder';
 import { clockInZone } from '../lib/day';
 import { audit } from '../lib/audit';
@@ -15,13 +16,17 @@ router.use(requireAuth);
  * visit day in the business timezone. Clearing the date clears the reminder;
  * moving the date moves the reminder and re-opens it if it was marked done.
  */
-async function saveVisitReminder(districtId: string, plannedVisitDate: Date | null): Promise<void> {
+async function saveVisitReminder(
+  districtId: string,
+  plannedVisitDate: Date | null,
+  db: Prisma.TransactionClient = prisma
+): Promise<void> {
   if (!plannedVisitDate) {
-    await prisma.districtReminder.deleteMany({ where: { districtId } });
+    await db.districtReminder.deleteMany({ where: { districtId } });
     return;
   }
   const scheduledFor = reminderInstant(storedDay(plannedVisitDate));
-  await prisma.districtReminder.upsert({
+  await db.districtReminder.upsert({
     where: { districtId },
     create: { districtId, scheduledFor },
     update: { scheduledFor, doneAt: null },
@@ -105,10 +110,10 @@ router.get('/', async (req, res) => {
 });
 
 const createSchema = z.object({
-  name: z.string().min(1),
-  city: z.string().min(1),
-  targetDate: z.string().min(1),
-  plannedVisitDate: z.string().optional().nullable(),
+  name: z.string().trim().min(1),
+  city: z.string().trim().min(1),
+  targetDate: z.string().date().optional(),
+  plannedVisitDate: z.string().date().optional().nullable(),
   repId: z.string().uuid().optional(),
 });
 
@@ -134,26 +139,31 @@ router.post('/', async (req, res) => {
     return;
   }
 
-  const district = await prisma.district.create({
-    data: {
-      name: parsed.data.name,
-      city: parsed.data.city,
-      targetDate: new Date(parsed.data.targetDate),
-      plannedVisitDate: parsed.data.plannedVisitDate
-        ? new Date(parsed.data.plannedVisitDate)
-        : null,
-      repId,
-    },
-  });
+  if (auth.role === 'admin' && !(await prisma.rep.findUnique({ where: { id: repId }, select: { id: true } }))) {
+    res.status(404).json({ success: false, error: 'المندوب غير موجود' });
+    return;
+  }
 
-  await saveVisitReminder(district.id, district.plannedVisitDate);
-
-  await audit({
-    userId: auth.userId,
-    action: 'create',
-    entity: 'district',
-    entityId: district.id,
-    newValue: { name: district.name, city: district.city, repId: district.repId },
+  const district = await prisma.$transaction(async (tx) => {
+    const district = await tx.district.create({
+      data: {
+        name: parsed.data.name,
+        city: parsed.data.city,
+        targetDate: dayBound(parsed.data.targetDate ?? appToday()),
+        plannedVisitDate: parsed.data.plannedVisitDate ? dayBound(parsed.data.plannedVisitDate) : null,
+        repId,
+      },
+    });
+    await saveVisitReminder(district.id, district.plannedVisitDate, tx);
+    await audit({
+      tx,
+      userId: auth.userId,
+      action: 'create',
+      entity: 'district',
+      entityId: district.id,
+      newValue: { name: district.name, city: district.city, repId: district.repId },
+    });
+    return district;
   });
 
   res.status(201).json({ success: true, data: district });
@@ -330,14 +340,16 @@ router.delete('/:id', async (req, res) => {
     return;
   }
 
-  await prisma.district.delete({ where: { id: district.id } });
-
-  await audit({
-    userId: auth.userId,
-    action: 'delete',
-    entity: 'district',
-    entityId: district.id,
-    oldValue: { name: district.name, city: district.city },
+  await prisma.$transaction(async (tx) => {
+    await tx.district.delete({ where: { id: district.id } });
+    await audit({
+      tx,
+      userId: auth.userId,
+      action: 'delete',
+      entity: 'district',
+      entityId: district.id,
+      oldValue: { name: district.name, city: district.city, repId: district.repId },
+    });
   });
 
   res.json({ success: true, data: { id: district.id } });

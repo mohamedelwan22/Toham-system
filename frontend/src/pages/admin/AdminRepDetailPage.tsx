@@ -115,6 +115,12 @@ export default function AdminRepDetailPage(): JSX.Element {
   const [targetSaved, setTargetSaved] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const [districtForm, setDistrictForm] = useState({ name: '', city: '' });
+  const [addingDistrict, setAddingDistrict] = useState(false);
+  const [removingDistrict, setRemovingDistrict] = useState<RepDetail['districts'][number] | null>(null);
+  const [districtError, setDistrictError] = useState<string | null>(null);
+  const [districtFeedback, setDistrictFeedback] = useState('');
+
   const detail = useQuery({
     queryKey: ['rep', id],
     queryFn: async () => {
@@ -154,6 +160,38 @@ export default function AdminRepDetailPage(): JSX.Element {
       void queryClient.invalidateQueries({ queryKey: ['reps'] });
     },
     onError: (error) => setActionError(errorMessage(error)),
+  });
+
+  const updateDistrict = useMutation({
+    mutationFn: async (change: { name: string; city: string } | { districtId: string }) => {
+      if ('districtId' in change) {
+        await api.delete(`/districts/${change.districtId}`);
+      } else {
+        await api.post('/districts', { ...change, repId: id });
+      }
+    },
+    onMutate: () => {
+      setDistrictError(null);
+      setDistrictFeedback('');
+    },
+    onSuccess: async (_result, change) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['rep', id] }),
+        queryClient.invalidateQueries({ queryKey: ['reps'] }),
+        queryClient.invalidateQueries({ queryKey: ['districts'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['audit'] }),
+      ]);
+      if ('districtId' in change) {
+        setRemovingDistrict(null);
+        setDistrictFeedback('تمت إزالة الحي.');
+      } else {
+        setDistrictForm({ name: '', city: '' });
+        setAddingDistrict(false);
+        setDistrictFeedback('تمت إضافة الحي.');
+      }
+    },
+    onError: (error) => setDistrictError(errorMessage(error)),
   });
 
   if (detail.isLoading) {
@@ -382,17 +420,75 @@ export default function AdminRepDetailPage(): JSX.Element {
         </div>
       </div>
 
-      <div className="t-card">
+      <section className="t-card" aria-labelledby="rep-districts-title">
         <div className="t-card-head">
-          <h2 className="t-card-title">أحياء المندوب</h2>
+          <h2 className="t-card-title" id="rep-districts-title">أحياء المندوب</h2>
           <span className="t-card-meta">
             {counted(districts.length, 'حي واحد', 'حيان', 'أحياء', 'حيًا')}
           </span>
         </div>
+        <div className="t-card-body">
+          {!addingDistrict ? (
+            <button type="button" className="t-btn t-btn-primary" disabled={updateDistrict.isPending} onClick={() => {
+              setAddingDistrict(true);
+              setRemovingDistrict(null);
+              setDistrictError(null);
+              setDistrictFeedback('');
+            }}>
+              إضافة حي
+            </button>
+          ) : (
+            <form className="t-form-grid" onSubmit={(event) => {
+              event.preventDefault();
+              if (districtForm.name.trim() && districtForm.city.trim() && !updateDistrict.isPending) {
+                updateDistrict.mutate({ name: districtForm.name.trim(), city: districtForm.city.trim() });
+              }
+            }}>
+              <div className="t-field">
+                <label className="t-label" htmlFor="rep-district-name">اسم الحي</label>
+                <input className="t-input" id="rep-district-name" value={districtForm.name} required
+                  onChange={(event) => setDistrictForm({ ...districtForm, name: event.target.value })} />
+              </div>
+              <div className="t-field">
+                <label className="t-label" htmlFor="rep-district-city">المدينة</label>
+                <input className="t-input" id="rep-district-city" value={districtForm.city} required
+                  onChange={(event) => setDistrictForm({ ...districtForm, city: event.target.value })} />
+              </div>
+              <div className="t-actions">
+                <button type="submit" className="t-btn t-btn-primary"
+                  disabled={updateDistrict.isPending || !districtForm.name.trim() || !districtForm.city.trim()}>
+                  {updateDistrict.isPending ? 'جارٍ الحفظ…' : 'حفظ الحي'}
+                </button>
+                <button type="button" className="t-btn" disabled={updateDistrict.isPending} onClick={() => {
+                  setAddingDistrict(false);
+                  setDistrictForm({ name: '', city: '' });
+                  setDistrictError(null);
+                }}>إلغاء</button>
+              </div>
+            </form>
+          )}
+          {removingDistrict && (
+            <div className="t-field">
+              <p>إزالة حي «{removingDistrict.name}» من أحياء المندوب؟</p>
+              <div className="t-actions">
+                <button type="button" className="t-btn t-btn-danger" disabled={updateDistrict.isPending}
+                  onClick={() => updateDistrict.mutate({ districtId: removingDistrict.id })}>
+                  {updateDistrict.isPending ? 'جارٍ الإزالة…' : 'تأكيد الإزالة'}
+                </button>
+                <button type="button" className="t-btn" disabled={updateDistrict.isPending} onClick={() => {
+                  setRemovingDistrict(null);
+                  setDistrictError(null);
+                }}>إلغاء</button>
+              </div>
+            </div>
+          )}
+          {districtError && <div className="t-alert" role="alert">{districtError}</div>}
+          {districtFeedback && <p className="t-hint" role="status">{districtFeedback}</p>}
+        </div>
         {districts.length === 0 ? (
           <div className="t-empty">
             <div className="t-empty-title">لا أحياء مسندة</div>
-            <div>المندوب يخطط أسبوعه من شاشة التخطيط، والأحياء تُسند من هنا عند إنشاء الحساب.</div>
+            <div>يمكنك إضافة حي للمندوب من الزر بالأعلى.</div>
           </div>
         ) : (
           <div className="t-table-wrap">
@@ -403,6 +499,7 @@ export default function AdminRepDetailPage(): JSX.Element {
                   <th scope="col">المدينة</th>
                   <th scope="col">الحالة</th>
                   <th scope="col">الفرص</th>
+                  <th scope="col">الإجراءات</th>
                 </tr>
               </thead>
               <tbody>
@@ -422,13 +519,28 @@ export default function AdminRepDetailPage(): JSX.Element {
                     <td className="t-cell-amount" data-label="الفرص">
                       {formatCount(district.opportunities)}
                     </td>
+                    <td data-label="الإجراءات">
+                      {district.opportunities > 0 ? (
+                        <span className="t-hint">مرتبط بفرص</span>
+                      ) : (
+                        <button type="button" className="t-btn t-btn-danger" aria-label={`إزالة حي ${district.name}`}
+                          disabled={updateDistrict.isPending} onClick={() => {
+                            setRemovingDistrict(district);
+                            setAddingDistrict(false);
+                            setDistrictError(null);
+                            setDistrictFeedback('');
+                          }}>
+                          إزالة
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </section>
 
       <div className="t-card">
         <div className="t-card-head">
