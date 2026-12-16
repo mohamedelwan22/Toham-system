@@ -140,6 +140,7 @@ export default function AdminRepDetailPage(): JSX.Element {
   const [actionError, setActionError] = useState<string | null>(null);
 
   const [districtForm, setDistrictForm] = useState({ name: '', city: '' });
+  const [districtFieldError, setDistrictFieldError] = useState<string | null>(null);
   const [addingDistrict, setAddingDistrict] = useState(false);
   // الحي اللي فاتح سؤاله في الجدول نفسه: التأكيد وسبب المنع بيظهروا تحت
   // سطره، جنب الزرار اللي داس عليه، مش في آخر الكارت بعيد عن عينه.
@@ -525,6 +526,7 @@ export default function AdminRepDetailPage(): JSX.Element {
               setAddingDistrict(true);
               setOpenPanel(null);
               setDistrictError(null);
+              setDistrictFieldError(null);
               setDistrictFeedback('');
             }}>
               إضافة حي
@@ -532,37 +534,52 @@ export default function AdminRepDetailPage(): JSX.Element {
           ) : (
             <form className="t-form-grid" onSubmit={(event) => {
               event.preventDefault();
-              if (districtForm.name.trim() && districtForm.city.trim() && !updateDistrict.isPending) {
-                updateDistrict.mutate({ name: districtForm.name.trim(), city: districtForm.city.trim() });
+              if (updateDistrict.isPending) return;
+              const name = districtForm.name.trim();
+              const city = districtForm.city.trim();
+              if (!name || !city) {
+                setDistrictFieldError(!name ? 'اكتب اسم الحي الأول.' : 'اكتب المدينة الأول.');
+                document.getElementById(!name ? 'rep-district-name' : 'rep-district-city')?.focus();
+                return;
               }
+              // الزر مش بيتقفل غير وقت الحفظ: الحقل الناقص بيقول اسمه بنفسه
+              // عند الضغط، بدل ما الزر يبان ميت من غير سبب.
+              setDistrictFieldError(null);
+              updateDistrict.mutate({ name, city });
             }}>
               <div className="t-field">
                 <label className="t-label" htmlFor="rep-district-name">اسم الحي</label>
-                <input className="t-input" id="rep-district-name" value={districtForm.name} required
-                  onChange={(event) => setDistrictForm({ ...districtForm, name: event.target.value })} />
+                <input className="t-input" id="rep-district-name" value={districtForm.name}
+                  onChange={(event) => {
+                    setDistrictForm({ ...districtForm, name: event.target.value });
+                    setDistrictFieldError(null);
+                  }} />
               </div>
               <div className="t-field">
                 <label className="t-label" htmlFor="rep-district-city">المدينة</label>
-                <input className="t-input" id="rep-district-city" value={districtForm.city} required
-                  onChange={(event) => setDistrictForm({ ...districtForm, city: event.target.value })} />
+                <input className="t-input" id="rep-district-city" value={districtForm.city}
+                  onChange={(event) => {
+                    setDistrictForm({ ...districtForm, city: event.target.value });
+                    setDistrictFieldError(null);
+                  }} />
               </div>
               <div className="t-actions">
-                <button type="submit" className="t-btn t-btn-primary"
-                  title={
-                    !districtForm.name.trim() || !districtForm.city.trim()
-                      ? 'اكتب اسم الحي والمدينة الأول'
-                      : undefined
-                  }
-                  disabled={updateDistrict.isPending || !districtForm.name.trim() || !districtForm.city.trim()}>
+                <button type="submit" className="t-btn t-btn-primary" disabled={updateDistrict.isPending}>
                   {updateDistrict.isPending ? 'جارٍ الحفظ…' : 'حفظ الحي'}
                 </button>
                 <button type="button" className="t-btn" disabled={updateDistrict.isPending} onClick={() => {
                   setAddingDistrict(false);
                   setDistrictForm({ name: '', city: '' });
                   setDistrictError(null);
+                  setDistrictFieldError(null);
                 }}>إلغاء</button>
               </div>
             </form>
+          )}
+          {districtFieldError && (
+            <div className="t-alert" role="alert">
+              {districtFieldError}
+            </div>
           )}
           {districtError && <div className="t-alert" role="alert">{districtError}</div>}
           {districtFeedback && <p className="t-hint" role="status">{districtFeedback}</p>}
