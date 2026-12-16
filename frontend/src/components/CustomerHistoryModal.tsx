@@ -66,7 +66,6 @@ const OPPORTUNITY_STATUS_LABELS: Record<OpportunityStatus, string> = {
   rejected: 'مرفوض',
 };
 
-
 const offerTone = (status: OfferStatus): string => {
   if (status === 'approved') return 't-badge t-badge-done';
   if (status === 'rejected') return 't-badge t-badge-late';
@@ -98,9 +97,13 @@ export default function CustomerHistoryModal({
   });
 
   const data = history.data;
+  // أي قايمة جاية من الخادم بتتقرأ كمصفوفة دايمًا: رد قصير (نسخة قديمة من
+  // الـAPI مثلًا) ما يوقّعش الشاشة كلها ويخليها بيضاء من غير رسالة.
+  const opportunities = data?.opportunities ?? [];
+  const offers = data?.offers ?? [];
+  const projects = data?.projects ?? [];
   const empty =
-    !data ||
-    (data.opportunities.length === 0 && data.offers.length === 0 && data.projects.length === 0);
+    !data || (opportunities.length === 0 && offers.length === 0 && projects.length === 0);
 
   return (
     <div
@@ -159,10 +162,10 @@ export default function CustomerHistoryModal({
           {data && !empty && (
             <>
               <div className="t-row-actions t-row-actions-wrap">
-                <span className="t-badge">{`${data.offers.length} عرض`}</span>
-                <span className="t-badge">{`${data.opportunities.length} فرصة`}</span>
-                <span className={data.projects.length > 0 ? 't-badge t-badge-done' : 't-badge'}>
-                  {`${data.projects.length} مشروع معتمد`}
+                <span className="t-badge">{`${offers.length} عرض`}</span>
+                <span className="t-badge">{`${opportunities.length} فرصة`}</span>
+                <span className={projects.length > 0 ? 't-badge t-badge-done' : 't-badge'}>
+                  {`${projects.length} مشروع معتمد`}
                 </span>
                 {data.rejectedBefore && <span className="t-badge t-badge-late">رفض قبل كده</span>}
               </div>
@@ -171,7 +174,7 @@ export default function CustomerHistoryModal({
                 <div className="t-card-section-head">
                   <h3 className="t-card-section-title">عروض السعر</h3>
                 </div>
-                {data.offers.length === 0 ? (
+                {offers.length === 0 ? (
                   <p className="t-hint">مفيش عروض سعر.</p>
                 ) : (
                   <table className="t-table">
@@ -184,7 +187,7 @@ export default function CustomerHistoryModal({
                       </tr>
                     </thead>
                     <tbody>
-                      {data.offers.map((offer) => (
+                      {offers.map((offer) => (
                         <tr key={offer.id}>
                           <td className="t-cell-name" data-label="العرض">
                             <div>{offer.offerNo}</div>
@@ -226,7 +229,7 @@ export default function CustomerHistoryModal({
                 <div className="t-card-section-head">
                   <h3 className="t-card-section-title">الفرص</h3>
                 </div>
-                {data.opportunities.length === 0 ? (
+                {opportunities.length === 0 ? (
                   <p className="t-hint">مفيش فرص.</p>
                 ) : (
                   <table className="t-table">
@@ -239,7 +242,7 @@ export default function CustomerHistoryModal({
                       </tr>
                     </thead>
                     <tbody>
-                      {data.opportunities.map((opportunity) => (
+                      {opportunities.map((opportunity) => (
                         <tr key={opportunity.id}>
                           <td className="t-cell-name" data-label="الفرصة">
                             {opportunity.name}
@@ -266,7 +269,7 @@ export default function CustomerHistoryModal({
                 <div className="t-card-section-head">
                   <h3 className="t-card-section-title">المشاريع المعتمدة</h3>
                 </div>
-                {data.projects.length === 0 ? (
+                {projects.length === 0 ? (
                   <p className="t-hint">مفيش مشاريع معتمدة.</p>
                 ) : (
                   <table className="t-table">
@@ -280,7 +283,7 @@ export default function CustomerHistoryModal({
                       </tr>
                     </thead>
                     <tbody>
-                      {data.projects.map((project) => (
+                      {projects.map((project) => (
                         <tr key={project.offerId}>
                           <td className="t-cell-name" data-label="العرض">
                             <div>{project.offerNo}</div>
