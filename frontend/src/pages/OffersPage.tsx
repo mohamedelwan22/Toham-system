@@ -8,6 +8,7 @@ import DateField from '../components/DateField';
 import Rule72Chip from '../components/Rule72Chip';
 import MandatoryChip from '../components/MandatoryChip';
 import FilterBar, { type ActiveFilter } from '../components/FilterBar';
+import CustomerHistoryModal from '../components/CustomerHistoryModal';
 import '../styles/toham.css';
 import { todayLocal } from '../lib/today';
 
@@ -20,6 +21,8 @@ type OfferRow = {
   sentAt: string | null;
   status: OfferStatus;
   hidden: boolean;
+  // بادج «رفض قبل كده»: الخادم بيحسبه من رقم جوال العميل.
+  customerRejectedBefore?: boolean;
   lastActionAt: string | null;
   closedAt: string | null;
   createdAt: string;
@@ -78,16 +81,9 @@ const STATUS_LABELS: Record<OfferStatus, string> = {
   rejected: 'مرفوض',
 };
 
-// «عروض السعر» ما بقتش تعرض المعتمد (مكانه «المشاريع المعتمدة»)، فالفلتر
-// ما يعرضش حالة مالهاش صفوف هنا.
-const STATUS_ORDER: OfferStatus[] = [
-  'draft',
-  'sent',
-  'followup_1',
-  'followup_2',
-  'followup_3',
-  'rejected',
-];
+// «عروض السعر» ما بقتش تعرض المعتمد (مكانه «المشاريع المعتمدة»)، والمرفوض
+// خرج منها نهائيًا بقرار المستخدم، فالفلتر ما يعرضش حالة مالهاش صفوف هنا.
+const STATUS_ORDER: OfferStatus[] = ['draft', 'sent', 'followup_1', 'followup_2', 'followup_3'];
 
 // Tints come from the design system: .t-badge-done (green), .t-badge-upcoming
 // (amber) and .t-badge-late (red). Draft has no tint of its own, so it stays
@@ -319,6 +315,8 @@ export default function OffersPage() {
   // زر واحد فوق القائمة يبدّل بين العروض الظاهرة والمخفية، نفس اللي في الفرص.
   const [showHidden, setShowHidden] = useState(false);
   const [rowError, setRowError] = useState<string | null>(null);
+  // مودال تاريخ العميل: بيتفتح من زرار «الهيستوري» جنب اسم العميل.
+  const [historyFor, setHistoryFor] = useState<{ phone: string; name: string } | null>(null);
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -916,7 +914,23 @@ export default function OffersPage() {
                         </td>
                         <td className="t-cell-meta" data-label="العميل">
                           <div>{offer.lead.clientName}</div>
+                          {offer.customerRejectedBefore && (
+                            <span className="t-badge t-badge-late">رفض قبل كده</span>
+                          )}
                           <div className="t-hint">{districtName(offer.lead.districtId)}</div>
+                          <button
+                            type="button"
+                            className="t-btn t-btn-sm t-btn-ghost"
+                            onClick={() =>
+                              setHistoryFor({
+                                phone: offer.lead.phone,
+                                name: offer.lead.clientName,
+                              })
+                            }
+                            aria-label={`هيستوري العميل ${offer.lead.clientName}`}
+                          >
+                            الهيستوري
+                          </button>
                         </td>
                         <td className="t-cell-amount t-cell-nowrap" data-label="المبلغ">
                           <span className="t-cell-nowrap">{money(offer.amount)} ر.س</span>
@@ -983,6 +997,14 @@ export default function OffersPage() {
         الفترة والحي والحالة تُفلتر على الخادم، والفلاتر محفوظة في عنوان الصفحة فتبقى عند التنقل بين
         الشاشات.
       </p>
+
+      {historyFor && (
+        <CustomerHistoryModal
+          phone={historyFor.phone}
+          name={historyFor.name}
+          onClose={() => setHistoryFor(null)}
+        />
+      )}
     </div>
   );
 }

@@ -10,6 +10,7 @@ import {
   registrationDate,
   VISIT_DATE_REQUIRED,
 } from '../lib/visitDate';
+import { phonesWithRejection } from '../lib/customerHistory';
 
 const router = Router();
 router.use(requireAuth);
@@ -86,10 +87,19 @@ router.get('/', async (req, res) => {
     prisma.opportunity.count({ where }),
   ]);
 
+  const rejectedPhones = await phonesWithRejection(
+    rows.map((row) => row.lead?.phone),
+    auth.role === 'admin' ? null : auth.repId
+  );
+
   res.json({
     success: true,
     data: {
-      rows,
+      // البادج «رفض قبل كده» في صف الفرصة: استعلام واحد للصفحة كلها.
+      rows: rows.map((row) => ({
+        ...row,
+        customerRejectedBefore: row.lead ? rejectedPhones.has(row.lead.phone) : false,
+      })),
       total,
       page: current,
       pages: Math.max(1, Math.ceil(total / take)),

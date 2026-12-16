@@ -6,6 +6,7 @@ import { api, errorMessage, type OpportunityStatus, type OfferStatus } from '../
 import { useAuth } from '../lib/auth';
 import StatusBadge from '../components/StatusBadge';
 import FilterBar, { type ActiveFilter } from '../components/FilterBar';
+import CustomerHistoryModal from '../components/CustomerHistoryModal';
 import DateField from '../components/DateField';
 import { PHONE_INVALID_MESSAGE, normalizeSaudiPhone, validateSaudiPhone } from '../lib/zodSchema';
 import '../styles/toham.css';
@@ -19,6 +20,8 @@ type Row = {
   hidden: boolean;
   district: { name: string };
   lead: { id: string; clientName: string; phone: string } | null;
+  // بادج «رفض قبل كده»: الخادم بيحسبه من رقم جوال العميل.
+  customerRejectedBefore?: boolean;
 };
 
 type ClientForm = {
@@ -202,6 +205,8 @@ export default function OpportunitiesPage() {
   const [client, setClient] = useState<ClientForm>({ clientName: '', phone: '' });
   const [clientErrors, setClientErrors] = useState<ClientErrors>({});
   const [rowError, setRowError] = useState<string | null>(null);
+  // مودال تاريخ العميل: بيتفتح من زرار «الهيستوري» جنب اسم العميل.
+  const [historyFor, setHistoryFor] = useState<{ phone: string; name: string } | null>(null);
 
   useEffect(() => {
     if (convertFor) convertDialog.current?.showModal();
@@ -880,13 +885,33 @@ export default function OpportunitiesPage() {
                           <div>
                             {row.name}
                             {row.hidden && <span className="t-badge t-badge-late">مخفية</span>}
-                            {row.status !== 'opportunity' && row.lead && row.lead.clientName !== row.name && (
+                            {row.customerRejectedBefore && (
+                              <span className="t-badge t-badge-late">رفض قبل كده</span>
+                            )}
+                            {row.lead && row.lead.clientName !== row.name && (
                               <div className="t-hint">{row.lead.clientName}</div>
                             )}
-                            {row.status !== 'opportunity' && row.lead?.phone && (
+                            {/* بيانات العميل تفضل ظاهرة حتى لما الفرصة ترجع «فرصة»
+                                بعد رفض عرضها، عشان ما تبانش كأنها عميل جديد. */}
+                            {row.lead?.phone && (
                               <div className="t-hint" dir="ltr">
                                 {row.lead.phone}
                               </div>
+                            )}
+                            {row.lead && (
+                              <button
+                                type="button"
+                                className="t-btn t-btn-sm t-btn-ghost"
+                                onClick={() =>
+                                  setHistoryFor({
+                                    phone: row.lead!.phone,
+                                    name: row.lead!.clientName,
+                                  })
+                                }
+                                aria-label={`هيستوري العميل ${row.lead.clientName}`}
+                              >
+                                الهيستوري
+                              </button>
                             )}
                           </div>
                         </td>
@@ -987,6 +1012,14 @@ export default function OpportunitiesPage() {
       </div>
 
       <p className="t-hint">لا يصبح العميل محتملًا إلا عند طلبه سعرًا؛ عندها فقط يُسجل اسمه وجواله.</p>
+
+      {historyFor && (
+        <CustomerHistoryModal
+          phone={historyFor.phone}
+          name={historyFor.name}
+          onClose={() => setHistoryFor(null)}
+        />
+      )}
     </div>
   );
 }

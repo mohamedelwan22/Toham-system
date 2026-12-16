@@ -297,18 +297,25 @@ describe('قرار العرض يحسم حالة الفرصة', () => {
     expect(note?.opportunityName).toBe(name);
   });
 
-  it('يبقي العرض المرفوض في القائمة ويعرض السبب واسم المندوب المسند له الحي للأدمن', async () => {
+  it('يخرج العرض المرفوض من قائمة المندوب ويفضل ظاهرًا للأدمن بسببه واسم المندوب المسند له الحي', async () => {
     const { offerId } = await opportunityWithDraftOffer(`عرض ظاهر ${RUN_ID}`);
     expect((await sendOffer(offerId)).status).toBe(200);
     expect((await rejectOffer(offerId)).status).toBe(200);
-    for (const access of [token, adminToken]) {
-      for (const query of ['', '?status=rejected']) {
-        const list = await call('GET', `/api/offers${query}`, { token: access });
-        expect(list.status).toBe(200);
-        expect(list.body.data).toEqual(expect.arrayContaining([
-          expect.objectContaining({ id: offerId, status: 'rejected' }),
-        ]));
-      }
+
+    // قرار المستخدم: العرض المرفوض خرج من «عروض السعر» بتاع المندوب نهائيًا،
+    // حتى لما يطلب حالته صريحة. الأدمن بيفضل شايف كل حاجة.
+    for (const query of ['', '?status=rejected']) {
+      const repList = await call('GET', `/api/offers${query}`, { token });
+      expect(repList.status).toBe(200);
+      expect((repList.body.data as Array<{ id: string }>).map((row) => row.id)).not.toContain(
+        offerId
+      );
+
+      const adminList = await call('GET', `/api/offers${query}`, { token: adminToken });
+      expect(adminList.status).toBe(200);
+      expect(adminList.body.data).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: offerId, status: 'rejected' }),
+      ]));
     }
     const repDetail = await call('GET', `/api/offers/${offerId}`, { token });
     expect(repDetail.body.data).toMatchObject({ status: 'rejected', rejectionReason: 'الميزانية أقل من قيمة العرض' });

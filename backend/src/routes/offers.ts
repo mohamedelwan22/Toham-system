@@ -18,6 +18,7 @@ import { canAccessRep } from '../lib/access';
 import { dayBound } from '../lib/day';
 import { parseDateOnly } from '../lib/visitDate';
 import { pageMeta, readPage } from '../lib/pagination';
+import { phonesWithRejection } from '../lib/customerHistory';
 
 const router = Router();
 router.use(requireAuth);
@@ -123,12 +124,25 @@ router.get('/', async (req, res) => {
   if (districtId) leadWhere.districtId = districtId;
 
   const where: Prisma.OfferWhereInput = { lead: leadWhere };
-  if (status && status !== 'all') {
-    where.status = status as Prisma.OfferWhereInput['status'];
-  } else if (auth.role === 'rep' && (!status || status === 'all')) {
+  const requestedStatus =
+    status && status !== 'all' ? (status as Prisma.OfferWhereInput['status']) : null;
+
+  if (auth.role === 'admin') {
+    // المدير بيشوف كل حاجة: المرفوض والمعتمد زي أي عرض، بسجل الرفض وسببه.
+    if (requestedStatus) where.status = requestedStatus;
+  } else if (requestedStatus === 'approved') {
+    // «المشاريع المعتمدة» بتطلب المعتمد صريح.
+    where.status = 'approved';
+  } else if (requestedStatus === 'rejected') {
+    // قرار المستخدم: العرض المرفوض خرج من «عروض السعر» نهائيًا، فطلبه صريح
+    // بيرجّع قائمة فاضية بدل ما يفتح بابًا لرجوعه.
+    where.status = { in: [] };
+  } else if (requestedStatus) {
+    where.status = requestedStatus;
+  } else {
     // العرض المعتمد بيخرج من «عروض السعر» ويظهر في «المشاريع المعتمدة» بس،
-    // وده بيسري على طلب «الكل» كمان مش على الطلب الافتراضي وحده.
-    where.status = { not: 'approved' };
+    // والمرفوض خرج خالص، وده بيسري على طلب «الكل» كمان مش على الافتراضي وحده.
+    where.status = { notIn: ['approved', 'rejected'] };
   }
 
   // نفس قاعدة قائمة الفرص: الافتراضي يعرض الظاهرة وحدها، hidden=true يعرض
@@ -166,11 +180,17 @@ router.get('/', async (req, res) => {
   // نفس توقيت الخادم لكل صفوف القائمة، حتى يحسب العدّاد على الشاشة من نفس
   // المصدر ولا يختلف من جهاز لجهاز.
   const now = new Date();
+  // البادج «رفض قبل كده»: استعلام واحد للصفحة كلها مش واحد لكل صف.
+  const rejectedPhones = await phonesWithRejection(
+    offers.map((offer) => offer.lead.phone),
+    auth.role === 'admin' ? null : auth.repId
+  );
   const rows = offers.map((offer) => {
     const deadline = deadlineOf(offer.sentAt, now);
     const decided = isOfferDecided(offer.status);
     return {
       ...offer,
+      customerRejectedBefore: rejectedPhones.has(offer.lead.phone),
       ruleHours: RULE_HOURS,
       mandatoryRemaining: mandatoryRemaining(offer.followups),
       mandatoryDone: mandatoryComplete(offer.followups),
