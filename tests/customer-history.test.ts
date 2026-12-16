@@ -375,6 +375,27 @@ describe('تاريخ العميل برقم الجوال', () => {
     expect(data.offers).toEqual([]);
   });
 
+  it('البحث بالاسم ما يوصّلش مندوبًا لتاريخ عميل مندوب تاني', async () => {
+    // الجوال هو المفتاح، والاسم بديل لما الجوال مش مبعوت — والبديل ده لازم
+    // يفضل جوّه نطاق صاحب الجلسة زي الجوال بالظبط.
+    const phone = nextPhone();
+    const clientName = `عميل اسم العزل ${RUN_ID}`;
+    const opportunityId = await createOpportunity(`فرصة اسم العزل ${RUN_ID}`);
+    const leadId = await convert(opportunityId, clientName, phone);
+    await draftOffer(leadId);
+
+    const stranger = await history(`?name=${encodeURIComponent(clientName)}`, otherToken);
+    expect(stranger.found).toBe(false);
+    expect(stranger.opportunities).toEqual([]);
+    expect(stranger.offers).toEqual([]);
+
+    // وصاحب العميل نفسه بيلاقيه بالاسم.
+    const owner = await history(`?name=${encodeURIComponent(clientName)}`);
+    expect(owner.found).toBe(true);
+    expect(owner.matchedBy).toBe('name');
+    expect(owner.offers).toHaveLength(1);
+  });
+
   it('من غير جوال ولا اسم بيرفض الطلب', async () => {
     const res = await call('GET', '/api/customers/history', { token });
     expect(res.status).toBe(400);
