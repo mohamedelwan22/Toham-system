@@ -315,7 +315,7 @@ router.get('/', async (req, res) => {
 
   const chartBuckets = new Map<string, number>();
   for (const row of chartApprovals) {
-    const key = monthLabel(row.approvedAt.getFullYear(), row.approvedAt.getMonth() + 1);
+    const key = monthLabel(row.approvedAt.getUTCFullYear(), row.approvedAt.getUTCMonth() + 1);
     chartBuckets.set(key, (chartBuckets.get(key) ?? 0) + Number(row.approvedAmount));
   }
   const monthlyApproved = chartMonths.map((m) => {

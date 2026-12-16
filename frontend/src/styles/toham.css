@@ -41,6 +41,7 @@
   --text-17: 1.0625rem;
   --text-20: 1.25rem;
   --text-24: 1.5rem;
+  --text-40: 2.5rem;
   --leading: 1.6;
   --weight-regular: 400;
   --weight-bold: 700;
@@ -1121,6 +1122,83 @@ nav.t-hint a::after,
   padding: var(--space-3) var(--space-5);
   border-block-start: 1px solid var(--border);
   background: var(--surface-muted);
+}
+
+/* ------------------------------------------------------- approval trend */
+
+.t-approval-trend {
+  min-block-size: 244px;
+  padding: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.t-approval-trend-head,
+.t-approval-trend-foot,
+.t-approval-trend-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.t-approval-trend-hero {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.t-approval-trend-value {
+  font-size: var(--text-40);
+  font-weight: var(--weight-bold);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+
+.t-approval-trend-currency,
+.t-approval-trend-foot,
+.t-approval-trend-row {
+  color: var(--text-muted);
+  font-size: var(--text-13);
+}
+
+.t-approval-trend-month {
+  color: var(--brand-2);
+  border: 1px solid var(--brand-line);
+  background: var(--brand-soft);
+  border-radius: 999px;
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--text-13);
+}
+
+.t-approval-trend-bars {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+  padding: var(--space-3) 0 0;
+  margin-block-start: auto;
+}
+
+.t-approval-trend-row {
+  margin-block-end: var(--space-1);
+}
+
+.t-approval-trend-track {
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--approval-track);
+}
+
+.t-approval-trend-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(to right, var(--approval-fill-start), var(--approval-fill-end));
 }
 
 /* ------------------------------------------------------------------ kpi */

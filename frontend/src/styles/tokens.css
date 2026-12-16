@@ -5,6 +5,11 @@
   --brand-soft: #fdf1f1;
   --brand-line: #f3d3d3;
 
+  /* الألوان المحددة في تصميم اتجاه الاعتماد. */
+  --approval-track: #f3efea;
+  --approval-fill-start: #c8102e;
+  --approval-fill-end: #e0455f;
+
   /* أسطح ونصوص */
   --bg: #F7F7F7;
   --surface: #ffffff;

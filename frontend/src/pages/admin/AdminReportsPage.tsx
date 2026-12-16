@@ -3,9 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import DateField from '../../components/DateField';
 import { api, errorMessage } from '../../lib/api';
 import { formatMoney } from '../../lib/format';
+import { counted } from '../../lib/count';
+import { approvalTrend, type MonthlyApproval } from '../../lib/approvalTrend';
 import '../../styles/toham.css';
-
-type MonthlyPoint = { year: number; month: number; label: string; approved: number };
 
 type DashboardData = {
   approvedTotal: number;
@@ -13,7 +13,7 @@ type DashboardData = {
   remainingTotal: number;
   previousApprovedTotal?: number | null;
   approvedDeltaPercent?: number | null;
-  monthlyApproved?: MonthlyPoint[];
+  monthlyApproved?: MonthlyApproval[];
   offerStatusCounts?: { draft: number; pending: number; approved: number; rejected: number };
 };
 
@@ -89,21 +89,9 @@ export default function AdminReportsPage(): JSX.Element {
   });
 
   const data = dashboard.data;
-  const months = data?.monthlyApproved ?? [];
+  const trend = approvalTrend(data?.monthlyApproved ?? []);
   const repRows = reps.data?.reps ?? [];
   const sorted = [...repRows].sort((a, b) => (b.achievement ?? -1) - (a.achievement ?? -1));
-    // الشهور اللي فيها حركة فقط: الشهر الفاضي ما بياخدش عمود.
-  const activeMonths = months.filter((point) => point.approved > 0);
-  const maxApproved = Math.max(1, ...activeMonths.map((point) => point.approved));
-  // النسبة بتتقاس على الشهر اللي قبله في التقويم بالظبط، مش على آخر شهر ظاهر:
-  // لو فيه فجوة (يونيو ثم سبتمبر) النسبة بتفضل «—» بدل ما تتحسب على ٣ شهور.
-  const changeOf = (point: MonthlyPoint): number | null => {
-    const index = months.findIndex((m) => m.year === point.year && m.month === point.month);
-    if (index <= 0) return null;
-    const previous = months[index - 1].approved;
-    if (!previous) return null;
-    return Math.round(((point.approved - previous) / previous) * 100);
-  };
 
   return (
     <div className="t-page">
@@ -147,62 +135,46 @@ export default function AdminReportsPage(): JSX.Element {
         </div>
       </div>
 
-      <div className="t-card">
-        <div className="t-card-head">
-          <h2 className="t-card-title">اتجاه الاعتماد</h2>
-          <span className="t-card-meta">الشهور التي فيها حركة فقط</span>
+      <section className="t-card t-approval-trend" aria-labelledby="approval-trend-title">
+        <div className="t-approval-trend-head">
+          <h2 className="t-card-title" id="approval-trend-title">اتجاه الاعتماد</h2>
+          <span className="t-card-meta">الشهور التي بها حركة فقط</span>
         </div>
-        <div className="t-card-body">
-          {activeMonths.length === 0 ? (
-            <div className="t-empty">لا توجد اعتمادات مسجّلة بعد.</div>
-          ) : (
-            <div
-              role="list"
-              aria-label="المبلغ المعتمد في كل شهر"
-              style={{
-                display: 'grid',
-                gridAutoFlow: 'column',
-                gridAutoColumns: 'minmax(0, 1fr)',
-                alignItems: 'end',
-                gap: 'var(--space-3)',
-                borderBlockEnd: '1px solid var(--border)',
-              }}
-            >
-              {activeMonths.map((point) => {
-                const delta = changeOf(point);
-                const height = Math.max((point.approved / maxApproved) * 120, 8);
-                return (
-                  <div
-                    key={`${point.year}-${point.month}`}
-                    role="listitem"
-                    title={`${monthName(point.month)} ${point.year}: ${formatMoney(point.approved)}`}
-                    style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}
-                  >
-                    {/* المبلغ فوق العمود مش جواه: مساحة الرسم ثابتة 120px فمهما
-                        كبر الرقم العمود بيفضل تحت حد الرسم. */}
-                    <span className="t-num" style={{ fontSize: 'var(--text-12)', textAlign: 'center' }}>
-                      {formatMoney(point.approved)}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        display: 'block',
-                        blockSize: height,
-                        borderRadius: '6px 6px 0 0',
-                        background: 'var(--brand)',
-                      }}
-                    />
-                    <span className="t-hint" style={{ textAlign: 'center', paddingBlockStart: 6 }}>
-                      {monthName(point.month)}
-                      {delta === null ? '' : ` · ${delta > 0 ? '+' : ''}${delta}%`}
-                    </span>
-                  </div>
-                );
-              })}
+        {dashboard.isPending ? (
+          <div className="t-empty">جارٍ تحميل الاتجاه…</div>
+        ) : dashboard.isError ? (
+          <div className="t-empty">تعذّر تحميل اتجاه الاعتماد.</div>
+        ) : !trend ? (
+          <div className="t-empty">لا توجد اعتمادات مسجّلة بعد.</div>
+        ) : (
+          <>
+            <div className="t-approval-trend-hero">
+              <strong className="t-num t-approval-trend-value" dir="ltr">{formatMoney(trend.latest.approved)}</strong>
+              <span className="t-approval-trend-currency">ر.س</span>
+              <span className="t-approval-trend-month">{monthName(trend.latest.month)}</span>
             </div>
-          )}
-        </div>
-      </div>
+            <ul className="t-approval-trend-bars" role="list" aria-label="المبلغ المعتمد في كل شهر">
+              {trend.rows.map((point) => (
+                <li key={`${point.year}-${point.month}`} title={`${monthName(point.month)} ${point.year}`}>
+                  {trend.rows.length > 1 && (
+                    <div className="t-approval-trend-row">
+                      <span>{monthName(point.month)}</span>
+                      <span><bdi className="t-num">{formatMoney(point.approved)}</bdi> ر.س</span>
+                    </div>
+                  )}
+                  <div className="t-approval-trend-track" aria-hidden="true">
+                    <span style={{ inlineSize: `${point.share}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="t-approval-trend-foot">
+              <span>أعلى شهر: {monthName(trend.peak.month)}</span>
+              <span>{counted(trend.rows.length, 'شهر واحد فيه حركة', 'شهران فيهما حركة', 'شهور فيها حركة', 'شهرًا فيه حركة')}</span>
+            </div>
+          </>
+        )}
+      </section>
 
       <div className="t-card">
         <div className="t-card-head">
