@@ -24,7 +24,7 @@ type NeedsActionRow = {
   clientName: string;
   opportunityName?: string | null;
   districtName: string;
-  status: string;
+  status: 'offer_sent' | 'draft' | 'approved';
   lastActionText: string;
   actionLabel: string;
 };
@@ -49,17 +49,9 @@ type DashboardData = {
   repsToday?: Array<{ repId: string; name: string; visitsToday: number; offersSentToday: number; notesDueToday: number }>;
 };
 
-// حالات العرض كما تُقرأ، لا كما تُخزَّن: الشاشة لا تعرض offer_sent ولا draft.
-const OFFER_STATUS: Record<string, string> = {
+const ACTION_STATUS: Record<NeedsActionRow['status'], string> = {
   draft: 'مسودة',
-  sent: 'مُرسل',
-  followup_1: 'متابعة ١',
-  followup_2: 'متابعة ٢',
-  followup_3: 'متابعة ٣',
   approved: 'معتمد',
-  rejected: 'مرفوض',
-  opportunity: 'فرصة',
-  lead: 'عميل محتمل',
   offer_sent: 'عرض مُرسل',
 };
 
@@ -297,7 +289,7 @@ export default function AdminDashboardPage(): JSX.Element {
                     </td>
                     <td className="t-cell-status" data-label="الحالة">
                       <span className="t-badge t-badge-upcoming">
-                        {OFFER_STATUS[row.status] ?? row.status}
+                        {ACTION_STATUS[row.status]}
                       </span>
                     </td>
                     <td className="t-cell-muted" data-label="آخر إجراء">
@@ -315,8 +307,8 @@ export default function AdminDashboardPage(): JSX.Element {
           </div>
         ) : (
           <div className="t-empty">
-            <div className="t-empty-title">لا شيء متأخر</div>
-            <div>كل العروض المفتوحة داخل مدتها، وكل التذكيرات مسوّاة.</div>
+            <div className="t-empty-title">لا عروض تحتاج إجراءً</div>
+            <div>العروض المرفوضة محفوظة في قائمة العروض ولا تظهر هنا.</div>
           </div>
         )}
       </div>

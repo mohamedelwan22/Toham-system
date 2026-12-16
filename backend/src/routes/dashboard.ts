@@ -20,7 +20,7 @@ type NeedsActionRow = {
   clientName: string;
   opportunityName: string | null;
   districtName: string;
-  status: string;
+  status: 'offer_sent' | 'draft' | 'approved';
   lastActionText: string;
   actionLabel: string;
 };
@@ -222,7 +222,10 @@ router.get('/', async (req, res) => {
     }),
     prisma.offer.groupBy({ by: ['status'], where: visibleOfferScope, _count: { _all: true } }),
     prisma.offer.findMany({
-      where: { ...visibleOfferScope, status: { in: ['draft', 'approved', 'rejected'] } },
+      where: {
+        ...visibleOfferScope,
+        OR: [{ status: 'draft' }, { status: 'approved', payments: { none: {} } }],
+      },
       orderBy: [{ createdAt: 'desc' }],
       take: 200,
       include: {
@@ -234,7 +237,6 @@ router.get('/', async (req, res) => {
           },
         },
         approval: { select: { approvedAt: true } },
-        payments: { select: { id: true } },
       },
     }),
     prisma.opportunity.findMany({
@@ -343,7 +345,7 @@ router.get('/', async (req, res) => {
 
   const overdue = pendingOffers.filter((o) => reminderDue(o.sentAt, o.followups, now)).length;
 
-  // ---- ما يحتاج إجراء الآن: priority 72h → draft → approved unpaid → rejected ----
+  // ---- ما يحتاج إجراء الآن: priority 72h → draft → approved unpaid ----
   const needsAction: NeedsActionRow[] = [];
 
   const expired = pendingOffers
@@ -379,9 +381,7 @@ router.get('/', async (req, res) => {
     });
   }
 
-  for (const offer of actionOffers.filter(
-    (o) => o.status === 'approved' && o.payments.length === 0
-  )) {
+  for (const offer of actionOffers.filter((o) => o.status === 'approved')) {
     needsAction.push({
       id: offer.id,
       type: 'offer',
@@ -391,19 +391,6 @@ router.get('/', async (req, res) => {
       status: 'approved',
       lastActionText: relativeText(offer.approval?.approvedAt ?? offer.createdAt, now),
       actionLabel: 'تسجيل دفعة',
-    });
-  }
-
-  for (const offer of actionOffers.filter((o) => o.status === 'rejected')) {
-    needsAction.push({
-      id: offer.id,
-      type: 'offer',
-      clientName: offer.lead.clientName,
-      opportunityName: offer.lead.opportunity?.name ?? null,
-      districtName: offer.lead.district.name,
-      status: 'rejected',
-      lastActionText: relativeText(offer.closedAt ?? offer.lastActionAt ?? offer.createdAt, now),
-      actionLabel: 'مراجعة السبب',
     });
   }
 

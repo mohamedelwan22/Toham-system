@@ -380,6 +380,27 @@ describe('إخفاء الفرصة وإظهارها', () => {
 });
 
 describe('عدّادات لوحة التحكم تتفق مع القوائم', () => {
+  it('يستبعد المرفوض من إجراء الأدمن ويبقي المسودة والمعتمد بلا دفعات', async () => {
+    const rejected = await opportunityWithDraftOffer(`مرفوض خارج الإجراء ${RUN_ID}`);
+    expect((await rejectOffer(rejected.offerId)).status).toBe(200);
+    const draft = await opportunityWithDraftOffer(`مسودة في الإجراء ${RUN_ID}`);
+    const unpaid = await opportunityWithDraftOffer(`دفعة معلقة في الإجراء ${RUN_ID}`);
+    expect((await approveOffer(unpaid.offerId)).status).toBe(200);
+
+    const dashboard = await call('GET', `/api/dashboard?repId=${repId}`, { token: adminToken });
+    expect(dashboard.status).toBe(200);
+    const data = dashboard.body.data as {
+      needsAction: Array<{ id: string; status: string }>;
+      offerStatusCounts: { rejected: number };
+    };
+    expect(data.needsAction).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: draft.offerId, status: 'draft' }),
+      expect.objectContaining({ id: unpaid.offerId, status: 'approved' }),
+    ]));
+    expect(data.needsAction).not.toContainEqual(expect.objectContaining({ status: 'rejected' }));
+    expect(data.offerStatusCounts.rejected).toBeGreaterThan(0);
+  });
+
   it('عدد الفرص المفتوحة في اللوحة يساوي طول القائمة الافتراضية', async () => {
     await opportunityWithDraftOffer(`عدّاد مفتوح ${RUN_ID}`);
     const sent = await opportunityWithDraftOffer(`عدّاد مُرسل ${RUN_ID}`);
