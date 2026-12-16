@@ -14,7 +14,9 @@ const queryClient = new QueryClient({
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
+      {/* نفس العلمين اللي react-router بيحذّر منهم في الكونسول: تشغيلهم
+          مبكرًا بيشيل التحذيرين ويجهّز المشروع للترقية لـv7. */}
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <AuthProvider>
           <App />
         </AuthProvider>
