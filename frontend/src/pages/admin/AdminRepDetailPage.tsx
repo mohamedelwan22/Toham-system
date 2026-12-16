@@ -157,13 +157,22 @@ export default function AdminRepDetailPage(): JSX.Element {
     },
   });
 
-  // قايمة المناديب لقايمة «تغيير المندوب»: نفس مفتاح شاشة المناديب، فمابنجيبش
-  // القايمة مرتين ولا بنعرض بيانات قديمة بعد أي تعديل.
+  // قايمة المناديب لقايمة «تغيير المندوب».
+  //
+  // مفتاحها لوحده: '/reps' بيرجّع { year, month, reps }، وشاشة المناديب
+  // واللوحة بيخزّنوا الرد كامل تحت ['reps']. لو الشاشة دي شاركتهم نفس المفتاح
+  // وهرّجعت مصفوفة بس، الكاش بيبقى فيه شكلين لنفس المفتاح حسب مين فتح الأول،
+  // والصفحة بتقع على `.filter` لما تلاقي object. فمفتاح مستقل، وقراءة متسامحة
+  // مع الشكلين.
   const repsList = useQuery({
-    queryKey: ['reps'],
+    queryKey: ['rep-options'],
     queryFn: async () => {
       const res = await api.get('/reps');
-      return (res.data.data as { reps: Array<{ id: string; name: string; status: string }> }).reps;
+      const payload = res.data.data as
+        | Array<{ id: string; name: string; status: string }>
+        | { reps?: Array<{ id: string; name: string; status: string }> };
+      if (Array.isArray(payload)) return payload;
+      return payload?.reps ?? [];
     },
   });
 
@@ -182,6 +191,7 @@ export default function AdminRepDetailPage(): JSX.Element {
       setTargetError(null);
       void queryClient.invalidateQueries({ queryKey: ['rep', id] });
       void queryClient.invalidateQueries({ queryKey: ['reps'] });
+      void queryClient.invalidateQueries({ queryKey: ['rep-options'] });
       void queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
     },
     onError: (error) => setTargetError(errorMessage(error)),
@@ -196,6 +206,7 @@ export default function AdminRepDetailPage(): JSX.Element {
       setActionError(null);
       void queryClient.invalidateQueries({ queryKey: ['rep', id] });
       void queryClient.invalidateQueries({ queryKey: ['reps'] });
+      void queryClient.invalidateQueries({ queryKey: ['rep-options'] });
     },
     onError: (error) => setActionError(errorMessage(error)),
   });
@@ -217,6 +228,7 @@ export default function AdminRepDetailPage(): JSX.Element {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['rep', id] }),
         queryClient.invalidateQueries({ queryKey: ['reps'] }),
+        queryClient.invalidateQueries({ queryKey: ['rep-options'] }),
         queryClient.invalidateQueries({ queryKey: ['districts'] }),
         queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] }),
         queryClient.invalidateQueries({ queryKey: ['audit'] }),
@@ -255,6 +267,7 @@ export default function AdminRepDetailPage(): JSX.Element {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['rep', id] }),
         queryClient.invalidateQueries({ queryKey: ['reps'] }),
+        queryClient.invalidateQueries({ queryKey: ['rep-options'] }),
         queryClient.invalidateQueries({ queryKey: ['districts'] }),
         queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] }),
         queryClient.invalidateQueries({ queryKey: ['audit'] }),
@@ -591,7 +604,8 @@ export default function AdminRepDetailPage(): JSX.Element {
                     .join(' و');
                   const open = openPanel?.districtId === district.id;
                   const mode = open ? openPanel.mode : null;
-                  const otherReps = (repsList.data ?? []).filter(
+                  const repOptions = Array.isArray(repsList.data) ? repsList.data : [];
+                  const otherReps = repOptions.filter(
                     (option) => option.id !== rep.id && option.status === 'active'
                   );
                   return (
