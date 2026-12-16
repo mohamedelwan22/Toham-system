@@ -156,6 +156,7 @@ beforeAll(async () => {
 afterAll(async () => {
   if (prisma) {
     await prisma.opportunity.deleteMany({ where: { repId: { in: repIds } } });
+    await prisma.lead.deleteMany({ where: { repId: { in: repIds } } });
     await prisma.district.deleteMany({ where: { repId: { in: repIds } } });
     await prisma.auditLog.deleteMany({ where: { userId: { in: userIds } } });
     await prisma.rep.deleteMany({ where: { id: { in: repIds } } });
@@ -382,5 +383,24 @@ describe('حدود الوصول', () => {
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('لا يوجد مندوب مسند');
     expect(await countNamed(`فرصة أدمن ${RUN_ID}`)).toBe(0);
+  });
+});
+
+
+it('لا يغيّر الحالة إلى عميل محتمل من غير تسجيل الاسم والجوال بالتحويل', async () => {
+  const opportunity = await call('POST', '/api/opportunities', {
+    token: tokenA, body: visitPayload(`تحويل ${RUN_ID}`),
+  });
+  expect(opportunity.status).toBe(201);
+  const { id } = opportunity.body.data as { id: string };
+  const direct = await call('PATCH', `/api/opportunities/${id}/status`, { token: tokenA, body: { status: 'lead' } });
+  expect(direct.status).toBe(409);
+  expect(await prisma.opportunity.findUnique({ where: { id } })).toMatchObject({ status: 'opportunity', leadId: null });
+  const convert = await call('POST', `/api/opportunities/${id}/convert`, {
+    token: tokenA, body: { clientName: 'عميل التحويل', phone: '0551234567' },
+  });
+  expect(convert.status).toBe(201);
+  expect(await prisma.opportunity.findUnique({ where: { id }, include: { lead: true } })).toMatchObject({
+    status: 'lead', lead: { clientName: 'عميل التحويل', phone: '0551234567' },
   });
 });

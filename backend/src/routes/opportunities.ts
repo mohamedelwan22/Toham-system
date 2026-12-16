@@ -364,6 +364,14 @@ router.patch('/:id/status', async (req, res) => {
     return;
   }
 
+  if (parsed.data.status === 'lead' && !opportunity.leadId) {
+    res.status(409).json({
+      success: false,
+      error: 'حوّل الفرصة إلى عميل محتمل بإدخال اسم العميل وجواله.',
+    });
+    return;
+  }
+
   const updated = await prisma.opportunity.update({
     where: { id: opportunity.id },
     data: { status: parsed.data.status },

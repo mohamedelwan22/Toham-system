@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -198,9 +198,14 @@ export default function OpportunitiesPage() {
   const [errors, setErrors] = useState<OpportunityErrors>({});
   const [showForm, setShowForm] = useState(false);
   const [convertFor, setConvertFor] = useState<Row | null>(null);
+  const convertDialog = useRef<HTMLDialogElement>(null);
   const [client, setClient] = useState<ClientForm>({ clientName: '', phone: '' });
   const [clientErrors, setClientErrors] = useState<ClientErrors>({});
   const [rowError, setRowError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (convertFor) convertDialog.current?.showModal();
+  }, [convertFor]);
 
   const districts = useQuery({
     queryKey: ['districts'],
@@ -372,14 +377,21 @@ export default function OpportunitiesPage() {
 
   const openConvert = (row: Row) => {
     setShowForm(false);
+    convert.reset();
+    setClientErrors({});
     setConvertFor(row);
     setClient({ clientName: row.name, phone: '' });
     setRowError(null);
   };
 
   const handleStatusChange = (row: Row, next: string) => {
-    setRowError(null);
-    changeStatus.mutate({ id: row.id, status: next as OpportunityStatus });
+    if (next === row.status) return;
+    if (next === 'lead') {
+      openConvert(row);
+    } else if (next === 'opportunity') {
+      setRowError(null);
+      changeStatus.mutate({ id: row.id, status: next });
+    }
   };
 
   const handleDelete = (row: Row) => {
@@ -641,89 +653,95 @@ export default function OpportunitiesPage() {
       )}
 
       {convertFor && (
-        <form className="t-card t-reveal" onSubmit={handleConvert}>
-          <div className="t-card-head">
-            <h2 className="t-card-title">تحويل إلى عميل محتمل — {convertFor.name}</h2>
-          </div>
+        <dialog className="t-native-dialog" ref={convertDialog} aria-labelledby="convert-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            if (!convert.isPending) setConvertFor(null);
+          }}>
+          <form className="t-modal" onSubmit={handleConvert}>
+            <div className="t-modal-head">
+              <h2 className="t-modal-title" id="convert-title">تحويل إلى عميل محتمل — {convertFor.name}</h2>
+            </div>
 
-          <div className="t-card-body">
-            <div className="t-stack">
-              {generalConvertError && (
-                <div className="t-alert" role="alert">
-                  {generalConvertError}
-                </div>
-              )}
+            <div className="t-modal-body">
+              <div className="t-stack">
+                {generalConvertError && (
+                  <div className="t-alert" role="alert">
+                    {generalConvertError}
+                  </div>
+                )}
 
-              <div className="t-form-grid">
-                <div className="t-field">
-                  <label className="t-label" htmlFor="convert-client">
-                    اسم العميل
-                    <span className="t-required" aria-hidden="true">
-                      *
-                    </span>
-                  </label>
-                  <input
-                    id="convert-client"
-                    className={`t-input${clientNameError ? ' t-input-invalid' : ''}`}
-                    value={client.clientName}
-                    onChange={(e) => {
-                      setClient({ ...client, clientName: e.target.value });
-                      setClientErrors((prev) => ({ ...prev, clientName: undefined }));
-                    }}
-                    aria-invalid={Boolean(clientNameError)}
-                    aria-describedby={clientNameError ? 'convert-client-error' : undefined}
-                    required
-                  />
-                  {clientNameError && (
-                    <span className="t-field-error" id="convert-client-error">
-                      {clientNameError}
-                    </span>
-                  )}
-                </div>
+                <div className="t-form-grid">
+                  <div className="t-field">
+                    <label className="t-label" htmlFor="convert-client">
+                      اسم العميل
+                      <span className="t-required" aria-hidden="true">
+                        *
+                      </span>
+                    </label>
+                    <input
+                      id="convert-client"
+                      className={`t-input${clientNameError ? ' t-input-invalid' : ''}`}
+                      value={client.clientName}
+                      onChange={(e) => {
+                        setClient({ ...client, clientName: e.target.value });
+                        setClientErrors((prev) => ({ ...prev, clientName: undefined }));
+                      }}
+                      aria-invalid={Boolean(clientNameError)}
+                      aria-describedby={clientNameError ? 'convert-client-error' : undefined}
+                      required
+                    />
+                    {clientNameError && (
+                      <span className="t-field-error" id="convert-client-error">
+                        {clientNameError}
+                      </span>
+                    )}
+                  </div>
 
-                <div className="t-field">
-                  <label className="t-label" htmlFor="convert-phone">
-                    جوال العميل
-                    <span className="t-required" aria-hidden="true">
-                      *
-                    </span>
-                  </label>
-                  <input
-                    id="convert-phone"
-                    className={`t-input${phoneError ? ' t-input-invalid' : ''}`}
-                    type="tel"
-                    inputMode="tel"
-                    dir="ltr"
-                    minLength={9}
-                    value={client.phone}
-                    onChange={(e) => {
-                      setClient({ ...client, phone: e.target.value });
-                      setClientErrors((prev) => ({ ...prev, phone: undefined }));
-                    }}
-                    aria-invalid={Boolean(phoneError)}
-                    aria-describedby={phoneError ? 'convert-phone-error' : undefined}
-                    required
-                  />
-                  {phoneError && (
-                    <span className="t-field-error" id="convert-phone-error">
-                      {phoneError}
-                    </span>
-                  )}
+                  <div className="t-field">
+                    <label className="t-label" htmlFor="convert-phone">
+                      جوال العميل
+                      <span className="t-required" aria-hidden="true">
+                        *
+                      </span>
+                    </label>
+                    <input
+                      id="convert-phone"
+                      className={`t-input${phoneError ? ' t-input-invalid' : ''}`}
+                      type="tel"
+                      inputMode="tel"
+                      dir="ltr"
+                      minLength={9}
+                      value={client.phone}
+                      onChange={(e) => {
+                        setClient({ ...client, phone: e.target.value });
+                        setClientErrors((prev) => ({ ...prev, phone: undefined }));
+                      }}
+                      aria-invalid={Boolean(phoneError)}
+                      aria-describedby={phoneError ? 'convert-phone-error' : undefined}
+                      required
+                    />
+                    {phoneError && (
+                      <span className="t-field-error" id="convert-phone-error">
+                        {phoneError}
+                      </span>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
 
-          <div className="t-card-foot">
-            <button type="button" className="t-btn t-btn-ghost" onClick={() => setConvertFor(null)}>
-              <IconX />
-              إلغاء
-            </button>
-            <button type="submit" className="t-btn t-btn-primary" disabled={convert.isPending}>
-              {convert.isPending ? 'جارٍ التحويل…' : 'تحويل'}
-            </button>
-          </div>
-        </form>
+            <div className="t-modal-foot">
+              <button type="button" className="t-btn t-btn-ghost" disabled={convert.isPending} onClick={() => setConvertFor(null)}>
+                <IconX />
+                إلغاء
+              </button>
+              <button type="submit" className="t-btn t-btn-primary" disabled={convert.isPending}>
+                {convert.isPending ? 'جارٍ التحويل…' : 'تحويل'}
+              </button>
+            </div>
+          </form>
+        </dialog>
       )}
 
       <div className="t-card">
@@ -882,7 +900,7 @@ export default function OpportunitiesPage() {
                           <div className="t-row-actions">
                             {/* تغيير الحالة حركة مندوب؛ المدير بيشوف الحالة نص
                                 للقراءة بدل قائمة بتضرب 403. */}
-                            {user?.role === 'rep' ? (
+                            {user?.role === 'rep' && ['opportunity', 'lead'].includes(row.status) ? (
                               <select
                                 className="t-input"
                                 style={{ maxWidth: 150, minHeight: 36 }}
@@ -891,14 +909,14 @@ export default function OpportunitiesPage() {
                                 disabled={savingStatus || deleting}
                                 aria-label={`حالة فرصة ${row.name}`}
                               >
-                                {STATUS_OPTIONS.map((option) => (
+                                {STATUS_OPTIONS.filter((option) => option.value === 'opportunity' || option.value === 'lead').map((option) => (
                                   <option key={option.value} value={option.value}>
                                     {option.label}
                                   </option>
                                 ))}
                               </select>
                             ) : null}
-                            {user?.role === 'rep' && row.status === 'opportunity' && (
+                            {user?.role === 'rep' && (row.status === 'opportunity' || (row.status === 'lead' && !row.lead)) && (
                               <button
                                 type="button"
                                 className="t-btn t-btn-sm"

@@ -1062,6 +1062,20 @@ nav.t-hint a::after,
   overflow-y: auto;
 }
 
+.t-native-dialog {
+  width: min(560px, calc(100% - 2 * var(--space-4)));
+  max-width: none;
+  max-height: calc(100% - 2 * var(--space-4));
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.t-native-dialog::backdrop {
+  background: rgb(23 23 23 / 45%);
+}
+
 .t-modal {
   width: 100%;
   max-width: 560px;
