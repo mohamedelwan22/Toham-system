@@ -48,6 +48,7 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   rejectionCategory: 'تصنيف السبب',
   username: 'اسم المستخدم',
   passwordChanged: 'تم تغيير كلمة المرور',
+  generated: 'كلمة مرور مولّدة',
   city: 'المدينة',
   phone: 'الجوال',
   requiredAction: 'المطلوب',

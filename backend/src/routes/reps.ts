@@ -8,6 +8,7 @@ import { audit } from '../lib/audit';
 import { appToday, dayBound, dayTimeInstant, storedDay } from '../lib/day';
 import { auditActionLabel, auditDetailText } from '../lib/auditLabels';
 import { compareTimelineDesc } from '../lib/timeline';
+import { generatePassword } from '../lib/passwords';
 
 const router = Router();
 
@@ -16,6 +17,14 @@ const router = Router();
 router.use(requireAuth, requireAdmin);
 
 const USERNAME_REGEX = /^[a-z0-9._-]{3,32}$/i;
+
+/** نفس شرط اسم الدخول في الإنشاء، ويُستخدم في التعديل كمان. */
+const usernameSchema = z
+  .string()
+  .trim()
+  .min(3, 'اسم الدخول لازم ٣ أحرف على الأقل')
+  .max(32, 'اسم الدخول أطول من المسموح')
+  .regex(USERNAME_REGEX, 'اسم الدخول بحروف إنجليزية أو أرقام أو . _ - فقط');
 
 const createSchema = z.object({
   name: z.string().trim().min(1, 'اسم المندوب مطلوب'),
@@ -340,6 +349,117 @@ router.post('/:id/password', async (req, res) => {
   });
 
   res.json({ success: true, data: { id: rep.id } });
+});
+
+/**
+ * PATCH /api/reps/:id/username — الأدمن يغيّر اسم دخول مندوب.
+ *
+ * المندوب بيدخل باسم الدخول ده، فلو نسيه أو اتكتب غلط وقت الإنشاء، الإدارة
+ * بتصلّحه من غير ما تلمس كلمة المرور. الاسم بيتخزّن بحروف صغيرة زي مسار
+ * الإنشاء بالظبط، والتكرار بيترفض بـ409 قبل ما الداتابيز ترفضه.
+ */
+router.patch('/:id/username', async (req, res) => {
+  const parsed = z.object({ username: usernameSchema }).safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      error: parsed.error.issues[0]?.message ?? 'اسم الدخول غير صالح',
+      field: 'username',
+    });
+    return;
+  }
+
+  const rep = await prisma.rep.findUnique({
+    where: { id: req.params.id },
+    include: { user: { select: { id: true, username: true } } },
+  });
+  if (!rep) {
+    res.status(404).json({ success: false, error: 'المندوب غير موجود' });
+    return;
+  }
+
+  const username = parsed.data.username.toLowerCase();
+  if (username === rep.user.username) {
+    res.json({ success: true, data: { id: rep.id, username } });
+    return;
+  }
+
+  const taken = await prisma.user.findUnique({ where: { username }, select: { id: true } });
+  if (taken) {
+    res.status(409).json({ success: false, error: 'اسم الدخول مستخدم بالفعل', field: 'username' });
+    return;
+  }
+
+  try {
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: rep.userId }, data: { username } });
+      await audit({
+        tx,
+        userId: req.auth!.userId,
+        action: 'update',
+        entity: 'user',
+        entityId: rep.userId,
+        oldValue: { username: rep.user.username },
+        newValue: { username },
+      });
+    });
+  } catch (error) {
+    const code = (error as { code?: string }).code;
+    if (code === 'P2002') {
+      res.status(409).json({ success: false, error: 'اسم الدخول مستخدم بالفعل', field: 'username' });
+      return;
+    }
+    throw error;
+  }
+
+  res.json({ success: true, data: { id: rep.id, username } });
+});
+
+/**
+ * POST /api/reps/:id/password/generate — الأدمن يولّد كلمة مرور جديدة لمندوب.
+ *
+ * الباسورد بيتولّد على السيرفر بمولّد آمن (مش في الواجهة)، وبيتحفظ hash
+ * بـbcrypt زي أي باسورد تاني، وبيترجع مرة واحدة في نفس الاستجابة عشان الأدمن
+ * يبعته للمندوب. مش بيتكتب في أي log، ومش داخل في سطر سجل الحركة، ومفيش أي
+ * مسار GET بيرجّعه تاني.
+ */
+router.post('/:id/password/generate', async (req, res) => {
+  const rep = await prisma.rep.findUnique({
+    where: { id: req.params.id },
+    include: { user: { select: { id: true, username: true } } },
+  });
+  if (!rep) {
+    res.status(404).json({ success: false, error: 'المندوب غير موجود' });
+    return;
+  }
+
+  const password = generatePassword();
+  const passwordHash = await bcrypt.hash(password, 10);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({ where: { id: rep.userId }, data: { passwordHash } });
+    await audit({
+      tx,
+      userId: req.auth!.userId,
+      action: 'reset_password',
+      entity: 'user',
+      entityId: rep.userId,
+      // اسم الدخول بس: الباسورد نفسه ما يدخلش السجل.
+      newValue: { username: rep.user.username, generated: true },
+    });
+  });
+
+  // الاستجابة فيها باسورد، فما تتخزّنش في أي كاش وسيط.
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    success: true,
+    data: {
+      id: rep.id,
+      name: rep.name,
+      username: rep.user.username,
+      password,
+    },
+  });
 });
 
 /** الأشهر بالعربية كما تُقرأ في الشاشة، لا كأرقام. */

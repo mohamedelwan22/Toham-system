@@ -946,6 +946,21 @@ nav.t-hint a::after,
   line-height: 1.4;
 }
 
+/* كلمة المرور المولّدة بتتقرا حرف حرف، فخط ثابت ومسافات واضحة. */
+.t-cred-code {
+  display: inline-block;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  font-size: var(--text-15);
+  font-weight: var(--weight-regular);
+  letter-spacing: 0.06em;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  word-break: break-all;
+  unicode-bidi: isolate;
+}
+
 /* Numbers keep their own direction and never mirror inside Arabic text. */
 .t-num {
   unicode-bidi: isolate;
