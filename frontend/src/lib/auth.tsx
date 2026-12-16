@@ -62,6 +62,12 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
       return undefined;
     }
     let alive = true;
+    // الطلب اللي ما بيرجعش (سيرفر بيعيد التشغيل مثلًا) كان بيسيب الشاشة بيضاء
+    // للأبد. بعد مهلة قصيرة بنرسم بالجلسة المحفوظة، والخادم لسه هو الحكم على
+    // كل طلب بعده.
+    const settle = setTimeout(() => {
+      if (alive) setSessionChecked(true);
+    }, 4000);
     api
       .get('/auth/me')
       .then((res) => {
@@ -75,10 +81,12 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
         // أي فشل تاني (شبكة مثلًا) بيسيب الجلسة المحفوظة زي ما هي.
       })
       .finally(() => {
+        clearTimeout(settle);
         if (alive) setSessionChecked(true);
       });
     return () => {
       alive = false;
+      clearTimeout(settle);
     };
   }, []);
 

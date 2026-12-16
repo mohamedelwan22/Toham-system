@@ -292,7 +292,12 @@ export default function AdminRepDetailPage(): JSX.Element {
     );
   }
 
-  const { rep, totals, target, period, districts, notes, timeline } = detail.data;
+  const { rep, totals, target, period } = detail.data;
+  // أي قايمة جاية من الخادم بتتقرأ كمصفوفة دايمًا: حقل null واحد كان بيوقع
+  // الصفحة كلها وتطلع بيضاء من غير أي رسالة.
+  const districts = detail.data.districts ?? [];
+  const notes = detail.data.notes ?? [];
+  const timeline = detail.data.timeline ?? [];
   const rows = filter === 'all' ? timeline : timeline.filter((row) => row.type === filter);
   const targetValue = target.amount ?? 0;
   const progress = target.achievement === null ? 0 : Math.max(0, Math.min(target.achievement, 100));
@@ -530,6 +535,11 @@ export default function AdminRepDetailPage(): JSX.Element {
               </div>
               <div className="t-actions">
                 <button type="submit" className="t-btn t-btn-primary"
+                  title={
+                    !districtForm.name.trim() || !districtForm.city.trim()
+                      ? 'اكتب اسم الحي والمدينة الأول'
+                      : undefined
+                  }
                   disabled={updateDistrict.isPending || !districtForm.name.trim() || !districtForm.city.trim()}>
                   {updateDistrict.isPending ? 'جارٍ الحفظ…' : 'حفظ الحي'}
                 </button>
