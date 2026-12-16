@@ -204,6 +204,7 @@ router.post('/', async (req, res) => {
 
   const lead = await prisma.lead.findUnique({
     where: { id: parsed.data.leadId },
+    include: { opportunity: { select: { status: true } } },
   });
   if (!lead) {
     res.status(404).json({ success: false, error: 'العميل غير موجود' });
@@ -211,6 +212,11 @@ router.post('/', async (req, res) => {
   }
   if (auth.role !== 'admin' && lead.repId !== auth.repId) {
     res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+
+  if (lead.opportunity?.status === 'opportunity') {
+    res.status(409).json({ success: false, error: 'حوّل الفرصة إلى عميل محتمل قبل إنشاء عرض جديد.' });
     return;
   }
 
@@ -793,10 +799,12 @@ router.post('/:id/reject', async (req, res) => {
         throw new Error('OFFER_ALREADY_DECIDED');
       }
 
-      // الرفض بيرجّع الفرصة لقائمة «الفرص» (مفتوحة) بدل ما يخزّنها مرفوضة،
-      // عشان المندوب يشوفها ويعيد المحاولة أو يمسحها لو مش محتاجها.
+      // لو فيه عرض آخر بالفعل مُرسل أو معتمد، سيبه هو اللي يحدد حالة الفرصة.
       await tx.opportunity.updateMany({
-        where: { leadId: offer.leadId },
+        where: {
+          leadId: offer.leadId,
+          lead: { offers: { none: { status: { notIn: ['draft', 'rejected'] } } } },
+        },
         data: { status: 'opportunity', hidden: false },
       });
       await tx.note.create({

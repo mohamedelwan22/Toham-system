@@ -319,6 +319,40 @@ describe('قرار العرض يحسم حالة الفرصة', () => {
     });
   });
 
+  it('يعيد تحويل الفرصة بعد الرفض ويتيح إرسال عرض جديد من دون مسح العرض السابق', async () => {
+    const { leadId, offerId, opportunityId } = await opportunityWithDraftOffer(`إعادة العرض ${RUN_ID}`);
+    expect((await sendOffer(offerId)).status).toBe(200);
+    expect((await rejectOffer(offerId)).status).toBe(200);
+    expect((await listOpportunities()).find(({ id }) => id === opportunityId)?.status).toBe('opportunity');
+
+    const secondOfferBody = { leadId, amount: 4200, offerDate: registrationDay() };
+    expect((await call('POST', '/api/offers', { token, body: secondOfferBody })).status).toBe(409);
+    const reopened = await call('POST', `/api/opportunities/${opportunityId}/convert`, {
+      token, body: { clientName: 'عميل إعادة العرض', phone: '0551234567' },
+    });
+    expect(reopened.status).toBe(200);
+    expect(reopened.body.data).toMatchObject({ id: leadId, phone: '0551234567' });
+    expect((await listOpportunities()).find(({ id }) => id === opportunityId)?.status).toBe('lead');
+
+    const second = await call('POST', '/api/offers', { token, body: secondOfferBody });
+    expect(second.status).toBe(201);
+    const secondId = (second.body.data as { id: string }).id;
+    expect(secondId).not.toBe(offerId);
+    expect((await sendOffer(secondId)).status).toBe(200);
+    expect((await listOpportunities('?status=offer_sent')).find(({ id }) => id === opportunityId)).toBeDefined();
+    const previous = await call('GET', `/api/offers/${offerId}`, { token });
+    expect(previous.body.data).toMatchObject({ status: 'rejected', rejectionReason: 'الميزانية أقل من قيمة العرض' });
+  });
+
+  it('رفض عرض لا يعيد فتح فرصة لها عرض آخر معتمد', async () => {
+    const { leadId, offerId, opportunityId } = await opportunityWithDraftOffer(`عرض آخر معتمد ${RUN_ID}`);
+    const another = await call('POST', '/api/offers', { token, body: { leadId, amount: 3500, offerDate: registrationDay() } });
+    expect(another.status).toBe(201);
+    expect((await approveOffer((another.body.data as { id: string }).id)).status).toBe(200);
+    expect((await rejectOffer(offerId)).status).toBe(200);
+    expect(await prisma.opportunity.findUnique({ where: { id: opportunityId } })).toMatchObject({ status: 'approved' });
+  });
+
   it('الإرسال مرفوض بعد القرار، وحالة الفرصة لا تتغير', async () => {
     const { opportunityId, offerId } = await opportunityWithDraftOffer(`قرار مسبق ${RUN_ID}`);
     expect((await approveOffer(offerId)).status).toBe(200);

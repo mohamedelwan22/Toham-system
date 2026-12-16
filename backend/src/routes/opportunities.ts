@@ -229,7 +229,7 @@ router.get('/:id', async (req, res) => {
 });
 
 const convertSchema = z.object({
-  clientName: z.string().min(1, 'اسم العميل مطلوب'),
+  clientName: z.string().trim().min(1, 'اسم العميل مطلوب'),
   phone: z.string().min(1, 'جوال العميل مطلوب'),
 });
 
@@ -260,38 +260,45 @@ router.post('/:id/convert', saudiPhone, async (req, res) => {
     res.status(403).json({ success: false, error: 'forbidden' });
     return;
   }
-  if (opportunity.leadId) {
-    res.status(409).json({ success: false, error: 'تم تحويل هذه الفرصة مسبقًا' });
-    return;
-  }
-
   const result = await prisma.$transaction(async (tx) => {
-    const lead = await tx.lead.create({
-      data: {
-        clientName: parsed.data.clientName,
-        phone: parsed.data.phone,
-        repId: opportunity.repId,
-        districtId: opportunity.districtId,
+    // احتفظ بالعميل نفسه عند إعادة فتح الفرصة. فصل العميل قد يقطع رابط
+    // العروض القديمة بالفرصة. شرط الحالة يمنع تحويل فرصة انتهت أو تكرار التحويل.
+    const moved = await tx.opportunity.updateMany({
+      where: {
+        id: opportunity.id,
+        leadId: opportunity.leadId,
+        status: opportunity.leadId ? 'opportunity' : { in: ['opportunity', 'lead'] },
       },
+      data: { status: 'lead' },
     });
+    if (!moved.count) return null;
 
-    await tx.opportunity.update({
-      where: { id: opportunity.id },
-      data: { leadId: lead.id, status: 'lead' },
+    const client = { clientName: parsed.data.clientName, phone: parsed.data.phone };
+    const lead = opportunity.leadId
+      ? await tx.lead.update({ where: { id: opportunity.leadId }, data: client })
+      : await tx.lead.create({
+          data: { ...client, repId: opportunity.repId, districtId: opportunity.districtId },
+        });
+    if (!opportunity.leadId) {
+      await tx.opportunity.update({ where: { id: opportunity.id }, data: { leadId: lead.id } });
+    }
+    await audit({
+      tx,
+      userId: auth.userId,
+      action: 'convert',
+      entity: 'opportunity',
+      entityId: opportunity.id,
+      oldValue: { status: opportunity.status },
+      newValue: { leadId: lead.id, clientName: lead.clientName, status: 'lead' },
     });
-
     return lead;
   });
 
-  await audit({
-    userId: auth.userId,
-    action: 'convert',
-    entity: 'opportunity',
-    entityId: opportunity.id,
-    newValue: { leadId: result.id, clientName: result.clientName },
-  });
-
-  res.status(201).json({ success: true, data: result });
+  if (!result) {
+    res.status(409).json({ success: false, error: 'لا يمكن تحويل هذه الفرصة في حالتها الحالية.' });
+    return;
+  }
+  res.status(opportunity.leadId ? 200 : 201).json({ success: true, data: result });
 });
 
 router.patch('/:id/hide', async (req, res) => {
@@ -364,7 +371,7 @@ router.patch('/:id/status', async (req, res) => {
     return;
   }
 
-  if (parsed.data.status === 'lead' && !opportunity.leadId) {
+  if (parsed.data.status === 'lead' && opportunity.status !== 'lead') {
     res.status(409).json({
       success: false,
       error: 'حوّل الفرصة إلى عميل محتمل بإدخال اسم العميل وجواله.',

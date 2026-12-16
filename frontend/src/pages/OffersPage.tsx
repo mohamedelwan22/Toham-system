@@ -156,7 +156,7 @@ function lastActionOf(offer: OfferRow): Date | null {
 // عنده أكتر من ١٠٠ فرصة لسه بيلاقي عميله القديم.
 async function fetchOpportunities(search: string): Promise<OpportunityRow[]> {
   const res = await api.get('/opportunities', {
-    params: { status: 'all', page: 1, ...(search.trim() ? { q: search.trim() } : {}) },
+    params: { status: 'lead', page: 1, ...(search.trim() ? { q: search.trim() } : {}) },
   });
   return (res.data.data as OpportunityPage).rows;
 }
@@ -369,7 +369,7 @@ export default function OffersPage() {
   // and the opportunity never have to be retyped.
   useEffect(() => {
     const preselectedLead = preselected.data?.lead;
-    if (!preselectedLead) return;
+    if (!preselectedLead || preselected.data?.status !== 'lead') return;
     setValues((current) => (current.leadId ? current : { ...current, leadId: preselectedLead.id }));
   }, [preselected.data]);
 
@@ -387,7 +387,7 @@ export default function OffersPage() {
       });
     }
     const pre = preselected.data?.lead;
-    if (pre && !seen.has(pre.id)) {
+    if (pre && preselected.data?.status === 'lead' && !seen.has(pre.id)) {
       options.unshift({
         id: pre.id,
         label: `${pre.clientName} — ${preselected.data?.name ?? ''}`,
@@ -584,7 +584,7 @@ export default function OffersPage() {
 
           <div className="t-card-body">
             <div className="t-stack">
-              {opportunityId && preselected.data && !preselected.data.lead && (
+              {opportunityId && preselected.data && (preselected.data.status !== 'lead' || !preselected.data.lead) && (
                 <div className="t-alert" role="alert">
                   هذه الفرصة لم تُحوَّل بعد إلى عميل محتمل. حوّلها أولًا من شاشة الفرص ثم أنشئ عرضها.
                 </div>

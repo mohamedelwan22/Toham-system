@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { api, errorMessage, type OpportunityStatus } from '../lib/api';
+import { api, errorMessage, type OpportunityStatus, type OfferStatus } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import StatusBadge from '../components/StatusBadge';
 import FilterBar, { type ActiveFilter } from '../components/FilterBar';
@@ -246,10 +246,16 @@ export default function OpportunitiesPage() {
   const offers = useQuery({
     queryKey: ['offers'],
     queryFn: async () =>
-      (await api.get('/offers')).data.data as Array<{ id: string; leadId: string }>,
+      (await api.get('/offers')).data.data as Array<{ id: string; leadId: string; status: OfferStatus }>,
   });
 
-  const offerByLead = new Map((offers.data ?? []).map((offer) => [offer.leadId, offer]));
+  // الرد مرتب بالأحدث؛ المرفوض يبقى في قائمته وما يقفلش إنشاء عرض جديد.
+  const offerByLead = new Map<string, { id: string }>();
+  for (const offer of offers.data ?? []) {
+    if (offer.status !== 'rejected' && !offerByLead.has(offer.leadId)) {
+      offerByLead.set(offer.leadId, offer);
+    }
+  }
 
   const create = useMutation({
     mutationFn: async (values: OpportunityForm) => api.post('/opportunities', values),
@@ -380,7 +386,7 @@ export default function OpportunitiesPage() {
     convert.reset();
     setClientErrors({});
     setConvertFor(row);
-    setClient({ clientName: row.name, phone: '' });
+    setClient({ clientName: row.lead?.clientName ?? row.name, phone: row.lead?.phone ?? '' });
     setRowError(null);
   };
 
@@ -874,10 +880,10 @@ export default function OpportunitiesPage() {
                           <div>
                             {row.name}
                             {row.hidden && <span className="t-badge t-badge-late">مخفية</span>}
-                            {row.lead && row.lead.clientName !== row.name && (
+                            {row.status !== 'opportunity' && row.lead && row.lead.clientName !== row.name && (
                               <div className="t-hint">{row.lead.clientName}</div>
                             )}
-                            {row.lead?.phone && (
+                            {row.status !== 'opportunity' && row.lead?.phone && (
                               <div className="t-hint" dir="ltr">
                                 {row.lead.phone}
                               </div>
@@ -927,7 +933,7 @@ export default function OpportunitiesPage() {
                                 تحويل
                               </button>
                             )}
-                            {row.lead && OFFER_STATUSES.includes(row.status) && (
+                            {row.lead && (linkedOffer ? OFFER_STATUSES.includes(row.status) : row.status === 'lead') && (
                               <Link
                                 className="t-btn t-btn-sm"
                                 to={
@@ -941,7 +947,7 @@ export default function OpportunitiesPage() {
                                     : `إنشاء عرض لفرصة ${row.name}`
                                 }
                               >
-                                العرض
+                                {linkedOffer ? 'العرض' : 'عرض جديد'}
                               </Link>
                             )}
                             {user?.role === 'rep' && (
