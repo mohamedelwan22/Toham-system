@@ -1,6 +1,27 @@
 node_modules
 dist
-.env
-.env.test
+coverage
 *.log
 *.tsbuildinfo
+
+# ملفات البيئة: القيم الحقيقية على السيرفر وعلى جهاز المستخدم بس.
+# اللي بينزل الريبو هو الأمثلة بس.
+.env
+.env.*
+!.env.example
+!.env.test.example
+
+# مفاتيح وشهادات ومخازن بيانات اعتماد
+*.pem
+*.key
+*.p12
+*.pfx
+*.keystore
+*.jks
+id_rsa*
+id_ed25519*
+.netrc
+.git-credentials
+
+.DS_Store
+Thumbs.db
