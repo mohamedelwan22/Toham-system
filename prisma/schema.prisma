@@ -116,6 +116,9 @@ model District {
   repId            String
   status           DistrictStatus @default(targeted)
   createdAt        DateTime       @default(now())
+  /// إزالة الحي من قائمة أحياء المندوب: الصف بيفضل موجود عشان الفرص
+  /// والعملاء اللي اتسجلوا فيه ما يتيموش، بس بيختفي من كل القوايم والشاشات.
+  removedAt        DateTime?
 
   rep           Rep              @relation(fields: [repId], references: [id])
   opportunities Opportunity[]

@@ -85,6 +85,7 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   scheduledFor: 'موعد الإرسال',
   role: 'الدور',
   district: 'الحي',
+  repName: 'المندوب',
   targetAmount: 'المستهدف',
   visits: 'الزيارات',
   offers: 'العروض',
@@ -187,7 +188,10 @@ router.get('/', async (_req, res) => {
     orderBy: { createdAt: 'asc' },
     include: {
       user: { select: { username: true, status: true } },
-      _count: { select: { districts: true, opportunities: true } },
+      // الأحياء المشالة من المندوب ما بتتحسبش في عدّاد أحيائه.
+      _count: {
+        select: { districts: { where: { removedAt: null } }, opportunities: true },
+      },
     },
   });
 
@@ -526,9 +530,19 @@ router.get('/:id', async (req, res) => {
 
   const [districts, opportunities, offers, notes, targets] = await Promise.all([
     prisma.district.findMany({
-      where: { repId: rep.id },
+      where: { repId: rep.id, removedAt: null },
       orderBy: { name: 'asc' },
-      include: { _count: { select: { opportunities: true } } },
+      // الفرص والعملاء المحتملون معًا، ومحسوبين على المندوب صاحب الصفحة بس:
+      // الحي اللي اتنقل من مندوب تاني بيبدأ عنده بصفر، وشغل المندوب القديم
+      // ما بيتحسبش عليه ولا بيتنسب له.
+      include: {
+        _count: {
+          select: {
+            opportunities: { where: { repId: rep.id } },
+            leads: { where: { repId: rep.id } },
+          },
+        },
+      },
     }),
     prisma.opportunity.findMany({
       where: { repId: rep.id },
@@ -691,7 +705,9 @@ router.get('/:id', async (req, res) => {
         ? 'إضافة حي'
         : log.entity === 'district' && log.action === 'delete'
           ? 'إزالة حي'
-          : (AUDIT_ACTION_LABELS[log.action] ?? log.action),
+          : log.entity === 'district' && log.action === 'reassign_rep'
+            ? 'نقل حي لمندوب آخر'
+            : (AUDIT_ACTION_LABELS[log.action] ?? log.action),
       detail: auditDetailText(log.oldValue, log.newValue),
       amount: null,
       status: null,
@@ -738,6 +754,7 @@ router.get('/:id', async (req, res) => {
         city: district.city,
         status: district.status,
         opportunities: district._count.opportunities,
+        leads: district._count.leads,
       })),
       notes: notes.map((note) => ({
         id: note.id,

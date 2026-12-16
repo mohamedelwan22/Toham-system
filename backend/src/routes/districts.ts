@@ -35,7 +35,12 @@ async function saveVisitReminder(
 
 router.get('/', async (req, res) => {
   const auth = req.auth!;
-  const where = auth.role === 'admin' ? {} : { repId: auth.repId ?? '__none__' };
+  // الحي المشال من قائمة المندوب مابيظهرش في أي قائمة، وصفّه بيفضل في الداتابيز
+  // عشان الفرص والعملاء اللي اتسجلوا فيه ما يتيموش.
+  const where = {
+    removedAt: null,
+    ...(auth.role === 'admin' ? {} : { repId: auth.repId ?? '__none__' }),
+  };
 
   const districts = await prisma.district.findMany({
     where,
@@ -180,7 +185,7 @@ router.patch('/:id/plan', async (req, res) => {
   const district = await prisma.district.findUnique({
     where: { id: req.params.id },
   });
-  if (!district) {
+  if (!district || district.removedAt) {
     res.status(404).json({ success: false, error: 'الحي غير موجود' });
     return;
   }
@@ -237,7 +242,7 @@ router.patch('/:id', async (req, res) => {
   const district = await prisma.district.findUnique({
     where: { id: req.params.id },
   });
-  if (!district) {
+  if (!district || district.removedAt) {
     res.status(404).json({ success: false, error: 'الحي غير موجود' });
     return;
   }
@@ -286,7 +291,7 @@ router.patch('/:id', async (req, res) => {
 router.patch('/:id/reminder/done', async (req, res) => {
   const auth = req.auth!;
   const district = await prisma.district.findUnique({ where: { id: req.params.id } });
-  if (!district) {
+  if (!district || district.removedAt) {
     res.status(404).json({ success: false, error: 'الحي غير موجود' });
     return;
   }
@@ -318,13 +323,19 @@ router.patch('/:id/reminder/done', async (req, res) => {
   res.json({ success: true, data: updated });
 });
 
+/**
+ * DELETE /api/districts/:id — إزالة الحي من أحياء المندوب.
+ *
+ * الإزالة بتشيل الإسناد بس: الحي بيختفي من كل قوايم الأحياء ومن شاشة التخطيط،
+ * لكن صفّه بيفضل مخزَّن، وكل فرصة وكل عميل سجّلهم المندوب جوّاه بيفضلوا زي ما
+ * هما وبنفس نسبهم له. مفيش صف شغل بيتحذف هنا، والتاريخ ما بيتعدّلش.
+ */
 router.delete('/:id', async (req, res) => {
   const auth = req.auth!;
   const district = await prisma.district.findUnique({
     where: { id: req.params.id },
-    include: { _count: { select: { opportunities: true, leads: true } } },
   });
-  if (!district) {
+  if (!district || district.removedAt) {
     res.status(404).json({ success: false, error: 'الحي غير موجود' });
     return;
   }
@@ -332,16 +343,11 @@ router.delete('/:id', async (req, res) => {
     res.status(403).json({ success: false, error: 'forbidden' });
     return;
   }
-  if (district._count.opportunities > 0 || district._count.leads > 0) {
-    res.status(409).json({
-      success: false,
-      error: 'لا يمكن حذف الحي لوجود فرص أو عملاء مرتبطين به',
-    });
-    return;
-  }
 
   await prisma.$transaction(async (tx) => {
-    await tx.district.delete({ where: { id: district.id } });
+    await tx.district.update({ where: { id: district.id }, data: { removedAt: new Date() } });
+    // تذكير الزيارة ملوش لازمة بعد الإزالة: الحي نفسه مش في خطة المندوب.
+    await tx.districtReminder.deleteMany({ where: { districtId: district.id } });
     await audit({
       tx,
       userId: auth.userId,
@@ -353,6 +359,67 @@ router.delete('/:id', async (req, res) => {
   });
 
   res.json({ success: true, data: { id: district.id } });
+});
+
+const reassignSchema = z.object({ repId: z.string().uuid() });
+
+/**
+ * PATCH /api/districts/:id/rep — المدير ينقل حيًا من مندوب لمندوب.
+ *
+ * النقل بيتغيّر على صف الحي بس. الفرص اللي اتسجلت قبل كده على المندوب القديم
+ * بتفضل باسمه (Opportunity.repId ما بتتلمسش)، فمستهدف وأرقام الشهر القديم ما
+ * بتتغيّر. الفرص الجديدة بس هي اللي بتتسجل على المندوب الجديد. ومفيش حذف هنا:
+ * عميل محتمل أو فرصة أو تذكير بيفضلوا زي ما هما، مربوطين بنفس الحي.
+ */
+router.patch('/:id/rep', async (req, res) => {
+  const auth = req.auth!;
+  if (auth.role !== 'admin') {
+    res.status(403).json({ success: false, error: 'forbidden' });
+    return;
+  }
+  const parsed = reassignSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, error: 'بيانات غير صحيحة' });
+    return;
+  }
+
+  const district = await prisma.district.findUnique({
+    where: { id: req.params.id },
+    include: { rep: { select: { id: true, name: true } } },
+  });
+  if (!district || district.removedAt) {
+    res.status(404).json({ success: false, error: 'الحي غير موجود' });
+    return;
+  }
+
+  const target = await prisma.rep.findUnique({
+    where: { id: parsed.data.repId },
+    select: { id: true, name: true },
+  });
+  if (!target) {
+    res.status(404).json({ success: false, error: 'المندوب غير موجود' });
+    return;
+  }
+  if (target.id === district.repId) {
+    res.json({ success: true, data: { id: district.id, repId: target.id, repName: target.name } });
+    return;
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.district.update({ where: { id: district.id }, data: { repId: target.id } });
+    // repId في القيمتين عشان الحركة تظهر في سجل المندوب القديم والجديد الاتنين.
+    await audit({
+      tx,
+      userId: auth.userId,
+      action: 'reassign_rep',
+      entity: 'district',
+      entityId: district.id,
+      oldValue: { name: district.name, repId: district.repId, repName: district.rep.name },
+      newValue: { name: district.name, repId: target.id, repName: target.name },
+    });
+  });
+
+  res.json({ success: true, data: { id: district.id, repId: target.id, repName: target.name } });
 });
 
 export default router;

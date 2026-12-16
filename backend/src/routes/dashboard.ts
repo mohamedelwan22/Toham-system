@@ -153,7 +153,10 @@ router.get('/', async (req, res) => {
   const noteScope: Prisma.NoteWhereInput = scopedRepId
     ? { creator: { rep: { id: scopedRepId } } }
     : {};
-  const districtScope: Prisma.DistrictWhereInput = scopedRepId ? { repId: scopedRepId } : {};
+  const districtScope: Prisma.DistrictWhereInput = {
+    removedAt: null,
+    ...(scopedRepId ? { repId: scopedRepId } : {}),
+  };
 
   // Due/late come from the calendar day of reminderDate, never from a
   // timestamp comparison: a note dated today is due today, not overdue.

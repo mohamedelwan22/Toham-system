@@ -605,4 +605,163 @@ describe('إدارة أحياء المندوب', () => {
     });
     expect((afterRemove.body.data as { districts: { id: string }[] }).districts.map(({ id }) => id)).not.toContain(district.id);
   });
+
+  it('إزالة حي عليه فرص وعملاء: الإسناد بيتشال والشغل بيفضل باسم المندوب', async () => {
+    const repId = repIds[0];
+    const path = `/api/reps/${repId}`;
+    const name = `حي عليه عميل ${RUN_ID}`;
+    const add = await call('POST', '/api/districts', {
+      token: adminToken,
+      body: { name, city: 'الرياض', repId },
+    });
+    expect(add.status).toBe(201);
+    const district = add.body.data as { id: string };
+
+    // عميل محتمل من غير فرصة: الحالة اللي كانت الواجهة تفتكرها قابلة للحذف
+    // (بتعدّ الفرص بس) والسيرفر يرفضها.
+    const lead = await prisma.lead.create({
+      data: { clientName: `عميل ${RUN_ID}`, phone: '0500000009', repId, districtId: district.id },
+    });
+
+    const detail = await call('GET', path, { token: adminToken });
+    expect(detail.status).toBe(200);
+    expect(detail.body.data).toMatchObject({
+      districts: expect.arrayContaining([
+        expect.objectContaining({ id: district.id, opportunities: 0, leads: 1 }),
+      ]),
+    });
+
+    // فرصة كمان على نفس الحي، عشان الإزالة تتجرّب على حي عليه شغل حقيقي.
+    const opportunity = await call('POST', '/api/opportunities', {
+      token: repToken,
+      body: {
+        name: `فرصة الحي المشال ${RUN_ID}`,
+        districtId: district.id,
+        visitDate: visit.registrationDate(),
+        result: 'العميل طلب عرضًا',
+      },
+    });
+    expect(opportunity.status).toBe(201);
+    const opportunityId = (opportunity.body.data as { id: string }).id;
+    const totalsBefore = (detail.body.data as { totals: { opportunities: number } }).totals.opportunities;
+
+    const removed = await call('DELETE', `/api/districts/${district.id}`, { token: adminToken });
+    expect(removed.status).toBe(200);
+
+    const after = await call('GET', path, { token: adminToken });
+    expect(after.status).toBe(200);
+    // الحي اختفى من القايمة، وكل الشغل اللي عليه فضل مكانه وبنفس نسبه للمندوب.
+    expect((after.body.data as { districts: { id: string }[] }).districts.map((d) => d.id)).not.toContain(
+      district.id
+    );
+    expect((after.body.data as { totals: { opportunities: number } }).totals.opportunities).toBe(
+      totalsBefore + 1
+    );
+    expect(after.body.data).toMatchObject({
+      timeline: expect.arrayContaining([
+        expect.objectContaining({ title: 'إزالة حي', refId: district.id }),
+        // الفرصة نفسها لسه ظاهرة في سجل المندوب بعد إزالة الحي.
+        expect.objectContaining({ refId: opportunityId }),
+      ]),
+    });
+
+    const storedOpportunity = await prisma.opportunity.findUnique({
+      where: { id: opportunityId },
+      select: { repId: true, districtId: true },
+    });
+    expect(storedOpportunity).toEqual({ repId, districtId: district.id });
+    expect(await prisma.lead.count({ where: { id: lead.id } })).toBe(1);
+
+    // ومفيش فرصة جديدة تتحسب على حي مشال.
+    const onRemoved = await call('POST', '/api/opportunities', {
+      token: repToken,
+      body: {
+        name: `فرصة على حي مشال ${RUN_ID}`,
+        districtId: district.id,
+        visitDate: visit.registrationDate(),
+        result: 'العميل طلب عرضًا',
+      },
+    });
+    expect(onRemoved.status).toBe(400);
+
+    // القايمة العامة للأحياء ما بترجعش الحي المشال.
+    const list = await call('GET', '/api/districts', { token: adminToken });
+    expect((list.body.data as { id: string }[]).map((d) => d.id)).not.toContain(district.id);
+
+    // تنظيف
+    await prisma.opportunity.deleteMany({ where: { id: opportunityId } });
+    await prisma.lead.delete({ where: { id: lead.id } });
+    await prisma.district.delete({ where: { id: district.id } });
+  });
+});
+
+describe('نقل حي لمندوب آخر', () => {
+  it('الحي بيتنقل للمندوب الجديد والفرص القديمة بتفضل على القديم', async () => {
+    const fromRepId = repIds[0];
+    const body = newRepBody('mv');
+    const created = await call('POST', '/api/reps', { token: adminToken, body });
+    expect(created.status).toBe(201);
+    const toRep = created.body.data as CreatedRep;
+    userIds.push(toRep.userId);
+    repIds.push(toRep.id);
+
+    const districtName = `حي النقل ${RUN_ID}`;
+    const add = await call('POST', '/api/districts', {
+      token: adminToken,
+      body: { name: districtName, city: 'الرياض', repId: fromRepId },
+    });
+    expect(add.status).toBe(201);
+    const districtId = (add.body.data as { id: string }).id;
+
+    const opportunity = await call('POST', '/api/opportunities', {
+      token: repToken,
+      body: {
+        name: `فرصة النقل ${RUN_ID}`,
+        districtId,
+        visitDate: visit.registrationDate(),
+        result: 'العميل طلب عرضًا',
+      },
+    });
+    expect(opportunity.status).toBe(201);
+    const opportunityId = (opportunity.body.data as { id: string }).id;
+
+    const forbidden = await call('PATCH', `/api/districts/${districtId}/rep`, {
+      token: repToken,
+      body: { repId: toRep.id },
+    });
+    expect(forbidden.status).toBe(403);
+
+    const move = await call('PATCH', `/api/districts/${districtId}/rep`, {
+      token: adminToken,
+      body: { repId: toRep.id },
+    });
+    expect(move.status).toBe(200);
+    expect(move.body.data).toMatchObject({ id: districtId, repId: toRep.id });
+
+    const oldRep = await call('GET', `/api/reps/${fromRepId}`, { token: adminToken });
+    expect((oldRep.body.data as { districts: { id: string }[] }).districts.map((d) => d.id)).not.toContain(
+      districtId
+    );
+    expect(oldRep.body.data).toMatchObject({
+      timeline: expect.arrayContaining([
+        expect.objectContaining({ title: 'نقل حي لمندوب آخر', refId: districtId }),
+      ]),
+    });
+
+    const kept = await prisma.opportunity.findUnique({
+      where: { id: opportunityId },
+      select: { repId: true },
+    });
+    expect(kept?.repId).toBe(fromRepId);
+
+    const newRep = await call('GET', `/api/reps/${toRep.id}`, { token: adminToken });
+    expect((newRep.body.data as { districts: { id: string }[] }).districts.map((d) => d.id)).toContain(
+      districtId
+    );
+    expect(newRep.body.data).toMatchObject({
+      timeline: expect.arrayContaining([
+        expect.objectContaining({ title: 'نقل حي لمندوب آخر', refId: districtId }),
+      ]),
+    });
+  });
 });

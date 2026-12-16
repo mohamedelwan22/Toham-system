@@ -171,11 +171,12 @@ router.post('/', async (req, res) => {
   // XIX: the district has to be one of the rep's own. Another rep's district and
   // a district that does not exist answer the same way, so the reply reveals
   // nothing about other reps' records.
+  // الحي المشال من قائمة المندوب ما ينفعش تتسجل عليه فرصة جديدة.
   const district = await prisma.district.findUnique({
     where: { id: parsed.data.districtId },
-    select: { id: true, repId: true },
+    select: { id: true, repId: true, removedAt: true },
   });
-  if (!district || (auth.role !== 'admin' && district.repId !== repId)) {
+  if (!district || district.removedAt || (auth.role !== 'admin' && district.repId !== repId)) {
     res.status(400).json({ success: false, error: 'اختر حيًا من قائمة أحيائك' });
     return;
   }

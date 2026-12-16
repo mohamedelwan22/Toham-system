@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
 import { api, errorMessage } from '../../lib/api';
@@ -41,7 +41,14 @@ type RepDetail = {
     followups: number;
     payments: number;
   };
-  districts: Array<{ id: string; name: string; city: string; status: string; opportunities: number }>;
+  districts: Array<{
+    id: string;
+    name: string;
+    city: string;
+    status: string;
+    opportunities: number;
+    leads: number;
+  }>;
   notes: Array<{
     id: string;
     clientName: string;
@@ -99,6 +106,23 @@ const badgeClass = (status: string): string => {
   return 't-badge t-badge-brand';
 };
 
+/** سلة المهملات: نفس رسم أيقونات الشاشة، عشان زر الإزالة يبان زر مش كلمة. */
+const IconTrash = (): JSX.Element => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12M10 11v5M14 11v5" />
+  </svg>
+);
+
 /**
  * غرفة التحكم في مندوب واحد.
  *
@@ -117,8 +141,12 @@ export default function AdminRepDetailPage(): JSX.Element {
 
   const [districtForm, setDistrictForm] = useState({ name: '', city: '' });
   const [addingDistrict, setAddingDistrict] = useState(false);
-  const [removingDistrict, setRemovingDistrict] = useState<RepDetail['districts'][number] | null>(null);
+  // الحي اللي فاتح سؤاله في الجدول نفسه: التأكيد وسبب المنع بيظهروا تحت
+  // سطره، جنب الزرار اللي داس عليه، مش في آخر الكارت بعيد عن عينه.
+  const [openPanel, setOpenPanel] = useState<{ districtId: string; mode: 'remove' | 'reassign' } | null>(null);
+  const [targetRepId, setTargetRepId] = useState('');
   const [districtError, setDistrictError] = useState<string | null>(null);
+  const [rowError, setRowError] = useState<string | null>(null);
   const [districtFeedback, setDistrictFeedback] = useState('');
 
   const detail = useQuery({
@@ -126,6 +154,16 @@ export default function AdminRepDetailPage(): JSX.Element {
     queryFn: async () => {
       const res = await api.get(`/reps/${id}`);
       return res.data.data as RepDetail;
+    },
+  });
+
+  // قايمة المناديب لقايمة «تغيير المندوب»: نفس مفتاح شاشة المناديب، فمابنجيبش
+  // القايمة مرتين ولا بنعرض بيانات قديمة بعد أي تعديل.
+  const repsList = useQuery({
+    queryKey: ['reps'],
+    queryFn: async () => {
+      const res = await api.get('/reps');
+      return (res.data.data as { reps: Array<{ id: string; name: string; status: string }> }).reps;
     },
   });
 
@@ -172,6 +210,7 @@ export default function AdminRepDetailPage(): JSX.Element {
     },
     onMutate: () => {
       setDistrictError(null);
+      setRowError(null);
       setDistrictFeedback('');
     },
     onSuccess: async (_result, change) => {
@@ -183,15 +222,50 @@ export default function AdminRepDetailPage(): JSX.Element {
         queryClient.invalidateQueries({ queryKey: ['audit'] }),
       ]);
       if ('districtId' in change) {
-        setRemovingDistrict(null);
-        setDistrictFeedback('تمت إزالة الحي.');
+        setOpenPanel(null);
+        setDistrictFeedback('تمت إزالة الحي من أحياء المندوب، وسُجّلت الإزالة في سجل المندوب.');
       } else {
         setDistrictForm({ name: '', city: '' });
         setAddingDistrict(false);
         setDistrictFeedback('تمت إضافة الحي.');
       }
     },
-    onError: (error) => setDistrictError(errorMessage(error)),
+    onError: (error, change) => {
+      const message = errorMessage(error);
+      if ('districtId' in change) setRowError(message);
+      else setDistrictError(message);
+    },
+  });
+
+  /**
+   * نقل الحي لمندوب تاني. الخادم بيغيّر صاحب الحي بس؛ الفرص اللي اتسجلت قبل
+   * النقل بتفضل باسم المندوب القديم، فأرقامه ما بتتغيّر.
+   */
+  const reassignDistrict = useMutation({
+    mutationFn: async (change: { districtId: string; repId: string }) => {
+      const res = await api.patch(`/districts/${change.districtId}/rep`, { repId: change.repId });
+      return res.data.data as { id: string; repId: string; repName: string };
+    },
+    onMutate: () => {
+      setDistrictError(null);
+      setRowError(null);
+      setDistrictFeedback('');
+    },
+    onSuccess: async (result) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['rep', id] }),
+        queryClient.invalidateQueries({ queryKey: ['reps'] }),
+        queryClient.invalidateQueries({ queryKey: ['districts'] }),
+        queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] }),
+        queryClient.invalidateQueries({ queryKey: ['audit'] }),
+      ]);
+      setOpenPanel(null);
+      setTargetRepId('');
+      setDistrictFeedback(
+        `تم نقل الحي إلى ${result.repName}. الفرص اللي اتسجلت قبل النقل فضلت باسم مندوبها القديم.`
+      );
+    },
+    onError: (error) => setRowError(errorMessage(error)),
   });
 
   if (detail.isLoading) {
@@ -431,7 +505,7 @@ export default function AdminRepDetailPage(): JSX.Element {
           {!addingDistrict ? (
             <button type="button" className="t-btn t-btn-primary" disabled={updateDistrict.isPending} onClick={() => {
               setAddingDistrict(true);
-              setRemovingDistrict(null);
+              setOpenPanel(null);
               setDistrictError(null);
               setDistrictFeedback('');
             }}>
@@ -467,21 +541,6 @@ export default function AdminRepDetailPage(): JSX.Element {
               </div>
             </form>
           )}
-          {removingDistrict && (
-            <div className="t-field">
-              <p>إزالة حي «{removingDistrict.name}» من أحياء المندوب؟</p>
-              <div className="t-actions">
-                <button type="button" className="t-btn t-btn-danger" disabled={updateDistrict.isPending}
-                  onClick={() => updateDistrict.mutate({ districtId: removingDistrict.id })}>
-                  {updateDistrict.isPending ? 'جارٍ الإزالة…' : 'تأكيد الإزالة'}
-                </button>
-                <button type="button" className="t-btn" disabled={updateDistrict.isPending} onClick={() => {
-                  setRemovingDistrict(null);
-                  setDistrictError(null);
-                }}>إلغاء</button>
-              </div>
-            </div>
-          )}
           {districtError && <div className="t-alert" role="alert">{districtError}</div>}
           {districtFeedback && <p className="t-hint" role="status">{districtFeedback}</p>}
         </div>
@@ -503,39 +562,205 @@ export default function AdminRepDetailPage(): JSX.Element {
                 </tr>
               </thead>
               <tbody>
-                {districts.map((district) => (
-                  <tr key={district.id}>
-                    <td className="t-cell-name" data-label="الحي">
-                      {district.name}
-                    </td>
-                    <td className="t-cell-muted" data-label="المدينة">
-                      {district.city}
-                    </td>
-                    <td className="t-cell-status" data-label="الحالة">
-                      <span className={district.status === 'completed' ? 't-badge t-badge-done' : 't-badge t-badge-brand'}>
-                        {district.status === 'completed' ? 'مكتمل' : 'مستهدف'}
-                      </span>
-                    </td>
-                    <td className="t-cell-amount" data-label="الفرص">
-                      {formatCount(district.opportunities)}
-                    </td>
-                    <td data-label="الإجراءات">
-                      {district.opportunities > 0 ? (
-                        <span className="t-hint">مرتبط بفرص</span>
-                      ) : (
-                        <button type="button" className="t-btn t-btn-danger" aria-label={`إزالة حي ${district.name}`}
-                          disabled={updateDistrict.isPending} onClick={() => {
-                            setRemovingDistrict(district);
-                            setAddingDistrict(false);
-                            setDistrictError(null);
-                            setDistrictFeedback('');
-                          }}>
-                          إزالة
-                        </button>
+                {districts.map((district) => {
+                  const linkedText = [
+                    district.opportunities > 0
+                      ? counted(district.opportunities, 'فرصة واحدة', 'فرصتان', 'فرص', 'فرصة')
+                      : null,
+                    district.leads > 0
+                      ? counted(
+                          district.leads,
+                          'عميل محتمل واحد',
+                          'عميلان محتملان',
+                          'عملاء محتملون',
+                          'عميلًا محتملًا'
+                        )
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' و');
+                  const open = openPanel?.districtId === district.id;
+                  const mode = open ? openPanel.mode : null;
+                  const otherReps = (repsList.data ?? []).filter(
+                    (option) => option.id !== rep.id && option.status === 'active'
+                  );
+                  return (
+                    <Fragment key={district.id}>
+                      <tr>
+                        <td className="t-cell-name" data-label="الحي">
+                          {district.name}
+                        </td>
+                        <td className="t-cell-muted" data-label="المدينة">
+                          {district.city}
+                        </td>
+                        <td className="t-cell-status" data-label="الحالة">
+                          <span
+                            className={
+                              district.status === 'completed' ? 't-badge t-badge-done' : 't-badge t-badge-brand'
+                            }
+                          >
+                            {district.status === 'completed' ? 'مكتمل' : 'مستهدف'}
+                          </span>
+                        </td>
+                        <td className="t-cell-amount" data-label="الفرص">
+                          {formatCount(district.opportunities)}
+                        </td>
+                        {/* الإجراءين ظاهرين في كل سطر ومش مستخبيين ورا hover،
+                            حتى لو الحي عليه فرص: الضغط بيفتح السؤال تحته مباشرة
+                            ولا بيودّي حد لصفحة تانية. */}
+                        <td className="t-cell-actions" data-label="الإجراءات">
+                          <div className="t-row-actions">
+                            <button
+                              type="button"
+                              className="t-btn t-btn-sm rep-district-reassign"
+                              aria-expanded={open && mode === 'reassign'}
+                              aria-controls={`rep-district-panel-${district.id}`}
+                              title={`تغيير مندوب حي ${district.name}`}
+                              disabled={updateDistrict.isPending || reassignDistrict.isPending}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                setDistrictError(null);
+                                setRowError(null);
+                                setDistrictFeedback('');
+                                setTargetRepId('');
+                                setOpenPanel(
+                                  open && mode === 'reassign'
+                                    ? null
+                                    : { districtId: district.id, mode: 'reassign' }
+                                );
+                              }}
+                            >
+                              تغيير المندوب
+                            </button>
+                            <button
+                              type="button"
+                              className="t-btn t-btn-danger t-btn-sm rep-district-remove"
+                              aria-expanded={open && mode === 'remove'}
+                              aria-controls={`rep-district-panel-${district.id}`}
+                              aria-label={`إزالة حي ${district.name}`}
+                              title={`إزالة حي ${district.name}`}
+                              disabled={updateDistrict.isPending || reassignDistrict.isPending}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                setDistrictError(null);
+                                setRowError(null);
+                                setDistrictFeedback('');
+                                setOpenPanel(
+                                  open && mode === 'remove' ? null : { districtId: district.id, mode: 'remove' }
+                                );
+                              }}
+                            >
+                              <IconTrash />
+                              إزالة
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                      {open && (
+                        <tr className="rep-district-panel" id={`rep-district-panel-${district.id}`}>
+                          <td colSpan={5}>
+                            {mode === 'reassign' ? (
+                              <div className="rep-district-panel-body">
+                                <p className="rep-district-panel-title">
+                                  نقل «{district.name}» إلى مندوب آخر
+                                </p>
+                                <p className="t-hint">
+                                  الفرص اللي اتسجلت على {rep.name} بتفضل باسمه، وأرقام الشهر اللي فات ما
+                                  بتتغيّر. الفرص الجديدة بس هي اللي بتتحسب للمندوب الجديد.
+                                </p>
+                                {otherReps.length === 0 ? (
+                                  <p className="t-hint">مفيش مندوب تاني في الشركة ينفع ينقل له الحي.</p>
+                                ) : (
+                                  <div className="t-field">
+                                    <label className="t-label" htmlFor={`rep-district-target-${district.id}`}>
+                                      المندوب الجديد
+                                    </label>
+                                    <select
+                                      className="t-input"
+                                      id={`rep-district-target-${district.id}`}
+                                      value={targetRepId}
+                                      onChange={(event) => setTargetRepId(event.target.value)}
+                                    >
+                                      <option value="">اختر مندوبًا</option>
+                                      {otherReps.map((option) => (
+                                        <option key={option.id} value={option.id}>
+                                          {option.name}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                )}
+                                <div className="t-actions">
+                                  <button
+                                    type="button"
+                                    className="t-btn t-btn-primary t-btn-sm"
+                                    disabled={
+                                      !targetRepId || otherReps.length === 0 || reassignDistrict.isPending
+                                    }
+                                    onClick={() =>
+                                      reassignDistrict.mutate({ districtId: district.id, repId: targetRepId })
+                                    }
+                                  >
+                                    {reassignDistrict.isPending ? 'جارٍ النقل…' : 'تأكيد النقل'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="t-btn t-btn-sm"
+                                    disabled={reassignDistrict.isPending}
+                                    onClick={() => {
+                                      setOpenPanel(null);
+                                      setTargetRepId('');
+                                    }}
+                                  >
+                                    إلغاء
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="rep-district-panel-body">
+                                <p className="rep-district-panel-title">
+                                  إزالة «{district.name}» من أحياء {rep.name}؟
+                                </p>
+                                <p className="t-hint">
+                                  الحي هيتشال من قايمة أحياء المندوب ومن شاشة التخطيط، وهيتكتب سطر «إزالة
+                                  حي» في سجل المندوب.
+                                  {linkedText
+                                    ? ` الفرص والعملاء اللي اتسجلوا عليه (${linkedText}) هيفضلوا محفوظين باسم المندوب.`
+                                    : ''}
+                                </p>
+                                <div className="t-actions">
+                                  <button
+                                    type="button"
+                                    className="t-btn t-btn-danger t-btn-sm"
+                                    disabled={updateDistrict.isPending}
+                                    onClick={() => updateDistrict.mutate({ districtId: district.id })}
+                                  >
+                                    {updateDistrict.isPending ? 'جارٍ الإزالة…' : 'تأكيد الإزالة'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="t-btn t-btn-sm"
+                                    disabled={updateDistrict.isPending}
+                                    onClick={() => setOpenPanel(null)}
+                                  >
+                                    إلغاء
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                            {rowError && (
+                              <div className="t-alert" role="alert">
+                                {rowError}
+                              </div>
+                            )}
+                          </td>
+                        </tr>
                       )}
-                    </td>
-                  </tr>
-                ))}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>
