@@ -11,6 +11,7 @@ import Rule72Chip from '../components/Rule72Chip';
 import MandatoryChip from '../components/MandatoryChip';
 import '../styles/toham.css';
 import { todayLocal } from '../lib/today';
+import { REJECTION_CATEGORY_LABELS, rejectionLabel } from '../lib/rejectionLabels';
 
 type Offer = {
   id: string;
@@ -51,12 +52,6 @@ type Offer = {
 };
 
 
-const REJECTION_CATEGORY_LABELS: Record<string, string> = {
-  price_over_budget: 'السعر أعلى من الميزانية',
-  other_resource: 'مورد آخر',
-  project_delayed: 'تأجيل المشروع',
-  specs_mismatch: 'مواصفات غير مطابقة',
-};
 
 const today = () => todayLocal();
 
@@ -272,7 +267,7 @@ export default function OfferDetailPage() {
             <h2 className="t-card-title" id="offer-rejection-title">سبب الرفض</h2>
             {o.rejectionCategory && (
               <span className="t-badge t-badge-late">
-                {REJECTION_CATEGORY_LABELS[o.rejectionCategory] ?? 'غير محدد'}
+                {rejectionLabel(o.rejectionCategory) || 'غير محدد'}
               </span>
             )}
           </div>
@@ -620,7 +615,7 @@ export default function OfferDetailPage() {
                     <div className="t-def-item">
                       <span className="t-def-label">تصنيف السبب</span>
                       <span className="t-def-value">
-                        {REJECTION_CATEGORY_LABELS[o.rejectionCategory ?? ''] ?? 'غير محدد'}
+                        {rejectionLabel(o.rejectionCategory) || 'غير محدد'}
                       </span>
                     </div>
                     <div className="t-def-item">

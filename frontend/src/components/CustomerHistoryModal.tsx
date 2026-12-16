@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, errorMessage, type OfferStatus, type OpportunityStatus } from '../lib/api';
 import { formatDate, formatMoney } from '../lib/format';
 import '../styles/toham.css';
+import { REJECTION_CATEGORY_LABELS, rejectionLabel } from '../lib/rejectionLabels';
 
 type HistoryOpportunity = {
   id: string;
@@ -65,12 +66,6 @@ const OPPORTUNITY_STATUS_LABELS: Record<OpportunityStatus, string> = {
   rejected: 'مرفوض',
 };
 
-const REJECTION_CATEGORY_LABELS: Record<string, string> = {
-  price_over_budget: 'السعر أعلى من الميزانية',
-  other_resource: 'مورد آخر',
-  project_delayed: 'تأجيل المشروع',
-  specs_mismatch: 'المواصفات غير مطابقة',
-};
 
 const offerTone = (status: OfferStatus): string => {
   if (status === 'approved') return 't-badge t-badge-done';
@@ -210,8 +205,7 @@ export default function CustomerHistoryModal({
                             </div>
                             {offer.status === 'rejected' && offer.rejectionCategory && (
                               <div className="t-hint">
-                                {REJECTION_CATEGORY_LABELS[offer.rejectionCategory] ??
-                                  offer.rejectionCategory}
+                                {rejectionLabel(offer.rejectionCategory)}
                               </div>
                             )}
                           </td>

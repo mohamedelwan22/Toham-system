@@ -488,8 +488,10 @@ describe('غرفة التحكم: سجل المندوب والمستهدف وسج
     expect(payment?.amount).toBe(15000);
     expect(data.timeline.every((row) => row.by.length > 0)).toBe(true);
     // مرتب من الأحدث.
-    const times = data.timeline.map((row) => row.at);
-    expect([...times].sort().reverse()).toEqual(times);
+    // الترتيب بلحظة حقيقية (sortAt) مش بنص التاريخ: صف بتاريخ يوم زي الدفعة
+    // بيتحسب من أول اليوم بتوقيت العمل، فما بيطلعش فوق أحداث المساء اللي قبله.
+    const instants = data.timeline.map((row) => row.sortAt);
+    expect([...instants].sort((a, b) => b - a)).toEqual(instants);
 
     // المدير يقرأ عرض المندوب ويخفيه، فيُسجَّل الفعل باسمه هو.
     const hide = await call('PATCH', `/api/offers/${offerId}/hide`, { token: adminToken });
@@ -763,5 +765,39 @@ describe('نقل حي لمندوب آخر', () => {
         expect.objectContaining({ title: 'نقل حي لمندوب آخر', refId: districtId }),
       ]),
     });
+  });
+});
+
+describe('تسميات سجل الحركة', () => {
+  it('سجل الحركة بيرجع تسميات عربية جاهزة، والأكواد ما توصلش للشاشة', async () => {
+    const res = await call('GET', '/api/audit?entity=district', { token: adminToken });
+    expect(res.status).toBe(200);
+    const rows = (
+      res.body.data as {
+        rows: Array<{
+          action: string;
+          actionLabel: string;
+          changes: Array<{ field: string; label: string; before?: string; after?: string }>;
+        }>;
+      }
+    ).rows;
+    expect(rows.length).toBeGreaterThan(0);
+
+    for (const row of rows) {
+      // التسمية عربية ومش نفس الكود.
+      expect(row.actionLabel).not.toBe(row.action);
+      expect(row.actionLabel).not.toMatch(/^[a-z][a-z0-9_]*$/);
+      for (const change of row.changes) {
+        expect(change.label).not.toMatch(/^[a-z][a-zA-Z0-9_]*$/);
+      }
+    }
+
+    // الحركة اللي كانت بتطلع reassign_rep، والحقل اللي كان بيطلع repName.
+    const reassign = rows.find((row) => row.action === 'reassign_rep');
+    expect(reassign?.actionLabel).toBe('تغيير مندوب');
+    const repChange = reassign?.changes.find((change) => change.field === 'repName');
+    expect(repChange?.label).toBe('المندوب');
+    expect(repChange?.before).toBeTruthy();
+    expect(repChange?.after).toBeTruthy();
   });
 });

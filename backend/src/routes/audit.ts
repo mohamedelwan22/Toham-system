@@ -2,6 +2,7 @@ import { Router } from 'express';
 import prisma from '../lib/prisma';
 import { requireAdmin, requireAuth } from '../middleware/auth';
 import { dayBound } from '../lib/day';
+import { auditActionLabel, auditChanges } from '../lib/auditLabels';
 
 const router = Router();
 
@@ -104,6 +105,9 @@ router.get('/', async (req, res) => {
         userName: row.user.name,
         userRole: row.user.role,
         action: row.action,
+        // التسميات من مصدر واحد (lib/auditLabels): الأكواد ما توصلش للشاشة.
+        actionLabel: auditActionLabel(row.action),
+        changes: auditChanges(row.oldValue, row.newValue),
         entity: row.entity,
         entityId: row.entityId,
         oldValue: row.oldValue,

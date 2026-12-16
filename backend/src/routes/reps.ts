@@ -5,7 +5,9 @@ import prisma from '../lib/prisma';
 import { requireAdmin, requireAuth } from '../middleware/auth';
 import { PHONE_INVALID_MESSAGE, validateSaudiPhone } from '../middleware/zod.middleware';
 import { audit } from '../lib/audit';
-import { appToday, dayBound } from '../lib/day';
+import { appToday, dayBound, dayTimeInstant, storedDay } from '../lib/day';
+import { auditActionLabel, auditDetailText } from '../lib/auditLabels';
+import { compareTimelineDesc } from '../lib/timeline';
 
 const router = Router();
 
@@ -30,143 +32,6 @@ const createSchema = z.object({
   targetAmount: z.number().positive('المستهدف لازم يكون رقمًا أكبر من صفر').optional().nullable(),
 });
 
-const AUDIT_ACTION_LABELS: Record<string, string> = {
-  create: 'إنشاء',
-  update: 'تعديل',
-  delete: 'حذف',
-  hide: 'إخفاء',
-  show: 'إظهار',
-  disable: 'إيقاف حساب',
-  enable: 'تفعيل حساب',
-  set_target: 'تحديد مستهدف',
-  reset_password: 'تغيير كلمة مرور',
-  status: 'تغيير حالة',
-  approve: 'اعتماد',
-  unapprove: 'إلغاء اعتماد',
-  edit_approved_amount: 'تعديل المبلغ المعتمد',
-  reject: 'رفض',
-  send: 'إرسال',
-  followup: 'متابعة',
-  followup_extra: 'متابعة إضافية',
-  payment: 'دفعة',
-  payment_delete: 'حذف دفعة',
-  convert: 'تحويل إلى عميل',
-  plan: 'تعديل خطة الزيارة',
-  reminder_done: 'إنجاز تذكير',
-  done: 'إنجاز تذكرة',
-};
-
-const AUDIT_FIELD_LABELS: Record<string, string> = {
-  status: 'الحالة',
-  offerNo: 'رقم العرض',
-  hidden: 'مخفي',
-  amount: 'المبلغ',
-  approvedAmount: 'المبلغ المعتمد',
-  installmentsCount: 'الأقساط',
-  reason: 'السبب',
-  rejectionCategory: 'تصنيف السبب',
-  username: 'اسم المستخدم',
-  passwordChanged: 'تم تغيير كلمة المرور',
-  city: 'المدينة',
-  phone: 'الجوال',
-  requiredAction: 'المطلوب',
-  reminderDate: 'تاريخ التذكير',
-  doneAt: 'وقت الإنجاز',
-  targetDate: 'التاريخ المستهدف',
-  plannedVisitDate: 'تاريخ الزيارة',
-  name: 'الاسم',
-  seq: 'التسلسل',
-  date: 'التاريخ',
-  method: 'طريقة التحصيل',
-  followups: 'المتابعات',
-  opportunityReturned: 'رجعت لقائمة الفرص',
-  note: 'ملاحظة',
-  approvedAt: 'تاريخ الاعتماد',
-  scheduledFor: 'موعد الإرسال',
-  role: 'الدور',
-  district: 'الحي',
-  repName: 'المندوب',
-  targetAmount: 'المستهدف',
-  visits: 'الزيارات',
-  offers: 'العروض',
-};
-
-const AUDIT_VALUE_LABELS: Record<string, string> = {
-  opportunity: 'فرصة',
-  lead: 'عميل محتمل',
-  offer_sent: 'عرض مُرسل',
-  approved: 'معتمد',
-  rejected: 'مرفوض',
-  draft: 'مسودة',
-  sent: 'مُرسل',
-  active: 'نشط',
-  disabled: 'موقوف',
-  upcoming: 'قادمة',
-  done: 'منجزة',
-  late: 'متأخرة',
-  admin: 'مدير',
-  rep: 'مندوب',
-  price_over_budget: 'السعر أعلى من الميزانية',
-  other_resource: 'مصدر آخر',
-  project_delayed: 'المشروع متأخر',
-  specs_mismatch: 'المواصفات مختلفة',
-};
-
-/** JSON المخزَّن في السجل بيتحول جملة عربية: «الحالة: فرصة»، مش أقواس ومفاتيح. */
-function auditValueText(value: unknown): string {
-  if (typeof value === 'boolean') return value ? 'نعم' : 'لا';
-  if (typeof value === 'string') return AUDIT_VALUE_LABELS[value] ?? value;
-  return String(value);
-}
-
-function auditPairs(raw: string | null): Map<string, unknown> | null {
-  if (!raw) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
-  return new Map(Object.entries(parsed as Record<string, unknown>));
-}
-
-/**
- * الحركة بتتقرأ سطر واحد: الحقل اللي اتغيّر بيتكتب «من القديم إلى الجديد»،
- * والحقل اللي ظهر في ناحية واحدة بس بيتكتب بقيمته. القديم مابيتشالش.
- */
-function auditDetailText(raw: string | null, after: string | null = null): string {
-  const before = auditPairs(raw);
-  const next = auditPairs(after);
-  if (!before && !next) {
-    if (!raw) return '';
-    try {
-      const parsed: unknown = JSON.parse(raw);
-      if (parsed === null || typeof parsed !== 'object') return String(parsed);
-    } catch {
-      return String(raw);
-    }
-    return String(raw);
-  }
-  const keys = new Set([...(before?.keys() ?? []), ...(next?.keys() ?? [])]);
-  const parts: string[] = [];
-  for (const key of keys) {
-    if (key === 'repId') continue; // معرّف الربط الداخلي، والمندوب ظاهر في عنوان الصفحة.
-    const label = AUDIT_FIELD_LABELS[key] ?? key;
-    const oldValue = before?.get(key);
-    const newValue = next?.get(key);
-    const hasOld = oldValue !== null && oldValue !== undefined;
-    const hasNew = newValue !== null && newValue !== undefined;
-    if (hasOld && hasNew && String(oldValue) !== String(newValue)) {
-      parts.push(`${label}: ${auditValueText(oldValue)} ← ${auditValueText(newValue)}`);
-    } else if (hasNew) {
-      parts.push(`${label}: ${auditValueText(newValue)}`);
-    } else if (hasOld) {
-      parts.push(`${label}: ${auditValueText(oldValue)}`);
-    }
-  }
-  return parts.join(' · ');
-}
 
 function monthBounds(year: number, month: number): { start: Date; end: Date } {
   return { start: new Date(Date.UTC(year, month - 1, 1)), end: new Date(Date.UTC(year, month, 1)) };
@@ -497,6 +362,9 @@ type TimelineRow = {
   id: string;
   type: 'opportunity' | 'offer' | 'followup' | 'payment' | 'note' | 'approval' | 'audit';
   at: string;
+  /** لحظة الترتيب الحقيقية: صف «دفعة» بتاريخ يوم بيتحسب من أول اليوم بتوقيت
+   *  العمل، مش من منتصف الليل UTC (اللي بيحطه بعد أحداث المساء اللي قبله). */
+  sortAt: number;
   title: string;
   detail: string;
   dateOnly?: boolean;
@@ -621,6 +489,7 @@ router.get('/:id', async (req, res) => {
       id: `opp-${opportunity.id}`,
       type: 'opportunity',
       at: opportunity.createdAt.toISOString(),
+      sortAt: opportunity.createdAt.getTime(),
       title: opportunity.name,
       detail: `${opportunity.district.name} · ${opportunity.result}`,
       amount: null,
@@ -634,6 +503,7 @@ router.get('/:id', async (req, res) => {
       id: `offer-${offer.id}`,
       type: 'offer',
       at: (offer.sentAt ?? offer.createdAt).toISOString(),
+      sortAt: (offer.sentAt ?? offer.createdAt).getTime(),
       title: `عرض ${offer.offerNo}`,
       detail: `${offer.lead.clientName}${offer.lead.opportunity ? ` · ${offer.lead.opportunity.name}` : ''}`,
       amount: Number(offer.amount),
@@ -646,6 +516,7 @@ router.get('/:id', async (req, res) => {
         id: `fu-${followup.id}`,
         type: 'followup',
         at: followup.createdAt.toISOString(),
+        sortAt: followup.createdAt.getTime(),
         title: `متابعة ${followup.seq} — عرض ${offer.offerNo}`,
         detail: followup.text,
         amount: null,
@@ -659,6 +530,7 @@ router.get('/:id', async (req, res) => {
         id: `pay-${payment.id}`,
         type: 'payment',
         at: payment.date.toISOString(),
+        sortAt: dayTimeInstant(storedDay(payment.date), 0).getTime(),
         dateOnly: true,
         title: `دفعة ${payment.seq} — عرض ${offer.offerNo}`,
         detail: `${payment.method}${payment.note ? ` · ${payment.note}` : ''}`,
@@ -673,6 +545,7 @@ router.get('/:id', async (req, res) => {
         id: `appr-${offer.approval.id}`,
         type: 'approval',
         at: offer.approval.approvedAt.toISOString(),
+        sortAt: offer.approval.approvedAt.getTime(),
         dateOnly: true,
         title: `اعتماد عرض ${offer.offerNo}`,
         detail: `${offer.approval.installmentsCount} أقساط · ${offer.lead.clientName}`,
@@ -688,6 +561,7 @@ router.get('/:id', async (req, res) => {
       id: `note-${note.id}`,
       type: 'note',
       at: note.createdAt.toISOString(),
+      sortAt: note.createdAt.getTime(),
       title: note.clientName,
       detail: note.requiredAction,
       amount: null,
@@ -701,13 +575,14 @@ router.get('/:id', async (req, res) => {
       id: `audit-${log.id}`,
       type: 'audit',
       at: log.at.toISOString(),
+      sortAt: log.at.getTime(),
       title: log.entity === 'district' && log.action === 'create'
         ? 'إضافة حي'
         : log.entity === 'district' && log.action === 'delete'
           ? 'إزالة حي'
           : log.entity === 'district' && log.action === 'reassign_rep'
             ? 'نقل حي لمندوب آخر'
-            : (AUDIT_ACTION_LABELS[log.action] ?? log.action),
+            : auditActionLabel(log.action),
       detail: auditDetailText(log.oldValue, log.newValue),
       amount: null,
       status: null,
@@ -716,7 +591,9 @@ router.get('/:id', async (req, res) => {
     });
   }
 
-  timeline.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+  // الأحدث أولًا بلحظة حقيقية لكل نوع حركة. الترتيب على نص ISO كان بيحط
+  // صفوف الدفعات (تاريخ يوم = منتصف ليل UTC) فوق أحداث المساء اللي قبله.
+  timeline.sort(compareTimelineDesc);
 
   res.json({
     success: true,

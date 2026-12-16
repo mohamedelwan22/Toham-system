@@ -19,6 +19,9 @@ type AuditRow = {
   entityLabel: string | null;
   oldValue: string | null;
   newValue: string | null;
+  /** التسميات جاهزة من الخادم (lib/auditLabels) عشان المصدر يبقى واحد. */
+  actionLabel?: string;
+  changes?: Array<{ field: string; label: string; before?: string; after?: string }>;
 };
 
 const ACTION_LABELS: Record<string, string> = {
@@ -46,6 +49,7 @@ const ACTION_LABELS: Record<string, string> = {
   plan: 'تعديل خطة الزيارة',
   reminder_done: 'إنجاز تذكير',
   done: 'إنجاز تذكرة',
+  reassign_rep: 'تغيير مندوب',
 };
 
 // القيم تُخزَّن JSON في السجل، والشاشة تعرضها بالعربي. لا تُعرض أقواس ولا
@@ -207,11 +211,17 @@ const changeLines = (oldRaw: string | null, newRaw: string | null): ChangeLine[]
 const ChangeCell = ({
   oldValue,
   newValue,
+  changes,
 }: {
   oldValue: string | null;
   newValue: string | null;
+  changes?: Array<{ field: string; label: string; before?: string; after?: string }>;
 }): JSX.Element => {
-  const lines = changeLines(oldValue, newValue);
+  // السطور جاهزة من الخادم بتسميات عربية؛ الشكل المحلي احتياطي فقط.
+  const lines =
+    changes && changes.length > 0
+      ? changes.map((change) => ({ label: change.label, before: change.before, after: change.after }))
+      : changeLines(oldValue, newValue);
   if (lines.length === 0) return <>—</>;
   return (
     <div style={{ display: 'grid', gap: 3, overflowWrap: 'anywhere', maxInlineSize: '34ch' }}>
@@ -476,7 +486,7 @@ export default function AdminAuditPage(): JSX.Element {
                     </td>
                     <td className="t-cell-status" data-label="الحركة">
                       <span className="t-badge t-badge-brand">
-                        {ACTION_LABELS[row.action] ?? row.action}
+                        {row.actionLabel ?? ACTION_LABELS[row.action] ?? 'حركة أخرى'}
                       </span>
                     </td>
                     <td className="t-cell-muted" data-label="الكيان">
@@ -488,7 +498,11 @@ export default function AdminAuditPage(): JSX.Element {
                       )}
                     </td>
                     <td className="t-cell-muted" data-label="التغيير">
-                      <ChangeCell oldValue={row.oldValue} newValue={row.newValue} />
+                      <ChangeCell
+                        oldValue={row.oldValue}
+                        newValue={row.newValue}
+                        changes={row.changes}
+                      />
                     </td>
                     <td className="t-cell-actions" data-label="فتح">
                       {(() => {
