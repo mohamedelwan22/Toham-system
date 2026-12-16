@@ -382,30 +382,285 @@
   color: #fff;
   border-color: var(--brand);
 }
-.login-wrap {
+/* صفحة الدخول: شاشة مقسومة — هوية العلامة على جهة البداية (اليمين في RTL)
+   وفورم على الجهة التانية. المقاسات متطابقة مع تصميم المستخدم المعتمد. */
+.login-split {
+  /* ألوان مش في tokens.css: درجات التدرّج الأحمر، وحالات الحقل. */
+  --login-brand-1: #c50b0b;
+  --login-brand-2: #890000;
+  --login-brand-3: #3d0000;
+  --login-error: #cc1b1b;
+  --login-field: #fafafa;
+  --login-field-line: #e6e6ea;
+  --login-field-error: #fff7f7;
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
-  place-items: center;
-  padding: 20px;
-}
-.login-card {
-  width: 100%;
-  max-width: 400px;
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-6);
+  grid-template-columns: 55fr 45fr;
+  background: var(--surface);
 }
 
-.login-brand {
+.login-pane--brand {
+  position: relative;
+  display: grid;
+  place-items: center start;
+  padding: 56px 60px 58px;
+  color: #fff;
+  background:
+    repeating-linear-gradient(115deg, rgb(255 255 255 / 3%) 0 1px, transparent 1px 26px),
+    radial-gradient(
+      circle 620px at -2% 118%,
+      transparent 0 328px,
+      rgb(255 255 255 / 6%) 328px 329px,
+      transparent 329px 518px,
+      rgb(255 255 255 / 5%) 518px 519px,
+      transparent 519px
+    ),
+    linear-gradient(168deg, var(--login-brand-1) 0%, var(--login-brand-2) 48%, var(--login-brand-3) 100%);
+}
+
+.login-logo {
+  position: absolute;
+  inset-block-start: 56px;
+  inset-inline-start: 60px;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+
+/* اللوجو الرسمي أحمر على شفاف، فبيتحوّل أبيض هنا عشان يبان على الأحمر. */
+.login-logo-img {
+  display: block;
+  inline-size: 82px;
+  block-size: auto;
+  filter: brightness(0) invert(1);
+}
+
+.login-logo-latin {
+  font-size: 9.5px;
+  font-weight: var(--weight-bold);
+  letter-spacing: 2.6px;
+  color: rgb(255 255 255 / 90%);
+}
+
+.login-brandhero {
+  display: grid;
+  justify-items: start;
+  margin-block-start: 24px;
+}
+
+.login-dash {
+  display: block;
+  inline-size: 46px;
+  block-size: 3px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.login-brandtitle {
+  margin-block-start: 30px;
+  font-size: 48px;
+  font-weight: var(--weight-bold);
+  line-height: 1.1;
+}
+
+.login-brandline {
+  margin-block-start: 16px;
+  font-size: 15px;
+  line-height: 1.6;
+  color: rgb(255 255 255 / 78%);
+}
+
+.login-brandfoot {
+  position: absolute;
+  inset-block-end: 58px;
+  inset-inline-start: 60px;
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  padding-block-end: var(--space-2);
+  gap: 10px;
+  font-size: 11px;
+  letter-spacing: 1.4px;
+  color: rgb(255 255 255 / 55%);
 }
 
-.login-brand .t-title {
-  font-size: var(--text-24);
+.login-pane--form {
+  display: grid;
+  place-items: center;
+  padding: 40px 24px;
+  background: var(--surface);
 }
+
+.login-card {
+  inline-size: 392px;
+  max-inline-size: 100%;
+  display: grid;
+}
+
+.login-head {
+  display: grid;
+  justify-items: start;
+}
+
+.login-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--brand);
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+}
+
+.login-eyebrow .login-dash {
+  inline-size: 24px;
+  block-size: 2px;
+}
+
+.login-title {
+  margin-block-start: 26px;
+  font-size: 32px;
+  font-weight: var(--weight-bold);
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.login-card .t-field {
+  margin-block-start: 40px;
+  gap: 8px;
+}
+
+.login-card .t-field + .t-field {
+  margin-block-start: 24px;
+}
+
+.login-card .t-input {
+  min-height: 50px;
+  padding-inline: 14px;
+  border-color: var(--login-field-line);
+  border-radius: var(--radius-md);
+  background: var(--login-field);
+  font-size: var(--text-15);
+}
+
+.login-card .t-input:hover:not(:disabled) {
+  border-color: var(--text-faint);
+}
+
+.login-card .t-input:focus {
+  background: var(--surface);
+  border-color: var(--brand);
+  outline: 2px solid transparent;
+  box-shadow:
+    0 0 0 1px var(--brand),
+    0 0 0 4px rgb(198 0 0 / 12%);
+}
+
+.login-card .t-input-invalid {
+  border-color: var(--brand);
+  background: var(--login-field-error);
+}
+
+.login-error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-block-start: 12px;
+  color: var(--login-error);
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+}
+
+.login-error svg {
+  flex: none;
+}
+
+.login-card .t-btn-block {
+  margin-block-start: 50px;
+  min-height: 51px;
+  border-radius: var(--radius-md);
+  font-size: 16px;
+}
+
+/* موبايل: الهوية شريط فوق، والفورم ورقة بيضا بحواف مدوّرة فوق. */
+@media (max-width: 900px) {
+  .login-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+  }
+
+  .login-pane--brand {
+    grid-template-rows: auto auto;
+    place-items: start;
+    align-content: start;
+    min-block-size: 235px;
+    padding: 32px 30px 0;
+  }
+
+  .login-logo-img {
+    inline-size: 68px;
+  }
+
+  .login-logo {
+    position: static;
+    justify-items: start;
+  }
+
+  .login-brandhero {
+    margin-block-start: 14px;
+    justify-self: stretch;
+  }
+
+  .login-brandhero .login-dash {
+    inline-size: 34px;
+  }
+
+  .login-brandfoot {
+    display: none;
+  }
+
+  .login-brandtitle {
+    margin-block-start: 16px;
+    font-size: 26px;
+  }
+
+  .login-brandline {
+    margin-block-start: 14px;
+    font-size: 12px;
+  }
+
+  .login-pane--form {
+    margin-block-start: -24px;
+    padding: 40px 25px;
+    border-start-start-radius: 24px;
+    border-start-end-radius: 24px;
+  }
+
+  .login-card {
+    inline-size: 340px;
+  }
+
+  .login-title {
+    margin-block-start: 22px;
+    font-size: 26px;
+  }
+
+  .login-card .t-field {
+    margin-block-start: 34px;
+  }
+
+  .login-card .t-field + .t-field {
+    margin-block-start: 22px;
+  }
+
+  .login-card .t-input {
+    min-height: 47px;
+  }
+
+  .login-card .t-btn-block {
+    margin-block-start: 40px;
+    min-height: 50px;
+  }
+}
+
 @media (max-width: 900px) {
   .burger {
     display: inline-flex;

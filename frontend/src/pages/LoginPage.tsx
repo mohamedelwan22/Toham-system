@@ -2,6 +2,18 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { errorMessage } from '../lib/api';
+import '../styles/toham.css';
+
+/** أيقونة الخطأ: دايرة وفيها علامة تعجب، زي التصميم. */
+function ErrorMark(): JSX.Element {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.5" stroke="currentColor" strokeWidth="2" />
+      <path d="M12 7.5v6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+      <circle cx="12" cy="16.8" r="1.2" fill="currentColor" />
+    </svg>
+  );
+}
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -26,51 +38,86 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="login-wrap">
-      <form className="login-card t-card" onSubmit={onSubmit}>
-        <div className="login-brand">
-          <img className="brand-logo brand-logo--login" src="/brand/logo-toham.png" alt="تُهام" />
-          <div>
-            <h1 className="t-title">نظام تُهام</h1>
-            <p className="t-sub">رحلة المندوب — تسجيل الدخول</p>
+    <div className="login-split">
+      <aside className="login-pane login-pane--brand">
+        <div className="login-logo">
+          {/* اللوجو الرسمي من public/brand. لونه أحمر على شفاف، وبيتحوّل أبيض
+              هنا بالفلاتر عشان يبان على الأحمر زي التصميم. */}
+          <img
+            className="login-logo-img"
+            src="/brand/logo-toham.png"
+            alt="تُهام"
+            width={801}
+            height={396}
+          />
+          <span className="login-logo-latin">TOHAM SAFETY</span>
+        </div>
+
+        <div className="login-brandhero">
+          <span className="login-dash" aria-hidden="true" />
+          <p className="login-brandtitle">نظام تُهام</p>
+          <p className="login-brandline">إدارة المتابعات والعروض والتحصيل في مكان واحد</p>
+        </div>
+
+        <p className="login-brandfoot">
+          <span>TOHAM SAFETY</span>
+          <span aria-hidden="true">•</span>
+          <span>رحلة المندوب</span>
+        </p>
+      </aside>
+
+      <main className="login-pane login-pane--form">
+        <form className="login-card" onSubmit={onSubmit}>
+          <div className="login-head">
+            <p className="login-eyebrow">
+              <span className="login-dash" aria-hidden="true" />
+              رحلة المندوب
+            </p>
+            <h1 className="login-title">تسجيل الدخول</h1>
           </div>
-        </div>
 
-        <div className="t-field">
-          <label className="t-label" htmlFor="username">
-            اسم الدخول
-          </label>
-          <input
-            id="username"
-            className="t-input"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoComplete="username"
-            required
-          />
-        </div>
+          <div className="t-field">
+            <label className="t-label" htmlFor="username">
+              اسم الدخول
+            </label>
+            <input
+              id="username"
+              className="t-input"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              autoComplete="username"
+              required
+            />
+          </div>
 
-        <div className="t-field">
-          <label className="t-label" htmlFor="password">
-            كلمة المرور
-          </label>
-          <input
-            id="password"
-            className="t-input"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            required
-          />
-        </div>
+          <div className="t-field">
+            <label className="t-label" htmlFor="password">
+              كلمة المرور
+            </label>
+            <input
+              id="password"
+              className={error ? 't-input t-input-invalid' : 't-input'}
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              aria-invalid={error ? true : undefined}
+              required
+            />
+          </div>
 
-        {error && <p className="t-error">{error}</p>}
+          {error && (
+            <p className="login-error" role="alert">
+              <ErrorMark />
+              {error}
+            </p>
+          )}
 
-        <button className="t-btn t-btn-primary t-btn-block" type="submit" disabled={busy}>
-          {busy ? 'جارٍ الدخول…' : 'دخول'}
-        </button>
-      </form>
+          <button className="t-btn t-btn-primary t-btn-block" type="submit" disabled={busy}>
+            {busy ? 'جارٍ الدخول…' : 'دخول'}
+          </button>
+        </form>
+      </main>
     </div>
   );
 }
