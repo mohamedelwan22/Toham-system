@@ -45,6 +45,8 @@ type Offer = {
   followups: Array<{ id: string; seq: number; date: string; text: string }>;
   approval: { approvedAmount: string; installmentsCount: number; approvedAt: string } | null;
   rejectionCategory: string | null;
+  rejectionReason: string | null;
+  assignedRepName?: string | null;
   payments: Array<{ id: string; seq: number; amount: string; date: string; method: string }>;
 };
 
@@ -90,6 +92,8 @@ export default function OfferDetailPage() {
     qc.invalidateQueries({ queryKey: ['dashboard'] });
     qc.invalidateQueries({ queryKey: ['offers'] });
     qc.invalidateQueries({ queryKey: ['opportunities'] });
+    qc.invalidateQueries({ queryKey: ['admin-offers'] });
+    qc.invalidateQueries({ queryKey: ['admin-dashboard'] });
   };
 
   const send = useMutation({
@@ -197,7 +201,7 @@ export default function OfferDetailPage() {
   return (
     <div className="t-page">
       <nav aria-label="مسار الصفحة" className="t-hint">
-        <Link to="/offers" style={{ color: 'var(--brand)', fontWeight: 700 }}>
+        <Link to={user?.role === 'admin' ? '/admin/offers' : '/offers'} style={{ color: 'var(--brand)', fontWeight: 700 }}>
           عروض السعر
         </Link>
         <span> / </span>
@@ -240,6 +244,12 @@ export default function OfferDetailPage() {
               <span className="t-def-label">الحي</span>
               <span className="t-def-value">{o.lead.district.name}</span>
             </div>
+            {user?.role === 'admin' && (
+              <div className="t-def-item">
+                <span className="t-def-label">المندوب المسند له الحي</span>
+                <span className="t-def-value">{o.assignedRepName ?? 'غير محدد'}</span>
+              </div>
+            )}
           </div>
           <p className="t-hint">
             {opportunityOpen ? (
@@ -255,6 +265,24 @@ export default function OfferDetailPage() {
           </p>
         </div>
       </div>
+
+      {o.status === 'rejected' && (
+        <section className="t-card" aria-labelledby="offer-rejection-title">
+          <div className="t-card-head">
+            <h2 className="t-card-title" id="offer-rejection-title">سبب الرفض</h2>
+            {o.rejectionCategory && (
+              <span className="t-badge t-badge-late">
+                {REJECTION_CATEGORY_LABELS[o.rejectionCategory] ?? 'غير محدد'}
+              </span>
+            )}
+          </div>
+          <div className="t-card-body">
+            <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: 0 }}>
+              {o.rejectionReason ?? 'لا يوجد سبب مكتوب لهذا العرض.'}
+            </p>
+          </div>
+        </section>
+      )}
 
       {!decided && o.reminderDue && (
         <div className="t-alert" role="alert">

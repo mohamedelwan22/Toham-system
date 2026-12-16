@@ -29,6 +29,8 @@ let baseUrl: string;
 let prisma: PrismaClient;
 let visit: VisitDate;
 let token: string;
+let adminToken: string;
+let repName: string;
 let repId: string;
 let districtId: string;
 const userIds: string[] = [];
@@ -153,6 +155,16 @@ beforeAll(async () => {
   repIds.push(rep.id);
 
   token = signToken({ userId: user.id, role: 'rep', repId: rep.id, name: user.name });
+
+  repName = rep.name;
+  const admin = await prisma.user.create({
+    data: {
+      name: `Offer admin ${RUN_ID}`, phone: '0500000099', role: 'admin',
+      username: `offer-admin-${RUN_ID}`, passwordHash: 'not-used-tokens-are-signed-directly', status: 'active',
+    },
+  });
+  userIds.push(admin.id);
+  adminToken = signToken({ userId: admin.id, role: 'admin', repId: null, name: admin.name });
 
   const district = await prisma.district.create({
     data: {
@@ -283,6 +295,28 @@ describe('قرار العرض يحسم حالة الفرصة', () => {
       notes.body.data as Array<{ offerId: string | null; opportunityName: string | null }>
     ).find((item) => item.offerId === offerId);
     expect(note?.opportunityName).toBe(name);
+  });
+
+  it('يبقي العرض المرفوض في القائمة ويعرض السبب واسم المندوب المسند له الحي للأدمن', async () => {
+    const { offerId } = await opportunityWithDraftOffer(`عرض ظاهر ${RUN_ID}`);
+    expect((await sendOffer(offerId)).status).toBe(200);
+    expect((await rejectOffer(offerId)).status).toBe(200);
+    for (const access of [token, adminToken]) {
+      for (const query of ['', '?status=rejected']) {
+        const list = await call('GET', `/api/offers${query}`, { token: access });
+        expect(list.status).toBe(200);
+        expect(list.body.data).toEqual(expect.arrayContaining([
+          expect.objectContaining({ id: offerId, status: 'rejected' }),
+        ]));
+      }
+    }
+    const repDetail = await call('GET', `/api/offers/${offerId}`, { token });
+    expect(repDetail.body.data).toMatchObject({ status: 'rejected', rejectionReason: 'الميزانية أقل من قيمة العرض' });
+    expect(repDetail.body.data).not.toHaveProperty('assignedRepName');
+    const adminDetail = await call('GET', `/api/offers/${offerId}`, { token: adminToken });
+    expect(adminDetail.body.data).toMatchObject({
+      status: 'rejected', rejectionReason: 'الميزانية أقل من قيمة العرض', assignedRepName: repName,
+    });
   });
 
   it('الإرسال مرفوض بعد القرار، وحالة الفرصة لا تتغير', async () => {

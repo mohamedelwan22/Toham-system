@@ -268,6 +268,30 @@ router.post('/', async (req, res) => {
   res.status(201).json({ success: true, data: offer });
 });
 
+const REJECTION_NOTE_PREFIX = 'سبب الرفض: ';
+
+async function recordedRejectionReason(offerId: string): Promise<string | null> {
+  const log = await prisma.auditLog.findFirst({
+    where: { entity: 'offer', entityId: offerId, action: 'reject' },
+    select: { newValue: true },
+    orderBy: { at: 'desc' },
+  });
+  if (log?.newValue) {
+    try {
+      const value = JSON.parse(log.newValue) as { reason?: unknown } | null;
+      if (typeof value?.reason === 'string' && value.reason.trim()) return value.reason.trim();
+    } catch {
+      // Some older records only have the linked rejection note.
+    }
+  }
+  const legacyNote = await prisma.note.findFirst({
+    where: { offerId, requiredAction: { startsWith: REJECTION_NOTE_PREFIX } },
+    select: { requiredAction: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  return legacyNote?.requiredAction.slice(REJECTION_NOTE_PREFIX.length).trim() || null;
+}
+
 router.get('/:id', async (req, res) => {
   const auth = req.auth!;
   const offer = await loadOffer(req.params.id);
@@ -279,7 +303,23 @@ router.get('/:id', async (req, res) => {
     res.status(403).json({ success: false, error: 'forbidden' });
     return;
   }
-  res.json({ success: true, data: decorate(offer) });
+  const [rejectionReason, assignment] = await Promise.all([
+    offer.status === 'rejected' ? recordedRejectionReason(offer.id) : null,
+    auth.role === 'admin'
+      ? prisma.district.findUnique({
+          where: { id: offer.lead.districtId },
+          select: { rep: { select: { name: true } } },
+        })
+      : null,
+  ]);
+  res.json({
+    success: true,
+    data: {
+      ...decorate(offer),
+      rejectionReason,
+      ...(auth.role === 'admin' && { assignedRepName: assignment?.rep.name ?? null }),
+    },
+  });
 });
 
 router.post('/:id/send', async (req, res) => {
@@ -708,7 +748,7 @@ router.patch('/:id/approval', async (req, res) => {
 });
 
 const rejectSchema = z.object({
-  reason: z.string().min(5, 'سبب الرفض مكتوب وإلزامي'),
+  reason: z.string().trim().min(5, 'سبب الرفض مكتوب وإلزامي'),
   rejectionCategory: z.enum(
     ['price_over_budget', 'other_resource', 'project_delayed', 'specs_mismatch'],
     {
@@ -763,7 +803,7 @@ router.post('/:id/reject', async (req, res) => {
         data: {
           clientName: offer.lead.clientName,
           phone: offer.lead.phone,
-          requiredAction: `سبب الرفض: ${parsed.data.reason}`,
+          requiredAction: `${REJECTION_NOTE_PREFIX}${parsed.data.reason}`,
           reminderDate: new Date(),
           status: 'done',
           offerId: offer.id,
@@ -772,17 +812,17 @@ router.post('/:id/reject', async (req, res) => {
           createdBy: offer.lead.rep?.userId ?? auth.userId,
         },
       });
-    });
-
-    await audit({
-      userId: auth.userId,
-      action: 'reject',
-      entity: 'offer',
-      entityId: offer.id,
-      newValue: {
-        reason: parsed.data.reason,
-        rejectionCategory: parsed.data.rejectionCategory,
-      },
+      await audit({
+        tx,
+        userId: auth.userId,
+        action: 'reject',
+        entity: 'offer',
+        entityId: offer.id,
+        newValue: {
+          reason: parsed.data.reason,
+          rejectionCategory: parsed.data.rejectionCategory,
+        },
+      });
     });
 
     res.json({ success: true, data: { id: offer.id, status: 'rejected' } });
