@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { errorMessage } from '../lib/api';
+import PasswordField from '../components/PasswordField';
 import '../styles/toham.css';
 
 /** أيقونة الخطأ: دايرة وفيها علامة تعجب، زي التصميم. */
@@ -94,20 +95,20 @@ export default function LoginPage() {
             <label className="t-label" htmlFor="password">
               كلمة المرور
             </label>
-            <input
+            <PasswordField
               id="password"
-              className={error ? 't-input t-input-invalid' : 't-input'}
-              type="password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={setPassword}
+              onClear={() => setPassword('')}
               autoComplete="current-password"
-              aria-invalid={error ? true : undefined}
               required
+              invalid={Boolean(error)}
+              describedBy={error ? 'login-password-error' : undefined}
             />
           </div>
 
           {error && (
-            <p className="login-error" role="alert">
+            <p className="login-error" id="login-password-error" role="alert">
               <ErrorMark />
               {error}
             </p>

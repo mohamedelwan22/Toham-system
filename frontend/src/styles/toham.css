@@ -473,6 +473,49 @@ nav.t-hint a::after,
   border-color: var(--danger);
 }
 
+/* خانة كلمة مرور بزرار عين جوه الحقل: الزرار متثبت فوق الحقل، فالحقل بياخد
+   مساحة على آخر السطر عشان الكتابة ما تدخلش تحته، وارتفاع الحقل ما بيتغيّرش. */
+.t-password {
+  position: relative;
+  display: block;
+}
+
+.t-password > .t-input {
+  padding-inline-end: 46px;
+}
+
+.t-password-toggle {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: 3px;
+  transform: translateY(-50%);
+  inline-size: 44px;
+  block-size: 44px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.t-password-toggle:hover:not(:disabled) {
+  color: var(--text);
+}
+
+.t-password-toggle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  color: var(--text);
+}
+
+.t-password-toggle:disabled {
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
 .t-textarea {
   min-height: 104px;
   padding: var(--space-2) var(--space-3);

@@ -559,6 +559,11 @@
   background: var(--login-field-error);
 }
 
+/* الحقل هنا حشوه ١٤px من القاعدة، والزرار محتاج مساحته في آخر السطر. */
+.login-card .t-password > .t-input {
+  padding-inline-end: 46px;
+}
+
 .login-error {
   display: flex;
   align-items: center;

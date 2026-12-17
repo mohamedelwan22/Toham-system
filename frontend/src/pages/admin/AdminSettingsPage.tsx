@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import PasswordField from '../../components/PasswordField';
 import '../../styles/toham.css';
 
 type RepCredentialRow = {
@@ -267,28 +268,26 @@ export default function AdminSettingsPage(): JSX.Element {
                 <label className="t-label" htmlFor="settings-current">
                   كلمة المرور الحالية
                 </label>
-                <input
+                <PasswordField
                   id="settings-current"
-                  className="t-input"
-                  type="password"
+                  value={currentPassword}
+                  onChange={setCurrentPassword}
+                  onClear={() => setCurrentPassword('')}
                   dir="ltr"
                   autoComplete="current-password"
-                  value={currentPassword}
-                  onChange={(event) => setCurrentPassword(event.target.value)}
                 />
               </div>
               <div className="t-field">
                 <label className="t-label" htmlFor="settings-new">
                   كلمة المرور الجديدة
                 </label>
-                <input
+                <PasswordField
                   id="settings-new"
-                  className="t-input"
-                  type="password"
+                  value={newPassword}
+                  onChange={setNewPassword}
+                  onClear={() => setNewPassword('')}
                   dir="ltr"
                   autoComplete="new-password"
-                  value={newPassword}
-                  onChange={(event) => setNewPassword(event.target.value)}
                 />
                 <span className="t-hint">٨ أحرف على الأقل.</span>
               </div>
