@@ -286,12 +286,12 @@ model Note {
   @@map("notes")
 }
 
-/// عمولة الطفايات: سجل واحد لكل شهر بثلاث خانات يدخلها المدير — إجمالي
-/// الدخل، والعمولة، والمستحق.
+/// عمولة الطفايات: سجل واحد لكل شهر، مع يوم اختياري داخل الشهر.
 model FireCommission {
   id          String   @id @default(uuid())
   year        Int
   month       Int
+  day         Int?
   totalIncome Decimal  @db.Decimal(12, 2)
   commission  Decimal  @db.Decimal(12, 2)
   due         Decimal  @db.Decimal(12, 2)
