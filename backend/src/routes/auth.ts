@@ -6,6 +6,12 @@ import { signToken } from '../lib/jwt';
 import { requireAuth } from '../middleware/auth';
 import { loginRateLimit } from '../middleware/rateLimit';
 import { audit } from '../lib/audit';
+import {
+  findUserByUsername,
+  normalizeUsername,
+  USERNAME_TAKEN_MESSAGE,
+  usernameTaken,
+} from '../lib/username';
 
 const router = Router();
 
@@ -21,10 +27,9 @@ router.post('/login', loginRateLimit, async (req, res) => {
     return;
   }
 
-  const user = await prisma.user.findUnique({
-    where: { username: parsed.data.username },
-    include: { rep: true },
-  });
+  // اسم الدخول بيتقارن من غير حساسية لحالة الحروف: «Ahmed» و«ahmed» اسم واحد،
+  // واللي اتخزن بحروف كبيرة قبل التوحيد بيدخل برضه.
+  const user = await findUserByUsername(parsed.data.username);
 
   if (!user || user.status !== 'active') {
     res.status(401).json({ success: false, error: 'اسم الدخول أو كلمة المرور غير صحيحة' });
@@ -42,6 +47,7 @@ router.post('/login', loginRateLimit, async (req, res) => {
     role: user.role,
     repId: user.rep?.id ?? null,
     name: user.name,
+    tokenVersion: user.tokenVersion,
   });
 
   res.json({
@@ -64,6 +70,11 @@ router.post('/login', loginRateLimit, async (req, res) => {
  *
  * كلمة المرور الحالية مطلوبة، والجديدة لا تقل عن ٨ أحرف وتُحفظ مشفّرة. المسار
  * يخدم الإعدادات: المدير يغيّر كلمته من غير أن يمر على أحد.
+ *
+ * تغيير كلمة المرور بيزوّد `tokenVersion`، فكل جلسة اتفتحت قبل التغيير بتبقى
+ * باطلة — وأي جهاز تاني كان داخل بالحساب لازم يدخل بالباسورد الجديد. الجلسة
+ * اللي طلبت التغيير نفسها بتاخد توكنًا جديدًا في نفس الاستجابة، عشان ما يخرجش
+ * المستخدم من الشاشة اللي هو واقف فيها وهو لسه حالًا مغير الباسورد.
  */
 router.post('/password', requireAuth, async (req, res) => {
   const parsed = z
@@ -97,13 +108,13 @@ router.post('/password', requireAuth, async (req, res) => {
     return;
   }
 
-  const nextUsername = parsed.data.newUsername?.trim();
+  // اسم الدخول الجديد يتخزن ويُقارن بحروف صغيرة، زي مسار إنشاء الحساب بالظبط.
+  const nextUsername = parsed.data.newUsername ? normalizeUsername(parsed.data.newUsername) : undefined;
   if (nextUsername && nextUsername !== user.username) {
-    const taken = await prisma.user.findUnique({ where: { username: nextUsername } });
-    if (taken) {
+    if (await usernameTaken(nextUsername, user.id)) {
       res.status(409).json({
         success: false,
-        error: 'اسم المستخدم محجوز لحساب آخر',
+        error: USERNAME_TAKEN_MESSAGE,
         field: 'newUsername',
       });
       return;
@@ -115,6 +126,8 @@ router.post('/password', requireAuth, async (req, res) => {
       where: { id: user.id },
       data: {
         passwordHash: await bcrypt.hash(parsed.data.newPassword, 10),
+        // كل التوكنات اللي فاتت بتبقى نسخة قديمة.
+        tokenVersion: { increment: 1 },
         ...(nextUsername && nextUsername !== user.username ? { username: nextUsername } : {}),
       },
     });
@@ -133,7 +146,16 @@ router.post('/password', requireAuth, async (req, res) => {
     return saved;
   });
 
-  res.json({ success: true, data: { id: updated.id, username: updated.username } });
+  // توكن جديد للجهاز اللي غيّر الباسورد، بنسخة الجلسات الجديدة.
+  const token = signToken({
+    userId: updated.id,
+    role: updated.role,
+    repId: req.auth!.repId,
+    name: updated.name,
+    tokenVersion: updated.tokenVersion,
+  });
+
+  res.json({ success: true, data: { id: updated.id, username: updated.username, token } });
 });
 
 router.get('/me', requireAuth, async (req, res) => {

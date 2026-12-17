@@ -15,6 +15,14 @@ type AuthContextValue = {
   logout: () => void;
   /** بعد تعديل بيانات الحساب: بيقرا /auth/me ويحدّث الجلسة والاسم في الشاشة. */
   refresh: () => Promise<void>;
+  /**
+   * التوكن اللي الخادم بيرجّعه بعد تغيير كلمة المرور.
+   *
+   * تغيير الباسورد بيلغي كل التوكنات القديمة، فالتوكن اللي في المتصفح ده كمان
+   * بيبقى باطلًا. الخادم بيبعت توكنًا جديدًا لنفس الجلسة، وده اللي بيتحفظ هنا
+   * عشان المستخدم يفضل في شاشته بدل ما يتحوّل لصفحة الدخول وهو لسه حالًا حفظ.
+   */
+  replaceToken: (token: string) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -113,6 +121,9 @@ export function AuthProvider({ children }: { children: ReactNode }): JSX.Element
         const fresh = toSessionUser(res.data.data as MePayload);
         localStorage.setItem('user', JSON.stringify(fresh));
         setUser(fresh);
+      },
+      replaceToken(token): void {
+        localStorage.setItem('token', token);
       },
     }),
     [user]

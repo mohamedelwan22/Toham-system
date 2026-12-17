@@ -49,7 +49,7 @@ async function copyText(text: string): Promise<boolean> {
  * مكان؛ اللي بيتعرض مرة واحدة هو الباسورد الجديد اللي النظام يولّده وقت الطلب.
  */
 export default function AdminSettingsPage(): JSX.Element {
-  const { user, refresh } = useAuth();
+  const { user, refresh, replaceToken } = useAuth();
   const queryClient = useQueryClient();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -68,13 +68,19 @@ export default function AdminSettingsPage(): JSX.Element {
 
   const changePassword = useMutation({
     mutationFn: async (requestedUsername: string) => {
-      await api.post('/auth/password', {
+      const res = await api.post('/auth/password', {
         currentPassword,
         newPassword,
-        ...(requestedUsername.trim() && requestedUsername.trim() !== user?.username
+        ...(requestedUsername.trim() &&
+        requestedUsername.trim().toLowerCase() !== (user?.username ?? '').toLowerCase()
           ? { newUsername: requestedUsername.trim() }
           : {}),
       });
+      // تغيير الباسورد بيلغي كل التوكنات القديمة، والتوكن اللي في المتصفح ده
+      // واحد منها. الخادم بيبعت توكنًا جديدًا لنفس الجلسة، وبيتحفظ قبل أي طلب
+      // تاني (زي /auth/me اللي جوه refresh).
+      const data = res.data.data as { id: string; username: string; token?: string };
+      if (data.token) replaceToken(data.token);
     },
     onSuccess: async (_data, requestedUsername) => {
       setSaved(true);
@@ -255,7 +261,7 @@ export default function AdminSettingsPage(): JSX.Element {
                   value={newUsername}
                   onChange={(event) => setNewUsername(event.target.value)}
                 />
-                <span className="t-hint">حروف إنجليزية وأرقام ونقطة/شرطة، ٣ أحرف على الأقل.</span>
+                <span className="t-hint">حروف إنجليزية وأرقام ونقطة/شرطة، ٣ أحرف على الأقل. الحروف الكبيرة والصغيرة واحد.</span>
               </div>
               <div className="t-field">
                 <label className="t-label" htmlFor="settings-current">

@@ -390,7 +390,8 @@ export default function AdminRepsPage(): JSX.Element {
                     </span>
                   ) : (
                     <span className="t-hint" id="rep-username-hint">
-                      يستخدمه المندوب للدخول، ولا يتكرر مع مندوب آخر.
+                      يستخدمه المندوب للدخول. الحروف الكبيرة والصغيرة واحد، فلا يتكرر مع مندوب
+                      آخر — لو الاسم محجوز ضيف أرقام جنبه.
                     </span>
                   )}
                 </div>

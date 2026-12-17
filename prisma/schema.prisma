@@ -81,6 +81,10 @@ model User {
   passwordHash String
   status       UserStatus @default(active)
   createdAt    DateTime   @default(now())
+  /// نسخة الجلسات: بتزيد واحد مع كل تغيير لكلمة المرور، والتوكن بيحمل الرقم
+  /// اللي اتوقّع بيه. الوسيط بيقارن الرقمين في كل طلب، فأي جلسة اتفتحت قبل
+  /// التغيير بتبقى باطلة من أول طلب بعده.
+  tokenVersion Int        @default(0)
 
   rep       Rep?
   notes     Note[]

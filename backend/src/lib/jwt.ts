@@ -5,7 +5,21 @@ export type TokenPayload = {
   role: 'admin' | 'rep';
   repId: string | null;
   name: string;
+  /**
+   * رقم نسخة الجلسات وقت إصدار التوكن (`User.tokenVersion`). بيتقارن بالرقم
+   * اللي في الداتابيز في كل طلب، فأي تغيير لكلمة المرور بيلغي كل توكن قديم.
+   *
+   * اختياري عن قصد: التوكنات اللي اتوقّعت قبل ما العمود يتضاف مالهاش الرقم ده،
+   * وبتتحسب صفر زي المستخدمين القدام اللي نسختهم صفر — فما حدش يخرج من حسابه
+   * بمجرد النشر، وأول تغيير باسورد بيلغيهم زي أي توكن تاني.
+   */
+  tokenVersion?: number;
 };
+
+/** رقم النسخة اللي التوكن بيحملها، والتوكن القديم اللي مالوش رقم نسخته صفر. */
+export function tokenVersionOf(payload: TokenPayload): number {
+  return payload.tokenVersion ?? 0;
+}
 
 const MIN_SECRET_LENGTH = 32;
 

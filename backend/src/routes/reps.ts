@@ -9,6 +9,7 @@ import { appToday, dayBound, dayTimeInstant, storedDay } from '../lib/day';
 import { auditActionLabel, auditDetailText } from '../lib/auditLabels';
 import { compareTimelineDesc } from '../lib/timeline';
 import { generatePassword } from '../lib/passwords';
+import { normalizeUsername, USERNAME_TAKEN_MESSAGE, usernameTaken } from '../lib/username';
 
 const router = Router();
 
@@ -172,10 +173,10 @@ router.post('/', async (req, res) => {
     return;
   }
 
-  const username = parsed.data.username.toLowerCase();
-  const existing = await prisma.user.findUnique({ where: { username }, select: { id: true } });
-  if (existing) {
-    res.status(409).json({ success: false, error: 'اسم الدخول مستخدم بالفعل', field: 'username' });
+  const username = normalizeUsername(parsed.data.username);
+  // المقارنة بحروف صغيرة: «Ahmed» محجوز لو «ahmed» موجود.
+  if (await usernameTaken(username)) {
+    res.status(409).json({ success: false, error: USERNAME_TAKEN_MESSAGE, field: 'username' });
     return;
   }
 
@@ -257,7 +258,7 @@ router.post('/', async (req, res) => {
   } catch (error) {
     const code = (error as { code?: string }).code;
     if (code === 'P2002') {
-      res.status(409).json({ success: false, error: 'اسم الدخول مستخدم بالفعل', field: 'username' });
+      res.status(409).json({ success: false, error: USERNAME_TAKEN_MESSAGE, field: 'username' });
       return;
     }
     throw error;
@@ -318,7 +319,8 @@ router.patch('/:id/status', async (req, res) => {
  * POST /api/reps/:id/password — الأدمن يضع كلمة مرور جديدة (FR-28).
  *
  * تُحفظ مشفّرة، ولا تُعاد في الاستجابة. كلمة المرور القديمة تتوقف في الحال،
- * والتوكنات القائمة تنتهي مع أول طلب بعد الإيقاف أو بعد ١٢ ساعة كحد أقصى.
+ * وكل جلسة فاتحة للحساب بتبقى باطلة في نفس اللحظة: `tokenVersion` بيزيد مع
+ * الحفظ، والوسيط بيرفض أي توكن برقم قديم. المندوب يدخل بالباسورد الجديد على طول.
  */
 router.post('/:id/password', async (req, res) => {
   const parsed = z
@@ -339,7 +341,10 @@ router.post('/:id/password', async (req, res) => {
   }
 
   const passwordHash = await bcrypt.hash(parsed.data.password, 10);
-  await prisma.user.update({ where: { id: rep.userId }, data: { passwordHash } });
+  await prisma.user.update({
+    where: { id: rep.userId },
+    data: { passwordHash, tokenVersion: { increment: 1 } },
+  });
 
   await audit({
     userId: req.auth!.userId,
@@ -378,15 +383,14 @@ router.patch('/:id/username', async (req, res) => {
     return;
   }
 
-  const username = parsed.data.username.toLowerCase();
+  const username = normalizeUsername(parsed.data.username);
   if (username === rep.user.username) {
     res.json({ success: true, data: { id: rep.id, username } });
     return;
   }
 
-  const taken = await prisma.user.findUnique({ where: { username }, select: { id: true } });
-  if (taken) {
-    res.status(409).json({ success: false, error: 'اسم الدخول مستخدم بالفعل', field: 'username' });
+  if (await usernameTaken(username, rep.userId)) {
+    res.status(409).json({ success: false, error: USERNAME_TAKEN_MESSAGE, field: 'username' });
     return;
   }
 
@@ -406,7 +410,7 @@ router.patch('/:id/username', async (req, res) => {
   } catch (error) {
     const code = (error as { code?: string }).code;
     if (code === 'P2002') {
-      res.status(409).json({ success: false, error: 'اسم الدخول مستخدم بالفعل', field: 'username' });
+      res.status(409).json({ success: false, error: USERNAME_TAKEN_MESSAGE, field: 'username' });
       return;
     }
     throw error;
@@ -437,7 +441,10 @@ router.post('/:id/password/generate', async (req, res) => {
   const passwordHash = await bcrypt.hash(password, 10);
 
   await prisma.$transaction(async (tx) => {
-    await tx.user.update({ where: { id: rep.userId }, data: { passwordHash } });
+    await tx.user.update({
+      where: { id: rep.userId },
+      data: { passwordHash, tokenVersion: { increment: 1 } },
+    });
     await audit({
       tx,
       userId: req.auth!.userId,

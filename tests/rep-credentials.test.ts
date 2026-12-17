@@ -362,3 +362,179 @@ describe('تعديل اسم الدخول', () => {
     ).toBe(404);
   });
 });
+
+describe('اسم الدخول بحروف صغيرة', () => {
+  it('يتخزن بحروف صغيرة، ويدخل بيه المندوب بأي حالة حروف', async () => {
+    const typedUsername = `CaseRep-${RUN_ID}`;
+    const body = { ...newRepBody('case'), username: typedUsername };
+    const created = await call('POST', '/api/reps', { token: adminToken, body });
+    expect(created.status).toBe(201);
+    const rep = created.body.data as { id: string; userId: string; username: string };
+    userIds.push(rep.userId);
+    repIds.push(rep.id);
+
+    // المخزّن والمُعاد واحد: حروف صغيرة.
+    expect(rep.username).toBe(typedUsername.toLowerCase());
+    const stored = await prisma.user.findUnique({ where: { id: rep.userId } });
+    expect(stored?.username).toBe(typedUsername.toLowerCase());
+
+    // وكل الحالات بتدخل على نفس الحساب.
+    for (const typed of [rep.username, typedUsername, typedUsername.toUpperCase()]) {
+      const res = await loginAs(typed, body.password);
+      expect(res.status).toBe(200);
+      expect((res.body.data as { user: { username: string } }).user.username).toBe(rep.username);
+    }
+  });
+
+  it('اسم مكرر بحروف مختلفة بيترفض، والرسالة بتطلب أرقام', async () => {
+    const { rep } = await createRep('dup');
+    const upper = rep.username.toUpperCase();
+
+    const created = await call('POST', '/api/reps', {
+      token: adminToken,
+      body: { ...newRepBody('dupnew'), username: upper },
+    });
+    expect(created.status).toBe(409);
+    expect(created.body.field).toBe('username');
+    expect(String(created.body.error)).toContain('أرقام');
+    // ما اتخلقش حساب تاني بالاسم ده.
+    expect(
+      await prisma.user.count({ where: { username: { equals: upper, mode: 'insensitive' } } })
+    ).toBe(1);
+
+    const other = await createRep('dupother');
+    const conflict = await call('PATCH', `/api/reps/${other.rep.id}/username`, {
+      token: adminToken,
+      body: { username: upper },
+    });
+    expect(conflict.status).toBe(409);
+    expect(String(conflict.body.error)).toContain('أرقام');
+  });
+
+  it('تغيير الاسم من الإعدادات بيمر على نفس القاعدة', async () => {
+    const { rep, body } = await createRep('selfdup');
+    const taken = rep.username.toUpperCase();
+    const login = await loginAs(rep.username, body.password);
+    expect(login.status).toBe(200);
+    const ownToken = (login.body.data as { token: string }).token;
+
+    const res = await call('POST', '/api/auth/password', {
+      token: ownToken,
+      body: { currentPassword: body.password, newPassword: 'NextPass@12345', newUsername: taken },
+    });
+    // الاسم اللي هو هو بحروف كبيرة مش «اسم جديد»: بيتقارن بعد التوحيد.
+    expect(res.status).toBe(200);
+    expect((res.body.data as { username: string }).username).toBe(rep.username);
+
+    // واسم مندوب تاني بحروف كبيرة بيترفض.
+    const other = await createRep('selfdup2');
+    const otherLogin = await loginAs(other.rep.username, other.body.password);
+    const otherToken = (otherLogin.body.data as { token: string }).token;
+    const conflict = await call('POST', '/api/auth/password', {
+      token: otherToken,
+      body: {
+        currentPassword: other.body.password,
+        newPassword: 'NextPass@12345',
+        newUsername: rep.username.toUpperCase(),
+      },
+    });
+    expect(conflict.status).toBe(409);
+    expect(String(conflict.body.error)).toContain('أرقام');
+    const stored = await prisma.user.findUnique({ where: { id: other.rep.userId } });
+    expect(stored?.username).toBe(other.rep.username);
+  });
+});
+
+describe('تغيير كلمة المرور بيلغي الجلسات القديمة', () => {
+  it('الأدمن بيحط باسورد جديد: توكن المندوب القديم يبقى باطلًا في الحال', async () => {
+    const { rep } = await createRep('revoke');
+    const login = await loginAs(rep.username, OLD_PASSWORD);
+    expect(login.status).toBe(200);
+    const oldToken = (login.body.data as { token: string }).token;
+    expect((await call('GET', '/api/auth/me', { token: oldToken })).status).toBe(200);
+
+    const reset = await call('POST', `/api/reps/${rep.id}/password`, {
+      token: adminToken,
+      body: { password: 'BrandNew@12345' },
+    });
+    expect(reset.status).toBe(200);
+
+    const stale = await call('GET', '/api/auth/me', { token: oldToken });
+    expect(stale.status).toBe(401);
+    expect(String(stale.body.error)).toContain('كلمة المرور اتغيرت');
+
+    const fresh = await loginAs(rep.username, 'BrandNew@12345');
+    expect(fresh.status).toBe(200);
+    const freshToken = (fresh.body.data as { token: string }).token;
+    expect((await call('GET', '/api/auth/me', { token: freshToken })).status).toBe(200);
+  });
+
+  it('الباسورد المولّد بيلغي التوكن القديم كمان', async () => {
+    const { rep } = await createRep('revokegen');
+    const login = await loginAs(rep.username, OLD_PASSWORD);
+    const oldToken = (login.body.data as { token: string }).token;
+
+    const generated = await call('POST', `/api/reps/${rep.id}/password/generate`, {
+      token: adminToken,
+    });
+    expect(generated.status).toBe(200);
+    const password = (generated.body.data as { password: string }).password;
+
+    expect((await call('GET', '/api/auth/me', { token: oldToken })).status).toBe(401);
+
+    const fresh = await loginAs(rep.username, password);
+    expect(fresh.status).toBe(200);
+    expect(
+      (
+        await call('GET', '/api/auth/me', {
+          token: (fresh.body.data as { token: string }).token,
+        })
+      ).status
+    ).toBe(200);
+  });
+
+  it('من الإعدادات: كل جلسة قديمة بتبقى باطلة، والجلسة اللي غيّرت بتاخد توكن جديد', async () => {
+    const bcrypt = await import('bcryptjs');
+    const username = `self-${RUN_ID}`;
+    const user = await prisma.user.create({
+      data: {
+        name: `Self ${RUN_ID}`,
+        phone: '0500000011',
+        role: 'admin',
+        username,
+        passwordHash: await bcrypt.hash('StartPass@12345', 10),
+        status: 'active',
+      },
+    });
+    userIds.push(user.id);
+
+    const first = await loginAs(username, 'StartPass@12345');
+    const second = await loginAs(username.toUpperCase(), 'StartPass@12345');
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    const changedToken = (first.body.data as { token: string }).token;
+    const otherDeviceToken = (second.body.data as { token: string }).token;
+
+    const changed = await call('POST', '/api/auth/password', {
+      token: changedToken,
+      body: { currentPassword: 'StartPass@12345', newPassword: 'NextPass@12345' },
+    });
+    expect(changed.status).toBe(200);
+    const nextToken = (changed.body.data as { token: string }).token;
+    expect(typeof nextToken).toBe('string');
+
+    // الجديد شغال، والاتنين القديمين باطلين — حتى اللي طلب التغيير.
+    expect((await call('GET', '/api/auth/me', { token: nextToken })).status).toBe(200);
+    expect((await call('GET', '/api/auth/me', { token: changedToken })).status).toBe(401);
+    expect((await call('GET', '/api/auth/me', { token: otherDeviceToken })).status).toBe(401);
+
+    // والباسورد القديم ما يدخلش، والجديد يدخل.
+    expect((await loginAs(username, 'StartPass@12345')).status).toBe(401);
+    expect((await loginAs(username, 'NextPass@12345')).status).toBe(200);
+  });
+
+  it('التوكنات اللي اتوقّعت قبل العمود (من غير رقم نسخة) بتفضل شغالة لحد أول تغيير', async () => {
+    // توكن قديم بلا `tokenVersion` = نسخة صفر = نفس رقم المستخدم الجديد.
+    expect((await call('GET', '/api/auth/me', { token: repToken })).status).toBe(200);
+  });
+});
