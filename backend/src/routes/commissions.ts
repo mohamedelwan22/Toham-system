@@ -123,12 +123,13 @@ router.patch('/reps/:repId', requireAdmin, async (req, res) => {
 const fireSchema = z.object({
   year: z.number().int().min(2000).max(2100).optional(),
   month: z.number().int().min(1).max(12).optional(),
+  day: z.number().int().min(1).max(31).nullable().optional(),
   totalIncome: z.number({ invalid_type_error: 'إجمالي الدخل يجب أن يكون رقمًا' }).min(0, 'إجمالي الدخل لا يقل عن صفر'),
   commission: z.number({ invalid_type_error: 'العمولة يجب أن تكون رقمًا' }).min(0, 'العمولة لا تقل عن صفر'),
   due: z.number({ invalid_type_error: 'المستحق يجب أن يكون رقمًا' }).min(0, 'المستحق لا يقل عن صفر'),
 });
 
-/** عمولة الطفايات: ثلاث خانات لكل شهر — إجمالي الدخل، والعمولة، والمستحق. */
+/** عمولة الطفايات: سجل لكل شهر، مع يوم اختياري. */
 router.get('/fire', requireAdmin, async (req, res) => {
   const { year, month } = readPeriod(req.query as Record<string, unknown>);
   const row = await prisma.fireCommission.findUnique({ where: { year_month: { year, month } } });
@@ -137,11 +138,31 @@ router.get('/fire', requireAdmin, async (req, res) => {
     data: {
       year,
       month,
+      day: row?.day ?? null,
       totalIncome: row ? Number(row.totalIncome) : 0,
       commission: row ? Number(row.commission) : 0,
       due: row ? Number(row.due) : 0,
       saved: Boolean(row),
       updatedAt: row?.updatedAt ?? null,
+    },
+  });
+});
+
+router.get('/fire/months', requireAdmin, async (_req, res) => {
+  const months = await prisma.fireCommission.findMany({
+    orderBy: [{ year: 'desc' }, { month: 'desc' }],
+    select: { year: true, month: true, day: true, totalIncome: true, commission: true, due: true, updatedAt: true },
+  });
+  res.json({
+    success: true,
+    data: {
+      rows: months.map((row) => ({
+        ...row,
+        totalIncome: Number(row.totalIncome),
+        commission: Number(row.commission),
+        due: Number(row.due),
+        saved: true,
+      })),
     },
   });
 });
@@ -154,6 +175,11 @@ router.put('/fire', requireAdmin, async (req, res) => {
     return;
   }
   const { year, month } = readPeriod(parsed.data as unknown as Record<string, unknown>);
+  const { day } = parsed.data;
+  if (day != null && day > new Date(Date.UTC(year, month, 0)).getUTCDate()) {
+    res.status(400).json({ success: false, error: 'اليوم المحدّد غير موجود في هذا الشهر.' });
+    return;
+  }
   const values = {
     totalIncome: parsed.data.totalIncome,
     commission: parsed.data.commission,
@@ -163,8 +189,8 @@ router.put('/fire', requireAdmin, async (req, res) => {
   const previous = await prisma.fireCommission.findUnique({ where: { year_month: { year, month } } });
   const saved = await prisma.fireCommission.upsert({
     where: { year_month: { year, month } },
-    create: { year, month, ...values },
-    update: values,
+    create: { year, month, day: day ?? null, ...values },
+    update: { ...values, ...(day === undefined ? {} : { day }) },
   });
 
   await audit({
@@ -176,13 +202,14 @@ router.put('/fire', requireAdmin, async (req, res) => {
       ? {
           totalIncome: Number(previous.totalIncome),
           commission: Number(previous.commission),
+          day: previous.day,
           due: Number(previous.due),
         }
       : undefined,
-    newValue: { year, month, ...values },
+    newValue: { year, month, day: saved.day, ...values },
   });
 
-  res.json({ success: true, data: { year, month, ...values, saved: true, updatedAt: saved.updatedAt } });
+  res.json({ success: true, data: { year, month, day: saved.day, ...values, saved: true, updatedAt: saved.updatedAt } });
 });
 
 export default router;
