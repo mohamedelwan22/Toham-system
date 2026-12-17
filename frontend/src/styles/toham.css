@@ -356,8 +356,11 @@ nav.t-hint a::after,
 .t-tab::after {
   content: '';
   position: absolute;
-  inset-block: 50%;
-  inset-inline: 50%;
+  /* التمركز بإحداثيات فيزيائية (top/left) مش منطقية: في RTL كان
+     `inset-inline: 50%` بيحط الحافتين اليمين والشمال على 50%، فالعنصر
+     الشفاف بيطلع بره الرابط بنص عرضه ويسرق كليكات من المحتوى المجاور. */
+  top: 50%;
+  left: 50%;
   translate: -50% -50%;
   inline-size: max(100%, 44px);
   block-size: max(100%, 44px);

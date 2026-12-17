@@ -173,6 +173,24 @@ export default function Layout(): JSX.Element {
         aria-label="التنقل الرئيسي"
         onKeyDown={trapFocus}
       >
+        {/* زرار إغلاق جوّه الدرج نفسه: على الموبايل الدرج بيغطي زرار القائمة
+            في الشريط العلوي، فلازم يبقى فيه زرار إغلاق ظاهر فوق الدرج. */}
+        <button
+          type="button"
+          className="sidebar-close"
+          aria-label="إغلاق القائمة"
+          onClick={closeNav}
+        >
+          <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+            <path
+              d="M5 5l10 10M15 5L5 15"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
+        </button>
         <div className="brand">
           <img className="brand-logo" src="/brand/logo-toham.png" alt="تُهام" width={104} height={52} />
           <span className="brand-sub">TOHAM SAFETY</span>
