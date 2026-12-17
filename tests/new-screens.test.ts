@@ -341,11 +341,65 @@ describe('عمولة الطفايات', () => {
       { token: adminToken }
     );
     expect(res.body.data).toMatchObject({
+      day: null,
       totalIncome: 50000,
       commission: 2500,
       due: 1000,
       saved: true,
     });
+  });
+
+  it('تعرض للمدير الشهور المحفوظة فقط، من الأحدث للأقدم، دون تكرار بعد التعديل', async () => {
+    const periods = [{ year: 2098, month: 12 }, { year: 2099, month: 1 }, { year: 2099, month: 2 }];
+    const criteria = { OR: periods };
+    expect(await prisma.fireCommission.count({ where: criteria })).toBe(0);
+    const write = (period: (typeof periods)[number], totalIncome: number, day?: number) =>
+      call('PUT', '/api/commissions/fire', {
+        token: adminToken,
+        body: { ...period, ...(day === undefined ? {} : { day }), totalIncome, commission: 27.25, due: 10.5 },
+      });
+
+    try {
+      expect((await write(periods[2], 200.25)).status).toBe(200);
+      expect((await write(periods[1], 100.5, 14)).status).toBe(200);
+      expect((await write(periods[0], 300)).status).toBe(200);
+      expect((await write(periods[1], 123.45)).status).toBe(200);
+      const res = await call('GET', '/api/commissions/fire/months', { token: adminToken });
+      expect(res.status).toBe(200);
+      expect(res.body.success).toBe(true);
+      const { rows } = res.body.data as { rows: Array<{ year: number; month: number }> };
+      expect(rows.filter(({ year }) => year === 2098 || year === 2099)).toEqual([
+        { ...periods[2], day: null, totalIncome: 200.25, commission: 27.25, due: 10.5, saved: true, updatedAt: expect.any(String) },
+        { ...periods[1], day: 14, totalIncome: 123.45, commission: 27.25, due: 10.5, saved: true, updatedAt: expect.any(String) },
+        { ...periods[0], day: null, totalIncome: 300, commission: 27.25, due: 10.5, saved: true, updatedAt: expect.any(String) },
+      ]);
+    } finally {
+      await prisma.fireCommission.deleteMany({ where: criteria });
+    }
+  });
+
+  it('يتحقق من صحة اليوم داخل الشهر ويقبل مسح اليوم دون حذف الشهر', async () => {
+    const period = { year: 2096, month: 2 };
+    expect(await prisma.fireCommission.count({ where: period })).toBe(0);
+    const put = (day: number | null) => call('PUT', '/api/commissions/fire', {
+      token: adminToken,
+      body: { ...period, day, totalIncome: 100, commission: 10, due: 5 },
+    });
+    try {
+      expect((await put(30)).status).toBe(400);
+      expect((await put(29)).body.data).toMatchObject({ saved: true, day: 29 });
+      expect((await put(null)).body.data).toMatchObject({ saved: true, day: null });
+      expect(await prisma.fireCommission.count({ where: period })).toBe(1);
+      const saved = await call('GET', '/api/commissions/fire?year=2096&month=2', { token: adminToken });
+      expect(saved.body.data).toMatchObject({ saved: true, day: null });
+    } finally {
+      await prisma.fireCommission.deleteMany({ where: period });
+    }
+  });
+
+  it('يمنع قراءة قائمة الشهور من دون تسجيل الدخول أو بحساب مندوب', async () => {
+    expect((await call('GET', '/api/commissions/fire/months')).status).toBe(401);
+    expect((await call('GET', '/api/commissions/fire/months', { token: repAToken })).status).toBe(403);
   });
 
   it('يمنع المندوب من قراءتها أو تعديلها', async () => {
