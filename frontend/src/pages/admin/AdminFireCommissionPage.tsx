@@ -30,6 +30,12 @@ const MONTHS = [
 ];
 
 const money = formatMoney;
+const savedClock = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hourCycle: 'h23',
+});
 
 /**
  * عمولة الطفايات: ثلاث خانات لكل شهر — إجمالي الدخل، والعمولة، والمستحق.
@@ -41,7 +47,6 @@ export default function AdminFireCommissionPage(): JSX.Element {
   const [year, setYear] = useState(today.getFullYear());
   const [month, setMonth] = useState(today.getMonth() + 1);
   const [form, setForm] = useState({ totalIncome: '', commission: '', due: '' });
-  const [saved, setSaved] = useState(false);
 
   const fire = useQuery({
     queryKey: ['fire-commission', year, month],
@@ -56,7 +61,6 @@ export default function AdminFireCommissionPage(): JSX.Element {
       commission: String(fire.data.commission),
       due: String(fire.data.due),
     });
-    setSaved(false);
   }, [fire.data]);
 
   const save = useMutation({
@@ -68,10 +72,7 @@ export default function AdminFireCommissionPage(): JSX.Element {
         commission: Number(form.commission || 0),
         due: Number(form.due || 0),
       }),
-    onSuccess: async () => {
-      setSaved(true);
-      await queryClient.invalidateQueries({ queryKey: ['fire-commission'] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['fire-commission', year, month] }),
   });
 
   const field = (key: 'totalIncome' | 'commission' | 'due', label: string, id: string): JSX.Element => (
@@ -86,9 +87,10 @@ export default function AdminFireCommissionPage(): JSX.Element {
         min={0}
         step="0.01"
         value={form[key]}
+        disabled={save.isPending}
         onChange={(event) => {
           setForm((current) => ({ ...current, [key]: event.target.value }));
-          setSaved(false);
+          save.reset();
         }}
       />
     </div>
@@ -109,7 +111,11 @@ export default function AdminFireCommissionPage(): JSX.Element {
             id="fire-month"
             className="t-input"
             value={month}
-            onChange={(event) => setMonth(Number(event.target.value))}
+            disabled={save.isPending}
+            onChange={(event) => {
+              setMonth(Number(event.target.value));
+              save.reset();
+            }}
           >
             {MONTHS.map((name, index) => (
               <option key={name} value={index + 1}>
@@ -127,7 +133,11 @@ export default function AdminFireCommissionPage(): JSX.Element {
             min={2000}
             max={2100}
             value={year}
-            onChange={(event) => setYear(Number(event.target.value))}
+            disabled={save.isPending}
+            onChange={(event) => {
+              setYear(Number(event.target.value));
+              save.reset();
+            }}
             style={{ maxWidth: '110px' }}
           />
         </div>
@@ -145,9 +155,16 @@ export default function AdminFireCommissionPage(): JSX.Element {
             {MONTHS[month - 1]} {year}
           </h2>
           <span className="t-card-meta">
-            {fire.data?.saved
-              ? `آخر حفظ: ${formatDate(fire.data.updatedAt)}`
-              : 'لم يُسجَّل لهذا الشهر بعد'}
+            {fire.data?.updatedAt ? (
+              <>
+                آخر حفظ:{' '}
+                <time dateTime={fire.data.updatedAt} dir="ltr">
+                  {formatDate(fire.data.updatedAt)} · {savedClock.format(new Date(fire.data.updatedAt))}
+                </time>
+              </>
+            ) : (
+              'لم يُسجَّل لهذا الشهر بعد'
+            )}
           </span>
         </div>
 
@@ -158,7 +175,7 @@ export default function AdminFireCommissionPage(): JSX.Element {
                 {errorMessage(save.error)}
               </div>
             )}
-            {saved && (
+            {save.isSuccess && (
               <div className="t-alert" role="status">
                 تم حفظ أرقام الشهر.
               </div>
