@@ -42,7 +42,6 @@ const createSchema = z.object({
     .regex(/^[a-z0-9._-]+$/i, 'اسم الدخول بحروف إنجليزية أو أرقام أو . _ - فقط'),
   password: z.string().min(8, 'كلمة المرور لازم ٨ أحرف على الأقل'),
   city: z.string().trim(),
-  districts: z.string().trim(),
   targetAmount: z.string().trim(),
 });
 
@@ -55,7 +54,6 @@ const FIELD_IDS: Record<keyof CreateValues, string> = {
   username: 'rep-username',
   password: 'rep-password',
   city: 'rep-city',
-  districts: 'rep-districts',
   targetAmount: 'rep-target',
 };
 
@@ -65,7 +63,6 @@ const emptyValues: CreateValues = {
   username: '',
   password: '',
   city: 'الرياض',
-  districts: '',
   targetAmount: '',
 };
 
@@ -140,10 +137,6 @@ export default function AdminRepsPage(): JSX.Element {
 
   const create = useMutation({
     mutationFn: async (payload: CreateValues) => {
-      const districts = payload.districts
-        .split(/[،,]/)
-        .map((name) => name.trim())
-        .filter(Boolean);
       const target = payload.targetAmount === '' ? undefined : Number(payload.targetAmount);
       const res = await api.post('/reps', {
         name: payload.name.trim(),
@@ -151,7 +144,6 @@ export default function AdminRepsPage(): JSX.Element {
         username: payload.username.trim(),
         password: payload.password,
         city: payload.city.trim() || undefined,
-        districts,
         targetAmount: target,
       });
       return res.data.data as { id: string; name: string; username: string };
@@ -197,7 +189,7 @@ export default function AdminRepsPage(): JSX.Element {
     const next = rep.status === 'active' ? 'disabled' : 'active';
     if (next === 'disabled') {
       const ok = window.confirm(
-        `إيقاف حساب «${rep.name}»؟ لن يستطيع الدخول بعدها، وبياناته تبقى محفوظة وتظهر لك.`
+        `إيقاف حساب «${rep.name}»؟ لن يستطيع الدخول بعد ذلك، وتبقى بياناته محفوظة وتظهر لك.`
       );
       if (!ok) return;
     }
@@ -390,8 +382,8 @@ export default function AdminRepsPage(): JSX.Element {
                     </span>
                   ) : (
                     <span className="t-hint" id="rep-username-hint">
-                      يستخدمه المندوب للدخول. الحروف الكبيرة والصغيرة واحد، فلا يتكرر مع مندوب
-                      آخر — لو الاسم محجوز ضيف أرقام جنبه.
+                      يستخدمه المندوب للدخول. الحروف الكبيرة والصغيرة متساوية، فلا يتكرر مع مندوب
+                      آخر — وإن كان الاسم محجوزًا فأضف أرقامًا إليه.
                     </span>
                   )}
                 </div>
@@ -467,23 +459,6 @@ export default function AdminRepsPage(): JSX.Element {
                   )}
                 </div>
 
-                <div className="t-field t-field-wide">
-                  <label className="t-label" htmlFor="rep-districts">
-                    الأحياء المسندة
-                  </label>
-                  <input
-                    id="rep-districts"
-                    className="t-input"
-                    placeholder="العليا، الملز، النرجس"
-                    value={values.districts}
-                    onChange={(event) => change('districts', event.target.value)}
-                    aria-describedby="rep-districts-hint"
-                  />
-                  <span className="t-hint" id="rep-districts-hint">
-                    مفصولة بفاصلة. تُسجَّل أحياء باسم المندوب بتاريخ استهداف اليوم، ويمكنه تعديلها
-                    من شاشة التخطيط.
-                  </span>
-                </div>
               </div>
             </div>
           </div>

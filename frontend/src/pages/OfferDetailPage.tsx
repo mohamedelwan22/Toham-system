@@ -565,7 +565,7 @@ export default function OfferDetailPage() {
                           {confirmUnapprove ? (
                             <span className="t-stack" style={{ gap: 'var(--space-2)' }}>
                               <span className="t-hint">
-                                إلغاء الاعتماد بيرجّع العرض «مُرسل» ويشيل التعميد من التقارير. متأكد؟
+                                إلغاء الاعتماد يعيد العرض إلى حالة «مُرسل» ويحذف التعميد من التقارير. هل أنت متأكد؟
                               </span>
                               <span style={{ display: 'flex', gap: 'var(--space-2)' }}>
                                 <button
@@ -625,7 +625,7 @@ export default function OfferDetailPage() {
                   </>
                 )}
               </div>
-              <p className="t-hint">القرار نهائي، ومينفعش يتغيّر من الشاشة.</p>
+              <p className="t-hint">القرار نهائي، ولا يمكن تغييره من الشاشة.</p>
             </div>
           ) : (
             <>

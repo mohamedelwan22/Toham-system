@@ -27,6 +27,7 @@ type NeedsActionRow = {
   status: 'offer_sent' | 'draft' | 'approved';
   lastActionText: string;
   actionLabel: string;
+  actionKey?: string;
 };
 
 type DashboardData = {
@@ -296,7 +297,10 @@ export default function AdminDashboardPage(): JSX.Element {
                       {row.lastActionText}
                     </td>
                     <td className="t-cell-actions">
-                      <Link className="t-btn t-btn-sm" to={`/offers/${row.id}`}>
+                      <Link
+                        className={`t-btn t-btn-sm${row.actionKey === 'record_payment' ? ' t-btn-accent' : ''}`}
+                        to={`/offers/${row.id}`}
+                      >
                         {row.actionLabel}
                       </Link>
                     </td>
@@ -339,7 +343,7 @@ export default function AdminDashboardPage(): JSX.Element {
               </div>
             </div>
             <p className="t-hint" style={{ marginBlockStart: 'var(--space-3)' }}>
-              نسبة الاعتماد = المعتمد ÷ (المُرسل + المعتمد). الرفض بقى يرجّع الفرصة لقائمة
+              نسبة الاعتماد = المعتمد ÷ (المُرسل + المعتمد). والرفض يعيد الفرصة إلى قائمة
               الفرص، فمابيدخلش في المقام.
             </p>
           </div>

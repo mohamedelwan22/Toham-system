@@ -57,11 +57,11 @@ type OpportunityErrors = Partial<Record<keyof OpportunityForm, string>>;
 
 // القائمة الافتراضية تعرض الفرص المفتوحة فقط. العرض المرسل والمعتمد والمرفوض
 // انتقلت إلى قائمة العروض، وتظهر هنا عند طلب حالتها صريحة.
-const OPEN_FILTER = 'open';
+// الشاشة تعرض الفرص وحدها. العميل المحتمل له شاشته المستقلة «العملاء المحتملون».
+const OPEN_FILTER = 'opportunity';
 
 const STATUS_OPTIONS: Array<{ value: OpportunityStatus; label: string }> = [
   { value: 'opportunity', label: 'فرصة' },
-  { value: 'lead', label: 'عميل محتمل' },
   { value: 'offer_sent', label: 'عرض مُرسل' },
   { value: 'approved', label: 'معتمد' },
 ];
@@ -886,7 +886,7 @@ export default function OpportunitiesPage() {
                             {row.name}
                             {row.hidden && <span className="t-badge t-badge-late">مخفية</span>}
                             {row.customerRejectedBefore && (
-                              <span className="t-badge t-badge-late">رفض قبل كده</span>
+                              <span className="t-badge t-badge-late">رفض سابق</span>
                             )}
                             {row.lead && row.lead.clientName !== row.name && (
                               <div className="t-hint">{row.lead.clientName}</div>

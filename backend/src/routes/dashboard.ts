@@ -14,6 +14,8 @@ const PENDING_STATUSES = ['sent', 'followup_1', 'followup_2', 'followup_3'] as c
 const MAX_ACTION_ROWS = 50;
 const CHART_MONTHS = 6;
 
+type NeedsActionKey = 'deadline_passed' | 'issue_offer' | 'record_payment';
+
 type NeedsActionRow = {
   id: string;
   type: 'offer';
@@ -22,7 +24,9 @@ type NeedsActionRow = {
   districtName: string;
   status: 'offer_sent' | 'draft' | 'approved';
   lastActionText: string;
+  /// الإجراء المطلوب كنص مقروء، ومفتاحه عشان الشاشة تلوّن البادج حسب نوعه.
   actionLabel: string;
+  actionKey: NeedsActionKey;
 };
 
 type TodaysWorkStatus = 'upcoming' | 'due' | 'late';
@@ -367,7 +371,8 @@ router.get('/', async (req, res) => {
       districtName: row.offer.lead.district.name,
       status: 'offer_sent',
       lastActionText: hoursText(row.hours),
-      actionLabel: 'مهلة 72 ساعة انتهت',
+      actionLabel: 'مهلة ٧٢ ساعة انتهت',
+      actionKey: 'deadline_passed',
     });
   }
 
@@ -381,6 +386,7 @@ router.get('/', async (req, res) => {
       status: 'draft',
       lastActionText: relativeText(offer.lastActionAt ?? offer.createdAt, now),
       actionLabel: 'إصدار عرض',
+      actionKey: 'issue_offer',
     });
   }
 
@@ -394,6 +400,7 @@ router.get('/', async (req, res) => {
       status: 'approved',
       lastActionText: relativeText(offer.approval?.approvedAt ?? offer.createdAt, now),
       actionLabel: 'تسجيل دفعة',
+      actionKey: 'record_payment',
     });
   }
 
@@ -453,6 +460,11 @@ router.get('/', async (req, res) => {
   }
 
   todaysWork.sort((a, b) => WORK_ORDER[a.status] - WORK_ORDER[b.status]);
+
+  // ودجت «مهام اليوم» بياخد مهام الخطة الأسبوعية المخططة لليوم، وودجت
+  // «ملاحظات اليوم» بياخد ملاحظات اليوم. الاتنين من نفس الصفوف المحسوبة فوق.
+  const todaysPlan = todaysWork.filter((row) => row.type === 'planned');
+  const todaysNotesList = todaysWork.filter((row) => row.type === 'note');
 
   const notesDue = dueNotes.filter((n) => {
     const s = isDueOrLate(n);
@@ -565,6 +577,8 @@ router.get('/', async (req, res) => {
       opportunityStatusCounts,
       needsAction: needsAction.slice(0, MAX_ACTION_ROWS),
       todaysWork,
+      todaysPlan,
+      todaysNotes: todaysNotesList,
       repsToday,
     },
   });

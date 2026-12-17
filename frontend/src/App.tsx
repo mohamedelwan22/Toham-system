@@ -16,6 +16,12 @@ import AdminOffersPage from './pages/admin/AdminOffersPage';
 import AdminReportsPage from './pages/admin/AdminReportsPage';
 import AdminAuditPage from './pages/admin/AdminAuditPage';
 import AdminSettingsPage from './pages/admin/AdminSettingsPage';
+import AdminCommissionsPage from './pages/admin/AdminCommissionsPage';
+import AdminFireCommissionPage from './pages/admin/AdminFireCommissionPage';
+import LeadsPage from './pages/LeadsPage';
+import PaymentsPage from './pages/PaymentsPage';
+import DistrictsPage from './pages/DistrictsPage';
+import CustodyPage from './pages/CustodyPage';
 
 function Protected({ children }: { children: JSX.Element }) {
   const { user } = useAuth();
@@ -81,6 +87,38 @@ export default function App() {
           }
         />
         <Route
+          path="leads"
+          element={
+            <RepOnly>
+              <LeadsPage />
+            </RepOnly>
+          }
+        />
+        <Route
+          path="payments"
+          element={
+            <RepOnly>
+              <PaymentsPage />
+            </RepOnly>
+          }
+        />
+        <Route
+          path="districts"
+          element={
+            <RepOnly>
+              <DistrictsPage />
+            </RepOnly>
+          }
+        />
+        <Route
+          path="custody"
+          element={
+            <RepOnly>
+              <CustodyPage />
+            </RepOnly>
+          }
+        />
+        <Route
           path="plan-week"
           element={
             <RepOnly>
@@ -142,6 +180,30 @@ export default function App() {
           element={
             <AdminOnly>
               <AdminAuditPage />
+            </AdminOnly>
+          }
+        />
+        <Route
+          path="admin/commissions"
+          element={
+            <AdminOnly>
+              <AdminCommissionsPage />
+            </AdminOnly>
+          }
+        />
+        <Route
+          path="admin/fire-commission"
+          element={
+            <AdminOnly>
+              <AdminFireCommissionPage />
+            </AdminOnly>
+          }
+        />
+        <Route
+          path="admin/custody"
+          element={
+            <AdminOnly>
+              <CustodyPage />
             </AdminOnly>
           }
         />

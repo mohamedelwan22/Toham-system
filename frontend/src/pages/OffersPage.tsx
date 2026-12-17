@@ -486,7 +486,7 @@ export default function OffersPage() {
     if (offer.status === 'approved') {
       lines.push('العرض معتمد، فسجل التعميد يتحذف معه.');
     }
-    lines.push('لو ما بقاش للعميل عرض تاني، الفرصة ترجع لقائمة الفرص.');
+    lines.push('إذا لم يتبقَّ للعميل عرض آخر، تعود الفرصة إلى قائمة الفرص.');
     if (!window.confirm(lines.join(' '))) return;
     setRowError(null);
     remove.mutate(offer.id);
@@ -915,7 +915,7 @@ export default function OffersPage() {
                         <td className="t-cell-meta" data-label="العميل">
                           <div>{offer.lead.clientName}</div>
                           {offer.customerRejectedBefore && (
-                            <span className="t-badge t-badge-late">رفض قبل كده</span>
+                            <span className="t-badge t-badge-late">رفض سابق</span>
                           )}
                           <div className="t-hint">{districtName(offer.lead.districtId)}</div>
                           <button

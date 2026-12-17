@@ -377,7 +377,7 @@ router.patch('/:id/status', async (req, res) => {
   if (auth.role !== 'admin' && (parsed.data.status === 'approved' || parsed.data.status === 'offer_sent')) {
     res.status(403).json({
       success: false,
-      error: 'الحالة دي بتتحدد من مسار العرض، مش من شاشة الفرصة.',
+      error: 'هذه الحالة تُحدَّد من مسار العرض، لا من شاشة الفرصة.',
     });
     return;
   }

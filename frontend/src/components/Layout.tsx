@@ -15,10 +15,14 @@ type DashboardData = {
 const REP_NAV: Array<{ to: string; label: string }> = [
   { to: '/', label: 'لوحة التحكم' },
   { to: '/opportunities', label: 'الفرص' },
+  { to: '/leads', label: 'العملاء المحتملون' },
   { to: '/offers', label: 'عروض السعر' },
   { to: '/approvals', label: 'المشاريع المعتمدة' },
-  { to: '/plan-week', label: 'التخطيط الأسبوعي' },
-  { to: '/notes', label: 'ملاحظات' },
+  { to: '/payments', label: 'الدفعات' },
+  { to: '/districts', label: 'الأحياء' },
+  { to: '/plan-week', label: 'المهام الأسبوعية' },
+  { to: '/notes', label: 'الملاحظات' },
+  { to: '/custody', label: 'عهدة المناديب' },
 ];
 
 const ADMIN_NAV: Array<{ to: string; label: string }> = [
@@ -26,6 +30,9 @@ const ADMIN_NAV: Array<{ to: string; label: string }> = [
   { to: '/admin/reps', label: 'المناديب' },
   { to: '/admin/offers', label: 'العروض' },
   { to: '/admin/reports', label: 'الأرقام والتقارير' },
+  { to: '/admin/commissions', label: 'عمولات المناديب' },
+  { to: '/admin/fire-commission', label: 'عمولة الطفايات' },
+  { to: '/admin/custody', label: 'عهدة المناديب' },
   { to: '/admin/audit', label: 'سجل الحركة' },
   { to: '/admin/settings', label: 'الإعدادات' },
 ];

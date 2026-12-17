@@ -304,9 +304,9 @@ router.get('/full.xlsx', async (req, res) => {
     const noteSheetExtra = workbook.addWorksheet('ملاحظة');
     noteSheetExtra.addRow(['الملف مقطوع']);
     noteSheetExtra.addRow([
-      `الشيتات دي فيها أكتر من ${FULL_EXPORT_LIMIT} صف واتقصّت: ${truncatedSheets.join('، ')}.`,
+      `هذه الأوراق تحتوي على أكثر من ${FULL_EXPORT_LIMIT} صف وقد قُصّت: ${truncatedSheets.join('، ')}.`,
     ]);
-    noteSheetExtra.addRow(['ضيّق الفترة أو المندوب عشان تشوف الباقي.']);
+    noteSheetExtra.addRow(['ضيّق الفترة أو المندوب لترى الباقي.']);
   }
 
   res.setHeader(
@@ -429,7 +429,7 @@ router.get('/audit.xlsx', async (req, res) => {
       action: 'الملف مقطوع',
       entity: '',
       before: '',
-      after: `الملف بيحتوي أول ${AUDIT_EXPORT_LIMIT} حركة فقط. ضيّق الفترة أو الفلاتر عشان تشوف الباقي.`,
+      after: `يحتوي الملف على أول ${AUDIT_EXPORT_LIMIT} حركة فقط. ضيّق الفترة أو الفلاتر لترى الباقي.`,
     });
   }
 

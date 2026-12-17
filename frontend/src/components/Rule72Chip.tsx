@@ -45,8 +45,8 @@ export default function Rule72Chip({
   const text = overdue
     ? `فاتت الـ${ruleHours} ساعة`
     : hours === 1
-      ? 'فاضل ساعة واحدة'
-      : `فاضل ${hours} ساعة`;
+      ? 'متبقٍ ساعة واحدة'
+      : `متبقٍ ${hours} ساعة`;
   const tone = overdue
     ? 't-badge t-badge-late'
     : remaining <= WARN_SECONDS

@@ -114,11 +114,13 @@ router.get('/', async (req, res) => {
   });
 });
 
+// شاشة الأحياء بتطلب اسم الحي والتاريخ بس، والمدينة والتفاصيل اختيارية.
 const createSchema = z.object({
-  name: z.string().trim().min(1),
-  city: z.string().trim().min(1),
+  name: z.string().trim().min(1, 'اسم الحي مطلوب'),
+  city: z.string().trim().optional(),
   targetDate: z.string().date().optional(),
   plannedVisitDate: z.string().date().optional().nullable(),
+  details: z.string().trim().optional().nullable(),
   repId: z.string().uuid().optional(),
 });
 
@@ -153,9 +155,10 @@ router.post('/', async (req, res) => {
     const district = await tx.district.create({
       data: {
         name: parsed.data.name,
-        city: parsed.data.city,
+        city: parsed.data.city ?? '',
         targetDate: dayBound(parsed.data.targetDate ?? appToday()),
         plannedVisitDate: parsed.data.plannedVisitDate ? dayBound(parsed.data.plannedVisitDate) : null,
+        details: parsed.data.details?.trim() ? parsed.data.details.trim() : null,
         repId,
       },
     });
@@ -166,7 +169,12 @@ router.post('/', async (req, res) => {
       action: 'create',
       entity: 'district',
       entityId: district.id,
-      newValue: { name: district.name, city: district.city, repId: district.repId },
+      newValue: {
+        name: district.name,
+        city: district.city,
+        details: district.details,
+        repId: district.repId,
+      },
     });
     return district;
   });
@@ -220,9 +228,10 @@ router.patch('/:id/plan', async (req, res) => {
 const updateSchema = z
   .object({
     name: z.string().min(1, 'اسم الحي مطلوب').optional(),
-    city: z.string().min(1, 'المدينة مطلوبة').optional(),
+    city: z.string().optional(),
     targetDate: z.string().min(1, 'التاريخ المستهدف مطلوب').optional(),
     plannedVisitDate: z.string().nullable().optional(),
+    details: z.string().nullable().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: 'لا توجد بيانات للتحديث',
@@ -256,6 +265,7 @@ router.patch('/:id', async (req, res) => {
     city?: string;
     targetDate?: Date;
     plannedVisitDate?: Date | null;
+    details?: string | null;
   } = {};
   if (parsed.data.name !== undefined) data.name = parsed.data.name;
   if (parsed.data.city !== undefined) data.city = parsed.data.city;
@@ -264,6 +274,9 @@ router.patch('/:id', async (req, res) => {
     data.plannedVisitDate = parsed.data.plannedVisitDate
       ? new Date(parsed.data.plannedVisitDate)
       : null;
+  }
+  if (parsed.data.details !== undefined) {
+    data.details = parsed.data.details?.trim() ? parsed.data.details.trim() : null;
   }
 
   const updated = await prisma.district.update({
@@ -280,7 +293,12 @@ router.patch('/:id', async (req, res) => {
     action: 'update',
     entity: 'district',
     entityId: updated.id,
-    oldValue: { name: district.name, city: district.city, targetDate: district.targetDate },
+    oldValue: {
+      name: district.name,
+      city: district.city,
+      targetDate: district.targetDate,
+      details: district.details,
+    },
     newValue: data,
   });
 

@@ -42,7 +42,7 @@ function resolveSecret(): string {
 
   if (!isTest && secret.length < MIN_SECRET_LENGTH) {
     throw new Error(
-      `JWT_SECRET أقصر من ${MIN_SECRET_LENGTH} حرف، وده مش آمن للتشغيل. ولّد سر جديد: openssl rand -base64 48`
+      `JWT_SECRET أقصر من ${MIN_SECRET_LENGTH} حرف، وهذا غير آمن للتشغيل. ولّد سرًا جديدًا: openssl rand -base64 48`
     );
   }
 

@@ -276,7 +276,7 @@ export default function AdminRepDetailPage(): JSX.Element {
       setOpenPanel(null);
       setTargetRepId('');
       setDistrictFeedback(
-        `تم نقل الحي إلى ${result.repName}. الفرص اللي اتسجلت قبل النقل فضلت باسم مندوبها القديم.`
+        `تم نقل الحي إلى ${result.repName}. الفرص التي سُجلت قبل النقل بقيت باسم مندوبها السابق.`
       );
     },
     onError: (error) => setRowError(errorMessage(error)),
@@ -338,7 +338,7 @@ export default function AdminRepDetailPage(): JSX.Element {
               if (
                 next === 'disabled' &&
                 !window.confirm(
-                  `إيقاف حساب «${rep.name}»؟ لن يستطيع الدخول بعدها، وبياناته تبقى محفوظة وتظهر لك.`
+                  `إيقاف حساب «${rep.name}»؟ لن يستطيع الدخول بعد ذلك، وتبقى بياناته محفوظة وتظهر لك.`
                 )
               ) {
                 return;
@@ -708,11 +708,11 @@ export default function AdminRepDetailPage(): JSX.Element {
                                   نقل «{district.name}» إلى مندوب آخر
                                 </p>
                                 <p className="t-hint">
-                                  الفرص اللي اتسجلت على {rep.name} بتفضل باسمه، وأرقام الشهر اللي فات ما
-                                  بتتغيّر. الفرص الجديدة بس هي اللي بتتحسب للمندوب الجديد.
+                                  الفرص التي سُجلت على {rep.name} تبقى باسمه، وأرقام الشهر الماضي
+                                  لا تتغير. الفرص الجديدة وحدها هي التي تُحسب للمندوب الجديد.
                                 </p>
                                 {otherReps.length === 0 ? (
-                                  <p className="t-hint">مفيش مندوب تاني في الشركة ينفع ينقل له الحي.</p>
+                                  <p className="t-hint">لا يوجد مندوب آخر في الشركة يمكن نقل الحي إليه.</p>
                                 ) : (
                                   <div className="t-field">
                                     <label className="t-label" htmlFor={`rep-district-target-${district.id}`}>
@@ -765,10 +765,10 @@ export default function AdminRepDetailPage(): JSX.Element {
                                   إزالة «{district.name}» من أحياء {rep.name}؟
                                 </p>
                                 <p className="t-hint">
-                                  الحي هيتشال من قايمة أحياء المندوب ومن شاشة التخطيط، وهيتكتب سطر «إزالة
-                                  حي» في سجل المندوب.
+                                  يُزال الحي من قائمة أحياء المندوب ومن شاشة المهام الأسبوعية، ويُكتب سطر
+                                  «إزالة حي» في سجل المندوب.
                                   {linkedText
-                                    ? ` الفرص والعملاء اللي اتسجلوا عليه (${linkedText}) هيفضلوا محفوظين باسم المندوب.`
+                                    ? ` الفرص والعملاء الذين سُجلوا عليه (${linkedText}) سيبقون محفوظين باسم المندوب.`
                                     : ''}
                                 </p>
                                 <div className="t-actions">

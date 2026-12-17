@@ -65,7 +65,7 @@ export function errorHandler(
 
   // express.json() بيرمي SyntaxError على جسم مش JSON.
   if (httpErr instanceof SyntaxError && httpErr.type === 'entity.parse.failed') {
-    res.status(400).json({ success: false, error: 'جسم الطلب مش JSON صالح' });
+    res.status(400).json({ success: false, error: 'جسم الطلب ليس JSON صالحًا' });
     return;
   }
 

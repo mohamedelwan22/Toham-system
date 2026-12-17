@@ -33,7 +33,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     if (tokenVersionOf(req.auth) !== user.tokenVersion) {
       res.status(401).json({
         success: false,
-        error: 'انتهت الجلسة: كلمة المرور اتغيرت، ادخل تاني بكلمة المرور الجديدة',
+        error: 'انتهت الجلسة: تغيّرت كلمة المرور، فادخل مرة أخرى بكلمة المرور الجديدة',
       });
       return;
     }

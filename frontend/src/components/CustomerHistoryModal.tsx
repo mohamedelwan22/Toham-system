@@ -129,7 +129,7 @@ export default function CustomerHistoryModal({
               <span dir="ltr">{phone}</span>
               <span>
                 {data?.matchedBy === 'name'
-                  ? ' — اتطابق بالاسم، مفيش جوال متسجل'
+                  ? ' — طابق بالاسم، ولا يوجد جوال مسجل'
                   : ' — مربوط برقم الجوال'}
               </span>
             </span>
@@ -154,8 +154,8 @@ export default function CustomerHistoryModal({
 
           {data && empty && (
             <div className="t-empty">
-              <div className="t-empty-title">مفيش تاريخ سابق</div>
-              <div>العميل ده ما عليهوش فرصة ولا عرض سعر ولا مشروع على المنصة لحد الآن.</div>
+              <div className="t-empty-title">لا يوجد تاريخ سابق</div>
+              <div>لا توجد على هذا العميل فرصة ولا عرض سعر ولا مشروع على المنصة حتى الآن.</div>
             </div>
           )}
 
@@ -167,7 +167,7 @@ export default function CustomerHistoryModal({
                 <span className={projects.length > 0 ? 't-badge t-badge-done' : 't-badge'}>
                   {`${projects.length} مشروع معتمد`}
                 </span>
-                {data.rejectedBefore && <span className="t-badge t-badge-late">رفض قبل كده</span>}
+                {data.rejectedBefore && <span className="t-badge t-badge-late">رفض سابق</span>}
               </div>
 
               <div>
@@ -175,7 +175,7 @@ export default function CustomerHistoryModal({
                   <h3 className="t-card-section-title">عروض السعر</h3>
                 </div>
                 {offers.length === 0 ? (
-                  <p className="t-hint">مفيش عروض سعر.</p>
+                  <p className="t-hint">لا توجد عروض سعر.</p>
                 ) : (
                   <table className="t-table">
                     <thead>
@@ -230,7 +230,7 @@ export default function CustomerHistoryModal({
                   <h3 className="t-card-section-title">الفرص</h3>
                 </div>
                 {opportunities.length === 0 ? (
-                  <p className="t-hint">مفيش فرص.</p>
+                  <p className="t-hint">لا توجد فرص.</p>
                 ) : (
                   <table className="t-table">
                     <thead>
@@ -270,7 +270,7 @@ export default function CustomerHistoryModal({
                   <h3 className="t-card-section-title">المشاريع المعتمدة</h3>
                 </div>
                 {projects.length === 0 ? (
-                  <p className="t-hint">مفيش مشاريع معتمدة.</p>
+                  <p className="t-hint">لا توجد مشاريع معتمدة.</p>
                 ) : (
                   <table className="t-table">
                     <thead>
@@ -279,7 +279,7 @@ export default function CustomerHistoryModal({
                         <th scope="col">المبلغ المعتمد</th>
                         <th scope="col">تاريخ التعميد</th>
                         <th scope="col">المحصّل</th>
-                        <th scope="col">الباقي</th>
+                        <th scope="col">المتبقي</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -298,7 +298,7 @@ export default function CustomerHistoryModal({
                           <td className="t-cell-amount t-cell-nowrap" data-label="المحصّل">
                             {formatMoney(project.collected)} ر.س
                           </td>
-                          <td className="t-cell-amount t-cell-nowrap" data-label="الباقي">
+                          <td className="t-cell-amount t-cell-nowrap" data-label="المتبقي">
                             {formatMoney(project.remaining)} ر.س
                           </td>
                         </tr>

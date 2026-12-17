@@ -178,7 +178,7 @@ export default function AdminSettingsPage(): JSX.Element {
     const next = rep.status === 'active' ? 'disabled' : 'active';
     if (next === 'disabled') {
       const ok = window.confirm(
-        `إيقاف حساب «${rep.name}»؟ لن يستطيع الدخول بعدها، وبياناته تبقى محفوظة وتظهر لك.`
+        `إيقاف حساب «${rep.name}»؟ لن يستطيع الدخول بعد ذلك، وتبقى بياناته محفوظة وتظهر لك.`
       );
       if (!ok) return;
     }
@@ -338,7 +338,7 @@ export default function AdminSettingsPage(): JSX.Element {
                 onClick={async () => {
                   const ok = await copyText(generated.password);
                   setCopied(ok);
-                  setCopyNote(ok ? null : 'المتصفح منع النسخ — انسخ الكلمة بيدك');
+                  setCopyNote(ok ? null : 'منع المتصفح النسخ — فانسخ الكلمة يدويًا');
                 }}
               >
                 {copied ? 'تم النسخ' : 'نسخ كلمة المرور'}
@@ -356,7 +356,7 @@ export default function AdminSettingsPage(): JSX.Element {
               </button>
             </div>
             <div className="t-alert">
-              انسخها الآن وسلّمها للمندوب. مش هتظهر تاني، والنظام مش بيقدر يقرأها بعد الحفظ.
+              انسخها الآن وسلّمها للمندوب. لن تظهر مرة أخرى، ولا يستطيع النظام قراءتها بعد الحفظ.
               {copyNote ? ` — ${copyNote}` : ''}
             </div>
           </div>
@@ -518,8 +518,8 @@ export default function AdminSettingsPage(): JSX.Element {
 
         <div className="t-card-body">
           <p className="t-hint">
-            مندوب نسي كلمة مروره؟ اضغط «كلمة مرور جديدة» وابعتله اللي يظهر. كلمات المرور محفوظة
-            مشفّرة، فالنظام ما يقدرش يعرض القديمة — بيولّد واحدة جديدة مكانها.
+            إذا نسي المندوب كلمة مروره فاضغط «كلمة مرور جديدة» وأرسل إليه ما يظهر. كلمات المرور محفوظة
+            مشفّرة، فلا يستطيع النظام عرض القديمة — يولّد واحدة جديدة مكانها.
           </p>
         </div>
       </div>

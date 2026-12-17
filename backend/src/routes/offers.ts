@@ -1072,7 +1072,7 @@ router.post('/:id/payments', async (req, res) => {
     data: payment,
     ...(overInstallments
       ? {
-          warning: `عدد الدفعات بقى ${offer.payments.length + 1} والمسجّل في التعميد ${offer.approval.installmentsCount}.`,
+          warning: `أصبح عدد الدفعات ${offer.payments.length + 1} والمسجل في التعميد ${offer.approval.installmentsCount}.`,
         }
       : {}),
   });

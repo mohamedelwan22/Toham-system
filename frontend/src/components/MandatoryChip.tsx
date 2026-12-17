@@ -20,10 +20,10 @@ export default function MandatoryChip({ status, mandatoryRemaining }: MandatoryC
     remaining === 0
       ? 'خلصت المتابعات'
       : remaining === 1
-        ? 'فاضلة واحدة'
+        ? 'متبقية واحدة'
         : remaining === 2
-          ? 'فاضل 2'
-          : `فاضل ${remaining} متابعات`;
+          ? 'متبقية 2'
+          : `متبقية ${remaining} متابعات`;
   const tone = remaining === 0 ? 't-badge t-badge-done' : 't-badge';
 
   return <span className={tone}>{text}</span>;

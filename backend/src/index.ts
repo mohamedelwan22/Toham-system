@@ -15,6 +15,10 @@ import approvalRoutes from './routes/approvals';
 import repRoutes from './routes/reps';
 import auditRoutes from './routes/audit';
 import exportRoutes from './routes/exports';
+import leadRoutes from './routes/leads';
+import paymentRoutes from './routes/payments';
+import commissionRoutes from './routes/commissions';
+import custodyRoutes from './routes/custody';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import { installProcessErrorHandlers } from './lib/processErrors';
 
@@ -38,6 +42,10 @@ app.use('/api/approvals', approvalRoutes);
 app.use('/api/reps', repRoutes);
 app.use('/api/audit', auditRoutes);
 app.use('/api/exports', exportRoutes);
+app.use('/api/leads', leadRoutes);
+app.use('/api/payments', paymentRoutes);
+app.use('/api/commissions', commissionRoutes);
+app.use('/api/custody', custodyRoutes);
 
 app.use(notFoundHandler);
 

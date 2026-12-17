@@ -461,7 +461,7 @@ describe('تغيير كلمة المرور بيلغي الجلسات القدي�
 
     const stale = await call('GET', '/api/auth/me', { token: oldToken });
     expect(stale.status).toBe(401);
-    expect(String(stale.body.error)).toContain('كلمة المرور اتغيرت');
+    expect(String(stale.body.error)).toContain('تغيّرت كلمة المرور');
 
     const fresh = await loginAs(rep.username, 'BrandNew@12345');
     expect(fresh.status).toBe(200);

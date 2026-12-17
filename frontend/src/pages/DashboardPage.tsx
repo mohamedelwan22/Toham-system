@@ -29,6 +29,8 @@ type NeedsActionRow = {
   status: string;
   lastActionText: string;
   actionLabel: string;
+  /// مفتاح الإجراء المطلوب: deadline_passed / issue_offer / record_payment
+  actionKey?: string;
 };
 
 type TodayWorkRow = {
@@ -75,6 +77,8 @@ type DashboardData = {
   opportunityStatusCounts?: OpportunityStatusCounts;
   needsAction?: NeedsActionRow[];
   todaysWork?: TodayWorkRow[];
+  todaysPlan?: TodayWorkRow[];
+  todaysNotes?: TodayWorkRow[];
   repsToday?: RepTodayRow[];
 };
 
@@ -106,6 +110,20 @@ const MONTH_NAMES = [
 ];
 
 const monthLabel = (month: number) => MONTH_NAMES[month - 1] ?? String(month);
+
+// بادج الإجراء المطلوب في «ما يحتاج إجراءً الآن»: لون مختلف لكل نوع إجراء
+// حتى يُقرأ المطلوب من نظرة واحدة، والنص نفسه جاي من الخادم.
+const ACTION_BADGE: Record<string, string> = {
+  deadline_passed: 't-badge t-badge-late',
+  issue_offer: 't-badge t-badge-upcoming',
+  record_payment: 't-badge t-badge-done',
+};
+
+const ACTION_BADGE_STYLE: Record<string, CSSProperties> = {
+  deadline_passed: { fontWeight: 'var(--weight-bold)' },
+  issue_offer: { fontWeight: 'var(--weight-bold)' },
+  record_payment: { fontWeight: 'var(--weight-bold)' },
+};
 
 const WORK_TYPE_LABELS: Record<string, string> = {
   visit: 'زيارة مسجلة',
@@ -550,8 +568,8 @@ export default function DashboardPage() {
       <div className="t-header-text">
         <h1 className="t-title">لوحة التحكم</h1>
         <p className="t-sub">
-          المبلغ المعتمد والمحصّل والمتبقي ونسبة الإنجاز، وما يحتاج إجراءً الآن، وأعمال اليوم
-          وتذكيراته.
+          المبلغ المعتمد والمحصّل والمتبقي ونسبة الإنجاز، وما يحتاج إجراءً الآن، ومهام اليوم
+          وملاحظاته.
         </p>
       </div>
       <div className="t-actions" role="group" aria-label="فترة العرض">
@@ -655,6 +673,8 @@ export default function DashboardPage() {
     rejected: 0,
   };
   const todaysWork = data.todaysWork ?? [];
+  const todaysPlan = data.todaysPlan ?? todaysWork.filter((row) => row.type === 'planned');
+  const todaysNotes = data.todaysNotes ?? todaysWork.filter((row) => row.type === 'note');
   const needsAction = data.needsAction ?? [];
   const repsToday = data.repsToday ?? [];
   const periodLabel = `${monthLabel(month)} ${year}`;
@@ -799,53 +819,85 @@ export default function DashboardPage() {
         <OpportunityStatusChart counts={opportunityCounts} />
       </div>
 
-      <section className="t-card" aria-labelledby="today-work-title">
+      <section className="t-card" aria-labelledby="today-tasks-title">
         <div className="t-card-head">
-          <h2 className="t-card-title" id="today-work-title">
-            أعمال اليوم
+          <h2 className="t-card-title" id="today-tasks-title">
+            مهام اليوم
           </h2>
           <span className="t-card-meta">
-            <span className="t-cell-num">{todaysWork.length}</span> عملًا · {periodLabel}
+            <span className="t-cell-num">{todaysPlan.length}</span> مهمة · {periodLabel}
           </span>
         </div>
 
-        {todaysWork.length === 0 ? (
+        {todaysPlan.length === 0 ? (
           <div className="t-empty">
-            <div className="t-empty-title">لا أعمال مسجلة اليوم</div>
-            <div>سجّل زيارة أو تذكيرًا، وسيظهر هنا بموعده وحالته.</div>
+            <div className="t-empty-title">لا مهام مخططة لليوم</div>
+            <div>أضف مهمة بتاريخ اليوم من شاشة «المهام الأسبوعية»، وستظهر هنا.</div>
           </div>
         ) : (
           <div className="t-table-wrap">
             <table className="t-table">
               <thead>
                 <tr>
-                  <th scope="col">النوع</th>
-                  <th scope="col">العميل أو الحي</th>
+                  <th scope="col">الحي</th>
                   <th scope="col">الموعد</th>
                   <th scope="col">الحالة</th>
                 </tr>
               </thead>
               <tbody>
-                {todaysWork.map((row) => (
+                {todaysPlan.map((row) => (
                   <tr key={row.id}>
-                    <td className="t-cell-meta" data-label="النوع">
-                      <span
-                        className="t-badge"
-                        style={{
-                          background: 'var(--surface-muted)',
-                          borderColor: 'var(--border)',
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        {WORK_TYPE_LABELS[row.type] ?? row.type}
-                      </span>
-                    </td>
-                    <td className="t-cell-name" data-label="العميل أو الحي">
+                    <td className="t-cell-name" data-label="الحي">
                       <div className="t-cell-strong">{row.title}</div>
                       {row.subtitle && <div className="t-cell-muted">{row.subtitle}</div>}
                     </td>
                     <td className="t-cell-date" data-label="الموعد">
                       {row.time}
+                    </td>
+                    <td className="t-cell-status" data-label="الحالة">
+                      <WorkStatusBadge status={row.status} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section className="t-card" aria-labelledby="today-notes-title">
+        <div className="t-card-head">
+          <h2 className="t-card-title" id="today-notes-title">
+            ملاحظات اليوم
+          </h2>
+          <span className="t-card-meta">
+            <span className="t-cell-num">{todaysNotes.length}</span> ملاحظة · {periodLabel}
+          </span>
+        </div>
+
+        {todaysNotes.length === 0 ? (
+          <div className="t-empty">
+            <div className="t-empty-title">لا ملاحظات لهذا اليوم</div>
+            <div>سجّل ملاحظة بتاريخ اليوم من شاشة «الملاحظات»، وستظهر هنا بموعدها.</div>
+          </div>
+        ) : (
+          <div className="t-table-wrap">
+            <table className="t-table">
+              <thead>
+                <tr>
+                  <th scope="col">العميل</th>
+                  <th scope="col">المطلوب</th>
+                  <th scope="col">الحالة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {todaysNotes.map((row) => (
+                  <tr key={row.id}>
+                    <td className="t-cell-name" data-label="العميل">
+                      {row.title}
+                    </td>
+                    <td className="t-cell-meta" data-label="المطلوب">
+                      {row.subtitle}
                     </td>
                     <td className="t-cell-status" data-label="الحالة">
                       <WorkStatusBadge status={row.status} />
@@ -901,14 +953,7 @@ export default function DashboardPage() {
                       {row.lastActionText}
                     </td>
                     <td className="t-cell-meta" data-label="المطلوب">
-                      <span
-                        className="t-badge"
-                        style={{
-                          background: 'var(--brand-soft)',
-                          borderColor: 'var(--brand-line)',
-                          color: 'var(--brand)',
-                        }}
-                      >
+                      <span className={ACTION_BADGE[row.actionKey ?? ''] ?? 't-badge'} style={ACTION_BADGE_STYLE[row.actionKey ?? '']}>
                         {row.actionLabel}
                       </span>
                     </td>
