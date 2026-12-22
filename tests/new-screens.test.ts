@@ -204,6 +204,7 @@ afterAll(async () => {
     await prisma.offer.deleteMany({ where: { lead: { repId: { in: repIds } } } });
     await prisma.opportunity.deleteMany({ where: { repId: { in: repIds } } });
     await prisma.lead.deleteMany({ where: { repId: { in: repIds } } });
+    await prisma.fireCommission.deleteMany({ where: { repId: { in: repIds } } });
     await prisma.districtReminder.deleteMany({ where: { district: { repId: { in: repIds } } } });
     await prisma.district.deleteMany({ where: { repId: { in: repIds } } });
     await prisma.rep.deleteMany({ where: { id: { in: repIds } } });
@@ -369,9 +370,9 @@ describe('عمولة الطفايات', () => {
       expect(res.body.success).toBe(true);
       const { rows } = res.body.data as { rows: Array<{ year: number; month: number }> };
       expect(rows.filter(({ year }) => year === 2098 || year === 2099)).toEqual([
-        { ...periods[2], day: null, totalIncome: 200.25, commission: 27.25, due: 10.5, saved: true, updatedAt: expect.any(String) },
-        { ...periods[1], day: 14, totalIncome: 123.45, commission: 27.25, due: 10.5, saved: true, updatedAt: expect.any(String) },
-        { ...periods[0], day: null, totalIncome: 300, commission: 27.25, due: 10.5, saved: true, updatedAt: expect.any(String) },
+        expect.objectContaining({ ...periods[2], day: null, totalIncome: 200.25, commission: 27.25, due: 10.5, saved: true, repId: null, repName: null, updatedAt: expect.any(String) }),
+        expect.objectContaining({ ...periods[1], day: 14, totalIncome: 123.45, commission: 27.25, due: 10.5, saved: true, repId: null, repName: null, updatedAt: expect.any(String) }),
+        expect.objectContaining({ ...periods[0], day: null, totalIncome: 300, commission: 27.25, due: 10.5, saved: true, repId: null, repName: null, updatedAt: expect.any(String) }),
       ]);
     } finally {
       await prisma.fireCommission.deleteMany({ where: criteria });
@@ -412,6 +413,118 @@ describe('عمولة الطفايات', () => {
         })
       ).status
     ).toBe(403);
+  });
+});
+
+describe('عمولة الطفايات لكل مندوب', () => {
+  const PERIOD = { year: 2095, month: 3 };
+  const cleanup = () => prisma.fireCommission.deleteMany({ where: PERIOD });
+
+  it('تُسجَّل لمندوب بعينه وتظهر له هو فقط', async () => {
+    await cleanup();
+    const saved = await call('PUT', '/api/commissions/fire', {
+      token: adminToken,
+      body: { ...PERIOD, repId: repAId, totalIncome: 9000, commission: 450, due: 100 },
+    });
+    expect(saved.status).toBe(200);
+    expect(saved.body.data).toMatchObject({ repId: repAId, saved: true, commission: 450 });
+
+    const mineA = await call('GET', '/api/commissions/fire/me', { token: repAToken });
+    expect(mineA.status).toBe(200);
+    const rowsA = (mineA.body.data as { rows: Array<Record<string, unknown>> }).rows;
+    expect(rowsA).toHaveLength(1);
+    expect(rowsA[0]).toMatchObject({ year: 2095, month: 3, commission: 450, repId: repAId });
+
+    const mineB = await call('GET', '/api/commissions/fire/me', { token: repBToken });
+    expect((mineB.body.data as { rows: unknown[] }).rows).toHaveLength(0);
+  });
+
+  it('تعديل السجل وحذفه يوصل للمندوب على طول', async () => {
+    await cleanup();
+    const saved = await call('PUT', '/api/commissions/fire', {
+      token: adminToken,
+      body: { ...PERIOD, repId: repAId, totalIncome: 9000, commission: 450, due: 100 },
+    });
+    const id = (saved.body.data as { id: string }).id;
+    expect(id).toBeTruthy();
+
+    const updated = await call('PUT', '/api/commissions/fire', {
+      token: adminToken,
+      body: { id, ...PERIOD, repId: repAId, totalIncome: 12000, commission: 600, due: 200 },
+    });
+    expect(updated.status).toBe(200);
+
+    const mine = await call('GET', '/api/commissions/fire/me', { token: repAToken });
+    const rows = (mine.body.data as { rows: Array<Record<string, unknown>> }).rows;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ commission: 600, due: 200 });
+
+    expect((await call('DELETE', `/api/commissions/fire/${id}`, { token: repAToken })).status).toBe(403);
+    expect((await call('DELETE', `/api/commissions/fire/${id}`, { token: adminToken })).status).toBe(200);
+    const after = await call('GET', '/api/commissions/fire/me', { token: repAToken });
+    expect((after.body.data as { rows: unknown[] }).rows).toHaveLength(0);
+  });
+
+  it('يحدد مندوبًا لسجل قديم غير محدد، ويرفض سجلين لنفس المندوب في الشهر', async () => {
+    await cleanup();
+    const legacy = await call('PUT', '/api/commissions/fire', {
+      token: adminToken,
+      body: { ...PERIOD, totalIncome: 5000, commission: 250, due: 50 },
+    });
+    expect(legacy.status).toBe(200);
+    const legacyId = (legacy.body.data as { id: string }).id;
+    expect(legacy.body.data).toMatchObject({ repId: null, saved: true });
+
+    const assigned = await call('PUT', '/api/commissions/fire', {
+      token: adminToken,
+      body: { id: legacyId, ...PERIOD, repId: repAId, totalIncome: 5000, commission: 250, due: 50 },
+    });
+    expect(assigned.status).toBe(200);
+    expect(assigned.body.data).toMatchObject({ repId: repAId, saved: true });
+
+    const forB = await call('PUT', '/api/commissions/fire', {
+      token: adminToken,
+      body: { ...PERIOD, repId: repBId, totalIncome: 1000, commission: 50, due: 10 },
+    });
+    expect(forB.status).toBe(200);
+
+    const clash = await call('PUT', '/api/commissions/fire', {
+      token: adminToken,
+      body: { id: legacyId, ...PERIOD, repId: repBId, totalIncome: 5000, commission: 250, due: 50 },
+    });
+    expect(clash.status).toBe(409);
+
+    const mineA = await call('GET', '/api/commissions/fire/me', { token: repAToken });
+    expect((mineA.body.data as { rows: unknown[] }).rows).toHaveLength(1);
+    const mineB = await call('GET', '/api/commissions/fire/me', { token: repBToken });
+    expect((mineB.body.data as { rows: unknown[] }).rows).toHaveLength(1);
+  });
+
+  it('عمولة المندوب تُحسب بنسبته وتظهر له وحده', async () => {
+    const patched = await call('PATCH', `/api/commissions/reps/${repAId}`, {
+      token: adminToken,
+      body: { percent: 5 },
+    });
+    expect(patched.status).toBe(200);
+
+    const mine = await call('GET', `/api/commissions/reps/me?year=${YEAR}&month=${MONTH}`, {
+      token: repAToken,
+    });
+    expect(mine.status).toBe(200);
+    const row = (mine.body.data as { row: { repId: string; achieved: number; percent: number; commission: number } }).row;
+    expect(row.repId).toBe(repAId);
+    expect(row.percent).toBe(5);
+    expect(row.commission).toBe(Math.round(row.achieved * 0.05 * 100) / 100);
+
+    const other = await call('GET', `/api/commissions/reps/me?year=${YEAR}&month=${MONTH}`, {
+      token: repBToken,
+    });
+    const otherRow = (other.body.data as { row: { repId: string; commission: number } }).row;
+    expect(otherRow.repId).toBe(repBId);
+    expect(otherRow.commission).toBe(0);
+
+    expect((await call('GET', '/api/commissions/reps/me', { token: adminToken })).status).toBe(404);
+    expect((await call('GET', '/api/commissions/reps/me')).status).toBe(401);
   });
 });
 
