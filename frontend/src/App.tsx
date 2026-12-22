@@ -22,6 +22,8 @@ import LeadsPage from './pages/LeadsPage';
 import PaymentsPage from './pages/PaymentsPage';
 import DistrictsPage from './pages/DistrictsPage';
 import CustodyPage from './pages/CustodyPage';
+import RepCommissionsPage from './pages/RepCommissionsPage';
+import RepFireCommissionPage from './pages/RepFireCommissionPage';
 
 function Protected({ children }: { children: JSX.Element }) {
   const { user } = useAuth();
@@ -115,6 +117,22 @@ export default function App() {
           element={
             <RepOnly>
               <CustodyPage />
+            </RepOnly>
+          }
+        />
+        <Route
+          path="commissions"
+          element={
+            <RepOnly>
+              <RepCommissionsPage />
+            </RepOnly>
+          }
+        />
+        <Route
+          path="fire-commission"
+          element={
+            <RepOnly>
+              <RepFireCommissionPage />
             </RepOnly>
           }
         />
