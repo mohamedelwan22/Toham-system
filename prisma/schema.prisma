@@ -112,6 +112,7 @@ model Rep {
   leads         Lead[]
   targets       Target[]
   custodies     Custody[]
+  fireCommissions FireCommission[]
 
   @@map("reps")
 }
@@ -286,19 +287,25 @@ model Note {
   @@map("notes")
 }
 
-/// عمولة الطفايات: سجل واحد لكل شهر، مع يوم اختياري داخل الشهر.
+/// عمولة الطفايات: سجل لكل مندوب في الشهر، مع يوم اختياري داخل الشهر.
+/// السجل اللي مالوش مندوب (repId = null) سجل قديم بيظهر في الإدارة كـ«غير
+/// محدد»، ويقدر المدير يحدد له مندوب من شاشة التعديل.
 model FireCommission {
   id          String   @id @default(uuid())
   year        Int
   month       Int
   day         Int?
+  repId       String?
   totalIncome Decimal  @db.Decimal(12, 2)
   commission  Decimal  @db.Decimal(12, 2)
   due         Decimal  @db.Decimal(12, 2)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  @@unique([year, month])
+  rep Rep? @relation(fields: [repId], references: [id])
+
+  @@unique([year, month, repId])
+  @@index([repId, year, month])
   @@map("fire_commissions")
 }
 
