@@ -5,15 +5,20 @@ import { formatMoney, formatDate } from '../../lib/format';
 import '../../styles/toham.css';
 
 type FirePayload = {
+  id: string | null;
   year: number;
   month: number;
   day: number | null;
+  repId: string | null;
+  repName: string | null;
   totalIncome: number;
   commission: number;
   due: number;
   saved: boolean;
   updatedAt: string | null;
 };
+
+type RepOption = { id: string; name: string };
 
 type FireForm = { day: string; totalIncome: string; commission: string; due: string };
 
@@ -34,8 +39,8 @@ const MONTHS = [
 
 const MIN_YEAR = 2000;
 const MAX_YEAR = 2100;
-const MONTH_COUNT = (MAX_YEAR - MIN_YEAR + 1) * 12;
 const LIST_KEY = ['fire-commission-months'];
+const REPS_KEY = ['fire-commission-reps'];
 const EMPTY_FORM: FireForm = { day: '', totalIncome: '', commission: '', due: '' };
 const savedClock = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
@@ -63,32 +68,45 @@ function savedTime(value: string): JSX.Element {
   );
 }
 
-function periodIndex(year: number, month: number): number {
-  return (year - MIN_YEAR) * 12 + month - 1;
-}
-
-/** عمولة الطفايات: سجل واحد لكل شهر، مع قائمة الشهور المحفوظة. */
+/**
+ * عمولة الطفايات.
+ *
+ * السجل بقى لكل مندوب في الشهر: المدير بيختار المندوب ويحفظ أرقامه، والسجل
+ * بيظهر للمندوب ده وحده في شاشته. السجلات القديمة اللي اتسجلت قبل ما المندوب
+ * يبقى جزء من السجل بتظهر «غير محدد»، ويقدر المدير يحدد لها مندوب من هنا.
+ */
 export default function AdminFireCommissionPage(): JSX.Element {
   const queryClient = useQueryClient();
   const editor = useRef<HTMLFormElement>(null);
   const [editorOpen, setEditorOpen] = useState(false);
-  const monthInput = useRef<HTMLSelectElement>(null);
+  const repInput = useRef<HTMLSelectElement>(null);
   const incomeInput = useRef<HTMLInputElement>(null);
   const today = new Date();
   const [yearText, setYearText] = useState(String(today.getFullYear()));
   const [month, setMonth] = useState(today.getMonth() + 1);
+  const [repId, setRepId] = useState('');
   const [form, setForm] = useState<FireForm>(EMPTY_FORM);
   const year = Number(yearText);
   const yearValid = Number.isInteger(year) && year >= MIN_YEAR && year <= MAX_YEAR;
   const lastDay = yearValid ? new Date(Date.UTC(year, month, 0)).getUTCDate() : 0;
-  const periodKey = ['fire-commission', year, month];
+  const periodKey = ['fire-commission', year, month, repId];
+
+  const reps = useQuery({
+    queryKey: REPS_KEY,
+    queryFn: async () => (await api.get('/commissions/fire/reps')).data.data.reps as RepOption[],
+  });
 
   const fire = useQuery({
     queryKey: periodKey,
     queryFn: async () =>
-      (await api.get('/commissions/fire', { params: { year, month } })).data.data as FirePayload,
+      (
+        await api.get('/commissions/fire', {
+          params: { year, month, ...(repId ? { repId } : {}) },
+        })
+      ).data.data as FirePayload,
     enabled: editorOpen && yearValid,
   });
+
   const months = useQuery({
     queryKey: LIST_KEY,
     queryFn: async () =>
@@ -103,45 +121,37 @@ export default function AdminFireCommissionPage(): JSX.Element {
     mutationFn: async () =>
       (
         await api.put('/commissions/fire', {
+          ...(fire.data?.id ? { id: fire.data.id } : {}),
           year,
           month,
+          repId: repId === '' ? null : repId,
           day: form.day === '' ? null : Number(form.day),
           totalIncome: Number(form.totalIncome || 0),
           commission: Number(form.commission || 0),
           due: Number(form.due || 0),
         })
       ).data.data as FirePayload,
-    onSuccess: async (saved) => {
-      queryClient.setQueryData(periodKey, saved);
-      queryClient.setQueryData<FirePayload[]>(
-        LIST_KEY,
-        (current) =>
-          current &&
-          [
-            ...current.filter((row) => row.year !== saved.year || row.month !== saved.month),
-            saved,
-          ].sort((a, b) => b.year - a.year || b.month - a.month)
-      );
+    onSuccess: async () => {
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: periodKey }),
+        queryClient.invalidateQueries({ queryKey: ['fire-commission'] }),
+        queryClient.invalidateQueries({ queryKey: LIST_KEY }),
+      ]);
+    },
+  });
+
+  const remove = useMutation({
+    mutationFn: async (row: FirePayload) => {
+      await api.delete(`/commissions/fire/${row.id}`);
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['fire-commission'] }),
         queryClient.invalidateQueries({ queryKey: LIST_KEY }),
       ]);
     },
   });
 
   const rows = months.data ?? [];
-  const occupied = new Set(rows.map((row) => periodIndex(row.year, row.month)));
-  const start = yearValid
-    ? periodIndex(year, month)
-    : periodIndex(today.getFullYear(), today.getMonth() + 1);
-  let nextPeriod: number | undefined;
-  for (let step = editorOpen ? 1 : 0; step < MONTH_COUNT; step += 1) {
-    const candidate = (start + step) % MONTH_COUNT;
-    if (!occupied.has(candidate)) {
-      nextPeriod = candidate;
-      break;
-    }
-  }
 
   const clearDraft = (): void => {
     setForm(EMPTY_FORM);
@@ -152,16 +162,17 @@ export default function AdminFireCommissionPage(): JSX.Element {
     setEditorOpen(true);
     requestAnimationFrame(() => {
       editor.current?.scrollIntoView({ block: 'nearest' });
-      const target = mode === 'add' ? monthInput.current : incomeInput.current;
-      (target?.disabled ? monthInput.current : target)?.focus({ preventScroll: true });
+      const target = mode === 'add' ? repInput.current : incomeInput.current;
+      target?.focus({ preventScroll: true });
     });
   };
 
   const addCommission = (): void => {
-    if (nextPeriod === undefined || save.isPending) return;
+    if (save.isPending) return;
     clearDraft();
-    setYearText(String(MIN_YEAR + Math.floor(nextPeriod / 12)));
-    setMonth((nextPeriod % 12) + 1);
+    setYearText(String(today.getFullYear()));
+    setMonth(today.getMonth() + 1);
+    setRepId('');
     showEditor('add');
   };
 
@@ -171,7 +182,16 @@ export default function AdminFireCommissionPage(): JSX.Element {
     setForm(amounts(row));
     setYearText(String(row.year));
     setMonth(row.month);
+    setRepId(row.repId ?? '');
     showEditor('edit');
+  };
+
+  const deleteCommission = (row: FirePayload): void => {
+    if (remove.isPending) return;
+    const label = `${MONTHS[row.month - 1]} ${row.year}`;
+    const owner = row.repName ?? 'غير محدد';
+    if (!window.confirm(`حذف عمولة ${owner} عن ${label}؟`)) return;
+    remove.mutate(row);
   };
 
   const field = (key: Exclude<keyof FireForm, 'day'>, label: string, id: string): JSX.Element => (
@@ -196,12 +216,16 @@ export default function AdminFireCommissionPage(): JSX.Element {
     </div>
   );
 
+  const editorRep = (reps.data ?? []).find((rep) => rep.id === repId);
+
   return (
     <div className="t-page">
       <div className="t-header">
         <div className="t-header-text">
           <h1 className="t-title">عمولة الطفايات</h1>
-          <p className="t-sub">أضف أرقام العمولة أو عدّل سجلًا محفوظًا.</p>
+          <p className="t-sub">
+            سجّل عمولة كل مندوب في الشهر، وبتظهر له في شاشته على طول.
+          </p>
         </div>
       </div>
 
@@ -214,19 +238,26 @@ export default function AdminFireCommissionPage(): JSX.Element {
             type="button"
             className="t-btn t-btn-primary"
             onClick={addCommission}
-            disabled={save.isPending || !months.data || nextPeriod === undefined}
+            disabled={save.isPending || !months.data}
           >
             إضافة عمولة
           </button>
         </div>
+        {remove.isError && (
+          <div className="t-card-body">
+            <div className="t-alert" role="alert">
+              {errorMessage(remove.error)}
+            </div>
+          </div>
+        )}
         {months.isPending ? (
           <div className="t-card-body">
-            <p className="t-hint">جارٍ تحميل الشهور المحفوظة…</p>
+            <p className="t-hint">جارٍ تحميل العمولات المحفوظة…</p>
           </div>
         ) : months.isError && !months.data ? (
           <div className="t-card-body">
             <div className="t-alert" role="alert">
-              تعذّر تحميل الشهور المحفوظة.
+              تعذّر تحميل العمولات المحفوظة.
             </div>
             <button
               type="button"
@@ -239,13 +270,14 @@ export default function AdminFireCommissionPage(): JSX.Element {
         ) : rows.length === 0 ? (
           <div className="t-empty">
             <p className="t-empty-title">لا توجد عمولات محفوظة</p>
-            <p>اضغط على «إضافة عمولة» لتسجيل أرقام شهر جديد.</p>
+            <p>اضغط على «إضافة عمولة» لتسجيل عمولة مندوب في شهر.</p>
           </div>
         ) : (
           <div className="t-table-wrap">
             <table className="t-table t-table-labelled" aria-labelledby="fire-months-title">
               <thead>
                 <tr>
+                  <th scope="col">المندوب</th>
                   <th scope="col">الشهر</th>
                   <th scope="col">اليوم</th>
                   <th scope="col">إجمالي الدخل</th>
@@ -258,17 +290,23 @@ export default function AdminFireCommissionPage(): JSX.Element {
               <tbody>
                 {rows.map((row) => (
                   <tr
-                    key={`${row.year}-${row.month}`}
+                    key={row.id ?? `${row.year}-${row.month}-${row.repId ?? 'none'}`}
                     onClick={() => editCommission(row)}
                     style={{
                       cursor: save.isPending ? 'default' : 'pointer',
                       backgroundColor:
-                        editorOpen && row.year === year && row.month === month
+                        editorOpen &&
+                        row.year === year &&
+                        row.month === month &&
+                        (row.repId ?? '') === repId
                           ? 'var(--brand-soft)'
                           : undefined,
                     }}
                   >
-                    <td className="t-cell-name" data-label="الشهر">
+                    <td className="t-cell-name" data-label="المندوب">
+                      {row.repName ?? <span className="t-hint">غير محدد</span>}
+                    </td>
+                    <td data-label="الشهر">
                       {MONTHS[row.month - 1]} {row.year}
                     </td>
                     <td className="t-cell-num" data-label="اليوم">
@@ -290,14 +328,26 @@ export default function AdminFireCommissionPage(): JSX.Element {
                       <button
                         type="button"
                         className="t-btn t-btn-ghost"
-                        aria-label={`تعديل عمولة ${MONTHS[row.month - 1]} ${row.year}`}
-                        disabled={save.isPending}
+                        aria-label={`تعديل عمولة ${row.repName ?? 'غير محدد'} ${MONTHS[row.month - 1]} ${row.year}`}
+                        disabled={save.isPending || remove.isPending}
                         onClick={(event) => {
                           event.stopPropagation();
                           editCommission(row);
                         }}
                       >
                         تعديل
+                      </button>
+                      <button
+                        type="button"
+                        className="t-btn t-btn-ghost"
+                        aria-label={`حذف عمولة ${row.repName ?? 'غير محدد'} ${MONTHS[row.month - 1]} ${row.year}`}
+                        disabled={save.isPending || remove.isPending}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          deleteCommission(row);
+                        }}
+                      >
+                        حذف
                       </button>
                     </td>
                   </tr>
@@ -321,7 +371,9 @@ export default function AdminFireCommissionPage(): JSX.Element {
           <div className="t-card-head">
             <h2 className="t-card-title">
               {yearValid
-                ? `${fire.data?.saved ? 'تعديل' : 'إضافة'} عمولة ${MONTHS[month - 1]} ${year}`
+                ? `${fire.data?.saved ? 'تعديل' : 'إضافة'} عمولة ${
+                    editorRep ? editorRep.name : 'غير محدد'
+                  } — ${MONTHS[month - 1]} ${year}`
                 : 'اختر سنة صالحة'}
             </h2>
             <span className="t-card-meta">
@@ -356,13 +408,35 @@ export default function AdminFireCommissionPage(): JSX.Element {
               )}
 
               <div className="t-actions" style={{ justifyContent: 'flex-start' }}>
+                <div className="t-field" style={{ width: '220px' }}>
+                  <label className="t-label" htmlFor="fire-rep">
+                    المندوب
+                  </label>
+                  <select
+                    id="fire-rep"
+                    ref={repInput}
+                    className="t-input"
+                    value={repId}
+                    disabled={save.isPending}
+                    onChange={(event) => {
+                      clearDraft();
+                      setRepId(event.target.value);
+                    }}
+                  >
+                    <option value="">غير محدد</option>
+                    {(reps.data ?? []).map((rep) => (
+                      <option key={rep.id} value={rep.id}>
+                        {rep.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div className="t-field" style={{ width: '168px' }}>
                   <label className="t-label" htmlFor="fire-month">
                     الشهر
                   </label>
                   <select
                     id="fire-month"
-                    ref={monthInput}
                     className="t-input"
                     value={month}
                     disabled={save.isPending}
