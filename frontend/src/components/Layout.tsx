@@ -23,6 +23,8 @@ const REP_NAV: Array<{ to: string; label: string }> = [
   { to: '/plan-week', label: 'المهام الأسبوعية' },
   { to: '/notes', label: 'الملاحظات' },
   { to: '/custody', label: 'عهدة المناديب' },
+  { to: '/commissions', label: 'عمولة المندوب' },
+  { to: '/fire-commission', label: 'عمولة الطفايات' },
 ];
 
 const ADMIN_NAV: Array<{ to: string; label: string }> = [
