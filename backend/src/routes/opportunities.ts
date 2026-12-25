@@ -10,6 +10,7 @@ import {
   registrationDate,
   VISIT_DATE_REQUIRED,
 } from '../lib/visitDate';
+import { appToday, dayBound } from '../lib/day';
 import { phonesWithRejection } from '../lib/customerHistory';
 
 const router = Router();
@@ -132,10 +133,19 @@ const CLIENT_FIELDS_REJECTED = 'لا يمكن تسجيل اسم العميل أ�
 // Exactly the five fields of FR-02. `.strict()` is deliberate: status, repId and
 // anything else are refused, so a create cannot skip the state machine (III) or
 // plant a row on another rep.
+//
+// الحي بقى كتابة حرة من الشاشة (طلب المستخدم): الشاشة بتبعت districtName،
+// وdistrictId باقي مقبول للنداءات القديمة والاختبارات. واحد منهم مطلوب.
+const DISTRICT_REQUIRED = 'اكتب اسم الحي';
+const DISTRICT_NAME_MAX = 120;
+/** نفس افتراضيات إنشاء حي جديد من الإدارة لما المدينة ما تتكتبش. */
+const DEFAULT_DISTRICT_CITY = 'الرياض';
+
 const createSchema = z
   .object({
     name: z.string({ required_error: 'اسم الفرصة مطلوب' }).trim().min(1, 'اسم الفرصة مطلوب'),
-    districtId: z.string({ required_error: 'اختر الحي' }).uuid('اختر الحي'),
+    districtId: z.string().uuid('اختر الحي').optional(),
+    districtName: z.string().trim().max(DISTRICT_NAME_MAX, 'اسم الحي طويل').optional(),
     visitDate: z
       .string({ required_error: VISIT_DATE_REQUIRED })
       .min(1, VISIT_DATE_REQUIRED),
@@ -144,7 +154,48 @@ const createSchema = z
       .trim()
       .min(1, 'نتيجة الزيارة مطلوبة'),
   })
-  .strict();
+  .strict()
+  .refine((value) => Boolean(value.districtId) || Boolean(value.districtName), {
+    message: DISTRICT_REQUIRED,
+    path: ['districtName'],
+  });
+
+/**
+ * الحي اللي الفرصة بتتسجل عليه.
+ *
+ * من غير اختيار من قائمة: المندوب بيكتب اسم الحي، والخادم بيربطه بحي من
+ * أحياء المندوب بنفس الاسم لو موجود (من غير حساسية لحالة الحروف)، وإلا بيسجّل
+ * الحي للمندوب بنفس افتراضيات إنشاء حي جديد. الفرصة تفضل مربوطة بحي حقيقي،
+ * فكل الشاشات اللي بتقرأ الحي تفضل زي ما هي.
+ */
+async function resolveDistrict(
+  repId: string,
+  input: { districtId?: string; districtName?: string }
+): Promise<string | null> {
+  if (input.districtId) {
+    const district = await prisma.district.findUnique({
+      where: { id: input.districtId },
+      select: { id: true, repId: true, removedAt: true },
+    });
+    if (!district || district.removedAt || district.repId !== repId) return null;
+    return district.id;
+  }
+
+  const name = (input.districtName ?? '').trim();
+  if (!name) return null;
+
+  const existing = await prisma.district.findFirst({
+    where: { repId, removedAt: null, name: { equals: name, mode: 'insensitive' } },
+    select: { id: true },
+  });
+  if (existing) return existing.id;
+
+  const created = await prisma.district.create({
+    data: { name, city: DEFAULT_DISTRICT_CITY, targetDate: dayBound(appToday()), repId },
+    select: { id: true },
+  });
+  return created.id;
+}
 
 router.post('/', async (req, res) => {
   const auth = req.auth!;
@@ -182,11 +233,8 @@ router.post('/', async (req, res) => {
   // a district that does not exist answer the same way, so the reply reveals
   // nothing about other reps' records.
   // الحي المشال من قائمة المندوب ما ينفعش تتسجل عليه فرصة جديدة.
-  const district = await prisma.district.findUnique({
-    where: { id: parsed.data.districtId },
-    select: { id: true, repId: true, removedAt: true },
-  });
-  if (!district || district.removedAt || (auth.role !== 'admin' && district.repId !== repId)) {
+  const districtId = await resolveDistrict(repId, parsed.data);
+  if (!districtId) {
     res.status(400).json({ success: false, error: 'اختر حيًا من قائمة أحيائك' });
     return;
   }
@@ -194,7 +242,7 @@ router.post('/', async (req, res) => {
   const opportunity = await prisma.opportunity.create({
     data: {
       name: parsed.data.name,
-      districtId: parsed.data.districtId,
+      districtId,
       visitDate: visit.date,
       result: parsed.data.result,
       repId,
@@ -209,6 +257,7 @@ router.post('/', async (req, res) => {
     newValue: {
       name: opportunity.name,
       districtId: opportunity.districtId,
+      districtName: parsed.data.districtName ?? null,
       visitDate: parsed.data.visitDate,
       result: opportunity.result,
     },
