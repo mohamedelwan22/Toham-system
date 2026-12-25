@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
@@ -11,6 +11,7 @@ import FilterBar, { type ActiveFilter } from '../components/FilterBar';
 import CustomerHistoryModal from '../components/CustomerHistoryModal';
 import '../styles/toham.css';
 import { todayLocal } from '../lib/today';
+import { PHONE_INVALID_MESSAGE, normalizeSaudiPhone, validateSaudiPhone } from '../lib/zodSchema';
 
 type OfferRow = {
   id: string;
@@ -176,6 +177,63 @@ const today = () => todayLocal();
 
 const emptyCreate = (): CreateValues => ({ leadId: '', amount: '', offerDate: today() });
 
+/**
+ * عرض سعر مباشر: نفس بيانات الطريق العادي (فرصة ← عميل محتمل ← عرض) في فورم
+ * واحد. القواعد هنا هي نفس قواعد شاشة الفرصة وشاشة العرض بالحرف، والحفظ
+ * بيمشي على نفس المسارات: /opportunities ثم /convert ثم /offers ثم /send.
+ */
+const directSchema = z.object({
+  name: z.string().trim().min(1, 'اسم الفرصة مطلوب'),
+  districtName: z.string().trim().min(1, 'اكتب اسم الحي'),
+  visitDate: z.string().min(1, 'تاريخ الزيارة مطلوب'),
+  result: z.string().trim().min(1, 'نتيجة الزيارة مطلوبة'),
+  clientName: z.string().trim().min(1, 'اسم العميل مطلوب'),
+  phone: z
+    .string()
+    .trim()
+    .min(1, 'جوال العميل مطلوب')
+    .refine((value) => validateSaudiPhone(value) !== null, PHONE_INVALID_MESSAGE),
+  amount: z
+    .string()
+    .min(1, 'قيمة العرض مطلوبة')
+    .refine(
+      (value) => Number.isFinite(Number(value)) && Number(value) > 0,
+      'قيمة العرض يجب أن تكون رقمية أكبر من صفر'
+    ),
+  offerDate: z.string().min(1, 'تاريخ العرض مطلوب'),
+});
+
+type DirectValues = z.infer<typeof directSchema>;
+type DirectErrors = Partial<Record<keyof DirectValues, string>>;
+
+const emptyDirect = (visitDate: string): DirectValues => ({
+  name: '',
+  districtName: '',
+  visitDate,
+  result: '',
+  clientName: '',
+  phone: '',
+  amount: '',
+  offerDate: today(),
+});
+
+const IconDirect = (): JSX.Element => (
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={1.75}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M22 2 11 13" />
+    <path d="M22 2 15 22l-4-9-9-4 20-7Z" />
+  </svg>
+);
+
 const IconPlus = () => (
   <svg
     width="16"
@@ -312,6 +370,13 @@ export default function OffersPage() {
   const [creating, setCreating] = useState(false);
   const [values, setValues] = useState<CreateValues>(emptyCreate);
   const [errors, setErrors] = useState<CreateErrors>({});
+  // عرض سعر مباشر: فورم واحد بيكتب فيه المندوب بيانات الفرصة والعميل والعرض.
+  const [direct, setDirect] = useState(false);
+  const [directValues, setDirectValues] = useState<DirectValues>(() => emptyDirect(today()));
+  const [directErrors, setDirectErrors] = useState<DirectErrors>({});
+  // اللي اتسجل فعلًا في المحاولة الجارية، فإعادة المحاولة بعد خطأ في خطوة
+  // ما بتعملش سجل تاني من الأول.
+  const directProgress = useRef<{ opportunityId?: string; leadId?: string; offerId?: string }>({});
   // زر واحد فوق القائمة يبدّل بين العروض الظاهرة والمخفية، نفس اللي في الفرص.
   const [showHidden, setShowHidden] = useState(false);
   const [rowError, setRowError] = useState<string | null>(null);
@@ -453,6 +518,97 @@ export default function OffersPage() {
   });
 
   const formOpen = creating || Boolean(opportunityId);
+
+  // تاريخ الزيارة في الفورم المباشر هو تاريخ التسجيل من الخادم، زي شاشة الفرص.
+  const directRegistration = useQuery({
+    queryKey: ['registration-date'],
+    queryFn: async () =>
+      (await api.get('/opportunities/registration-date')).data.data as {
+        date: string;
+        timezone: string;
+      },
+    staleTime: 0,
+  });
+
+  useEffect(() => {
+    if (!direct) return;
+    const day = directRegistration.data?.date;
+    if (!day) return;
+    setDirectValues((current) =>
+      current.visitDate ? current : { ...current, visitDate: day }
+    );
+  }, [direct, directRegistration.data]);
+
+  /**
+   * عرض سعر مباشر: الفرصة والعميل والعرض في خطوة واحدة، على نفس المسارات
+   * الموجودة بالترتيب، فالسجلات بتطلع زي الطريق العادي بالظبط (فرصة مرتبطة
+   * بحي، عميل محتمل، عرض بحالة «تم الإرسال») وما بيتعملش أي منطق موازي.
+   *
+   * لو خطوة وقعت، اللي اتسجل قبلها محفوظ في directProgress، فالضغط على الحفظ
+   * تاني بيكمل من مكانه بدل ما يعمل فرصة أو عرض مكرر.
+   */
+  const directSend = useMutation({
+    mutationFn: async (input: DirectValues) => {
+      const progress = directProgress.current;
+
+      if (!progress.opportunityId) {
+        const created = await api.post('/opportunities', {
+          name: input.name.trim(),
+          districtName: input.districtName.trim(),
+          visitDate: input.visitDate,
+          result: input.result.trim(),
+        });
+        progress.opportunityId = (created.data.data as { id: string }).id;
+      }
+
+      if (!progress.leadId) {
+        try {
+          const converted = await api.post(`/opportunities/${progress.opportunityId}/convert`, {
+            clientName: input.clientName.trim(),
+            phone: normalizeSaudiPhone(input.phone),
+          });
+          progress.leadId = (converted.data.data as { id: string }).id;
+        } catch (err) {
+          // الفرصة اللي اتسجلت في نفس اللحظة بتتشال، عشان ما تفضلش فرصة يتيمة
+          // في القائمة، والمحاولة الجاية تبدأ نضيفة.
+          await api.delete(`/opportunities/${progress.opportunityId}`).catch(() => undefined);
+          progress.opportunityId = undefined;
+          throw err;
+        }
+      }
+
+      if (!progress.offerId) {
+        const offer = await api.post('/offers', {
+          leadId: progress.leadId,
+          amount: input.amount,
+          offerDate: input.offerDate,
+        });
+        progress.offerId = (offer.data.data as { id: string }).id;
+      }
+
+      // العرض اتبعت أصلًا، فحالته بتبقى «تم الإرسال» على طول.
+      await api.post(`/offers/${progress.offerId}/send`);
+      return { id: progress.offerId };
+    },
+    onSuccess: ({ id }) => {
+      directProgress.current = {};
+      queryClient.invalidateQueries({ queryKey: ['offers'] });
+      queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['districts'] });
+      setDirect(false);
+      setDirectValues(emptyDirect(directRegistration.data?.date ?? today()));
+      setDirectErrors({});
+      navigate(`/offers/${id}`);
+    },
+    onError: () => {
+      // اللي اتسجل فعلًا قبل الخطوة اللي وقعت يظهر في قوايمه على طول.
+      queryClient.invalidateQueries({ queryKey: ['offers'] });
+      queryClient.invalidateQueries({ queryKey: ['opportunities'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] });
+      queryClient.invalidateQueries({ queryKey: ['districts'] });
+    },
+  });
   const hasFilters = Boolean(status !== 'all' || districtId || from || to || q);
 
   const hide = useMutation({
@@ -521,6 +677,46 @@ export default function OffersPage() {
     if (opportunityId) setParam('opportunityId', '');
   };
 
+  const openDirect = (): void => {
+    setCreating(false);
+    setErrors({});
+    directSend.reset();
+    directProgress.current = {};
+    setDirectErrors({});
+    setDirectValues(emptyDirect(directRegistration.data?.date ?? today()));
+    setDirect(true);
+  };
+
+  const closeDirect = (): void => {
+    setDirect(false);
+    setDirectErrors({});
+    setDirectValues(emptyDirect(today()));
+    directProgress.current = {};
+    directSend.reset();
+  };
+
+  const handleDirectChange = (event: ChangeEvent<HTMLInputElement>): void => {
+    const name = event.target.name as keyof DirectValues;
+    setDirectValues({ ...directValues, [name]: event.target.value });
+    setDirectErrors({ ...directErrors, [name]: undefined });
+  };
+
+  const handleDirectSubmit = (event: FormEvent): void => {
+    event.preventDefault();
+    const parsed = directSchema.safeParse(directValues);
+    if (!parsed.success) {
+      const next: DirectErrors = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0] as keyof DirectValues;
+        if (!next[key]) next[key] = issue.message;
+      }
+      setDirectErrors(next);
+      return;
+    }
+    setDirectErrors({});
+    directSend.mutate(parsed.data);
+  };
+
   const clearFilters = () => {
     const next = new URLSearchParams();
     if (opportunityId) next.set('opportunityId', opportunityId);
@@ -565,11 +761,17 @@ export default function OffersPage() {
             <IconExport />
             تصدير Excel (CSV)
           </button>
-          {!formOpen && (
-            <button type="button" className="t-btn t-btn-primary" onClick={() => setCreating(true)}>
-              <IconPlus />
-              إنشاء عرض
-            </button>
+          {!formOpen && !direct && (
+            <>
+              <button type="button" className="t-btn t-btn-ghost" onClick={openDirect}>
+                <IconDirect />
+                عرض سعر مباشر
+              </button>
+              <button type="button" className="t-btn t-btn-primary" onClick={() => setCreating(true)}>
+                <IconPlus />
+                إنشاء عرض
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -711,6 +913,251 @@ export default function OffersPage() {
             </button>
             <button type="submit" className="t-btn t-btn-primary" disabled={create.isPending}>
               {create.isPending ? 'جارٍ الحفظ…' : 'حفظ العرض'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {direct && (
+        <form
+          className="t-card t-reveal"
+          onSubmit={handleDirectSubmit}
+          noValidate
+          aria-label="عرض سعر مباشر"
+        >
+          <div className="t-card-head">
+            <h2 className="t-card-title">عرض سعر مباشر</h2>
+            <span className="t-card-meta">فرصة وعميل وعرض في خطوة واحدة</span>
+          </div>
+
+          <div className="t-card-body">
+            <div className="t-stack">
+              {directSend.isError && (
+                <div className="t-alert" role="alert">
+                  {errorMessage(directSend.error)}
+                </div>
+              )}
+
+              <p className="t-hint">بيانات الفرصة</p>
+              <div className="t-form-grid">
+                <div className="t-field">
+                  <label className="t-label" htmlFor="direct-name">
+                    اسم الفرصة
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <input
+                    id="direct-name"
+                    className={`t-input${directErrors.name ? ' t-input-invalid' : ''}`}
+                    name="name"
+                    value={directValues.name}
+                    onChange={handleDirectChange}
+                    aria-invalid={Boolean(directErrors.name)}
+                    aria-describedby={directErrors.name ? 'direct-name-error' : undefined}
+                  />
+                  {directErrors.name && (
+                    <span className="t-field-error" id="direct-name-error">
+                      {directErrors.name}
+                    </span>
+                  )}
+                </div>
+
+                <div className="t-field">
+                  <label className="t-label" htmlFor="direct-district">
+                    الحي
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <input
+                    id="direct-district"
+                    className={`t-input${directErrors.districtName ? ' t-input-invalid' : ''}`}
+                    name="districtName"
+                    value={directValues.districtName}
+                    onChange={handleDirectChange}
+                    aria-invalid={Boolean(directErrors.districtName)}
+                    aria-describedby={
+                      directErrors.districtName ? 'direct-district-error' : undefined
+                    }
+                  />
+                  {directErrors.districtName && (
+                    <span className="t-field-error" id="direct-district-error">
+                      {directErrors.districtName}
+                    </span>
+                  )}
+                </div>
+
+                <div className="t-field">
+                  <label className="t-label" htmlFor="direct-visit">
+                    تاريخ الزيارة
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <DateField
+                    id="direct-visit"
+                    className={`t-input${directErrors.visitDate ? ' t-input-invalid' : ''}`}
+                    name="visitDate"
+                    dir="ltr"
+                    min={directRegistration.data?.date}
+                    max={directRegistration.data?.date}
+                    value={directValues.visitDate}
+                    onChange={handleDirectChange}
+                    aria-invalid={Boolean(directErrors.visitDate)}
+                    aria-describedby={directErrors.visitDate ? 'direct-visit-error' : undefined}
+                  />
+                  {directErrors.visitDate && (
+                    <span className="t-field-error" id="direct-visit-error">
+                      {directErrors.visitDate}
+                    </span>
+                  )}
+                </div>
+
+                <div className="t-field">
+                  <label className="t-label" htmlFor="direct-result">
+                    نتيجة الزيارة
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <input
+                    id="direct-result"
+                    className={`t-input${directErrors.result ? ' t-input-invalid' : ''}`}
+                    name="result"
+                    value={directValues.result}
+                    onChange={handleDirectChange}
+                    aria-invalid={Boolean(directErrors.result)}
+                    aria-describedby={directErrors.result ? 'direct-result-error' : undefined}
+                  />
+                  {directErrors.result && (
+                    <span className="t-field-error" id="direct-result-error">
+                      {directErrors.result}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <p className="t-hint">بيانات العميل المحتمل</p>
+              <div className="t-form-grid">
+                <div className="t-field">
+                  <label className="t-label" htmlFor="direct-client">
+                    اسم العميل
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <input
+                    id="direct-client"
+                    className={`t-input${directErrors.clientName ? ' t-input-invalid' : ''}`}
+                    name="clientName"
+                    value={directValues.clientName}
+                    onChange={handleDirectChange}
+                    aria-invalid={Boolean(directErrors.clientName)}
+                    aria-describedby={directErrors.clientName ? 'direct-client-error' : undefined}
+                  />
+                  {directErrors.clientName && (
+                    <span className="t-field-error" id="direct-client-error">
+                      {directErrors.clientName}
+                    </span>
+                  )}
+                </div>
+
+                <div className="t-field">
+                  <label className="t-label" htmlFor="direct-phone">
+                    جوال العميل
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <input
+                    id="direct-phone"
+                    className={`t-input${directErrors.phone ? ' t-input-invalid' : ''}`}
+                    name="phone"
+                    type="tel"
+                    inputMode="tel"
+                    dir="ltr"
+                    value={directValues.phone}
+                    onChange={handleDirectChange}
+                    aria-invalid={Boolean(directErrors.phone)}
+                    aria-describedby={directErrors.phone ? 'direct-phone-error' : undefined}
+                  />
+                  {directErrors.phone && (
+                    <span className="t-field-error" id="direct-phone-error">
+                      {directErrors.phone}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <p className="t-hint">بيانات العرض</p>
+              <div className="t-form-grid">
+                <div className="t-field">
+                  <label className="t-label" htmlFor="direct-amount">
+                    قيمة العرض (ر.س)
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <input
+                    id="direct-amount"
+                    className={`t-input${directErrors.amount ? ' t-input-invalid' : ''}`}
+                    name="amount"
+                    type="text"
+                    inputMode="decimal"
+                    dir="ltr"
+                    placeholder="0.00"
+                    value={directValues.amount}
+                    onChange={handleDirectChange}
+                    aria-invalid={Boolean(directErrors.amount)}
+                    aria-describedby={directErrors.amount ? 'direct-amount-error' : undefined}
+                  />
+                  {directErrors.amount && (
+                    <span className="t-field-error" id="direct-amount-error">
+                      {directErrors.amount}
+                    </span>
+                  )}
+                </div>
+
+                <div className="t-field">
+                  <label className="t-label" htmlFor="direct-offer-date">
+                    تاريخ العرض
+                    <span className="t-required" aria-hidden="true">
+                      *
+                    </span>
+                  </label>
+                  <DateField
+                    id="direct-offer-date"
+                    className={`t-input${directErrors.offerDate ? ' t-input-invalid' : ''}`}
+                    name="offerDate"
+                    dir="ltr"
+                    value={directValues.offerDate}
+                    onChange={handleDirectChange}
+                    aria-invalid={Boolean(directErrors.offerDate)}
+                    aria-describedby={directErrors.offerDate ? 'direct-offer-date-error' : undefined}
+                  />
+                  {directErrors.offerDate && (
+                    <span className="t-field-error" id="direct-offer-date-error">
+                      {directErrors.offerDate}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <p className="t-hint">
+                بيتسجل فرصة بحي المندوب زي شاشة الفرص، ويتحوّل عميلًا محتملًا، ويتعمل العرض
+                ويتعلّم «تم الإرسال» على طول، فبيظهر في قائمة العروض جاهز للمتابعة.
+              </p>
+            </div>
+          </div>
+
+          <div className="t-card-foot">
+            <button type="button" className="t-btn t-btn-ghost" onClick={closeDirect}>
+              <IconX />
+              إلغاء
+            </button>
+            <button type="submit" className="t-btn t-btn-primary" disabled={directSend.isPending}>
+              {directSend.isPending ? 'جارٍ الحفظ…' : 'حفظ وإرسال العرض'}
             </button>
           </div>
         </form>
