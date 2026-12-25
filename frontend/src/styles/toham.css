@@ -117,6 +117,144 @@
   color: var(--text-muted);
 }
 
+/* -------------------------------------------------------- welcome hero */
+
+/* كارت الترحيب: كارت واحد بعرض المحتوى، بنفس حد وحواف كروت الأرقام وبدون ظل.
+   اليمين: الترحيب والدعاء وحقل البحث. الشمال: الشهر والسنة على أقصى الشمال. */
+.t-hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.t-hero-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.t-hero-greeting {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 36px;
+  font-weight: var(--weight-bold);
+  line-height: 1.35;
+  color: var(--text);
+}
+
+/* «أ.» مع الاسم بالأحمر، و«أهلاً» بلون النص. */
+.t-hero-name {
+  color: var(--brand);
+}
+
+.t-hero-dua {
+  margin: 0;
+  font-size: var(--text-13);
+  color: var(--text-muted);
+}
+
+/* البحث بياخد أقصى عرض 780px وبيفضل محاذي لحرف بداية الترحيب. */
+.t-hero-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  max-inline-size: 780px;
+  margin-block-start: var(--space-1);
+}
+
+.t-hero-search-icon {
+  position: absolute;
+  inset-inline-start: var(--space-3);
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.t-hero-search-input {
+  inline-size: 100%;
+  min-height: var(--control-h);
+  padding-inline: 40px var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--text-15);
+}
+
+.t-hero-search-input::placeholder {
+  color: var(--text-faint);
+  opacity: 1;
+}
+
+.t-hero-search-input:hover {
+  border-color: var(--border-strong);
+}
+
+.t-hero-search-input:focus {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-color: var(--focus);
+  box-shadow: var(--focus-ring);
+}
+
+/* البلوك الشمال: الشهر والسنة بس، على أقصى الشمال. */
+.t-hero-period {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+.t-hero-period .t-input {
+  inline-size: auto;
+  min-inline-size: 104px;
+}
+
+@media (max-width: 900px) {
+  .t-hero-greeting {
+    font-size: 30px;
+  }
+}
+
+/* الموبايل: الترحيب أصغر، والدعاء والبحث تحته، وسطر الشهر والسنة آخر الكارت. */
+@media (max-width: 640px) {
+  .t-hero {
+    flex-direction: column;
+    padding: var(--space-4);
+  }
+
+  .t-hero-greeting {
+    font-size: 26px;
+  }
+
+  .t-hero-search {
+    max-inline-size: none;
+  }
+
+  .t-hero-period {
+    inline-size: 100%;
+  }
+
+  .t-hero-period .t-input {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+}
+
+/* أقل من ٣٤٠px: الترحيب ٢٢px عشان يفضل سطر واحد من غير زنق. */
+@media (max-width: 340px) {
+  .t-hero-greeting {
+    font-size: 22px;
+  }
+}
+
 .t-actions {
   display: flex;
   align-items: center;
