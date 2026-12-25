@@ -293,9 +293,6 @@ export default function NotesPage() {
               <div className="t-field">
                 <label className="t-label" htmlFor="note-client">
                   اسم العميل
-                  <span className="t-required" aria-hidden="true">
-                    *
-                  </span>
                 </label>
                 <input
                   id="note-client"
@@ -303,28 +300,22 @@ export default function NotesPage() {
                   name="clientName"
                   value={formData.clientName}
                   onChange={handleInputChange}
-                  required
                 />
               </div>
 
               <div className="t-field">
                 <label className="t-label" htmlFor="note-phone">
                   الجوال
-                  <span className="t-required" aria-hidden="true">
-                    *
-                  </span>
                 </label>
                 <input
                   id="note-phone"
                   className="t-input"
                   name="phone"
                   type="tel"
-                  minLength={9}
                   inputMode="tel"
                   dir="ltr"
                   value={formData.phone}
                   onChange={handleInputChange}
-                  required
                 />
               </div>
 
