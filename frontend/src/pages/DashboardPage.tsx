@@ -563,54 +563,72 @@ export default function DashboardPage() {
   }
   if (!yearOptions.includes(year)) yearOptions.unshift(year);
 
+  const greetingName = user?.name?.trim();
+
+  /* هيرو الترحيب: الترحيب والدعاء وحقل البحث على اليمين، والشهر والسنة على أقصى
+     الشمال. حقل البحث شكل فقط في هذه المرحلة، مش مربوط بأي endpoint. */
   const header = (
-    <div className="t-header">
-      <div className="t-header-text">
-        <h1 className="t-title">لوحة التحكم</h1>
-        <p className="t-sub">
-          المبلغ المعتمد والمحصّل والمتبقي ونسبة الإنجاز، وما يحتاج إجراءً الآن، ومهام اليوم
-          وملاحظاته.
-        </p>
-      </div>
-      <div className="t-actions" role="group" aria-label="فترة العرض">
-        <div className="t-field" style={{ minWidth: '140px' }}>
-          <label className="t-label" htmlFor="period-month">
-            الشهر
-          </label>
-          <select
-            id="period-month"
-            className="t-input"
-            value={month}
-            disabled={isFetching}
-            onChange={(event) => changePeriod(year, Number(event.target.value))}
+    <section className="t-hero" aria-label="الترحيب وفترة العرض">
+      <div className="t-hero-main">
+        <h1 className="t-hero-greeting">
+          أهلاً{' '}
+          {greetingName ? <span className="t-hero-name">أ. {greetingName}</span> : null}
+        </h1>
+        <p className="t-hero-dua">نسأل الله لك الرزق الوفير، وأن يجعل يومك خيرًا من أمسك</p>
+        <div className="t-hero-search">
+          <svg
+            className="t-hero-search-icon"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            aria-hidden="true"
           >
-            {MONTH_NAMES.map((name, index) => (
-              <option key={name} value={index + 1}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="t-field" style={{ minWidth: '120px' }}>
-          <label className="t-label" htmlFor="period-year">
-            السنة
-          </label>
-          <select
-            id="period-year"
-            className="t-input"
-            value={year}
-            disabled={isFetching}
-            onChange={(event) => changePeriod(Number(event.target.value), month)}
-          >
-            {yearOptions.map((option) => (
-              <option key={option} value={option}>
-                {option}
-              </option>
-            ))}
-          </select>
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.6-3.6" />
+          </svg>
+          <input
+            type="search"
+            className="t-hero-search-input"
+            placeholder="ابحث عن عميل، عرض، أو حي"
+            aria-label="بحث"
+          />
         </div>
       </div>
-    </div>
+      <div className="t-hero-period" role="group" aria-label="فترة العرض">
+        <select
+          id="period-month"
+          className="t-input"
+          aria-label="الشهر"
+          value={month}
+          disabled={isFetching}
+          onChange={(event) => changePeriod(year, Number(event.target.value))}
+        >
+          {MONTH_NAMES.map((name, index) => (
+            <option key={name} value={index + 1}>
+              {name}
+            </option>
+          ))}
+        </select>
+        <select
+          id="period-year"
+          className="t-input"
+          aria-label="السنة"
+          value={year}
+          disabled={isFetching}
+          onChange={(event) => changePeriod(Number(event.target.value), month)}
+        >
+          {yearOptions.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      </div>
+    </section>
   );
 
   if (isLoading) {
