@@ -45,9 +45,10 @@ const clientSchema = z.object({
 // FR-02 / FR-03: a visit carries exactly five fields — name, district, visit
 // date, result, and the rep (from the session, never typed). No client name and
 // no phone: those are recorded at conversion (FR-04).
+// الحي بيتكتب بالإيد بدل ما يتختار من قائمة (طلب المستخدم).
 const opportunitySchema = z.object({
   name: z.string().trim().min(1, 'اسم الفرصة مطلوب'),
-  districtId: z.string().min(1, 'اختر الحي'),
+  districtName: z.string().trim().min(1, 'اكتب اسم الحي'),
   visitDate: z.string().min(1, 'تاريخ الزيارة مطلوب'),
   result: z.string().trim().min(1, 'نتيجة الزيارة مطلوبة'),
 });
@@ -68,7 +69,7 @@ const STATUS_OPTIONS: Array<{ value: OpportunityStatus; label: string }> = [
 
 const emptyForm = (visitDate: string): OpportunityForm => ({
   name: '',
-  districtId: '',
+  districtName: '',
   result: '',
   visitDate,
 });
@@ -211,12 +212,6 @@ export default function OpportunitiesPage() {
   useEffect(() => {
     if (convertFor) convertDialog.current?.showModal();
   }, [convertFor]);
-
-  const districts = useQuery({
-    queryKey: ['districts'],
-    queryFn: async () =>
-      (await api.get('/districts')).data.data as Array<{ id: string; name: string }>,
-  });
 
   // FR-02: the visit date is the registration date, and the server owns what
   // "today" is, so the default comes from the API instead of the device clock.
@@ -564,26 +559,24 @@ export default function OpportunitiesPage() {
                       *
                     </span>
                   </label>
-                  <select
+                  <input
                     id="opp-district"
-                    className={`t-input${errors.districtId ? ' t-input-invalid' : ''}`}
-                    name="districtId"
-                    value={form.districtId}
+                    className={`t-input${errors.districtName ? ' t-input-invalid' : ''}`}
+                    name="districtName"
+                    value={form.districtName}
                     onChange={handleFormChange}
-                    aria-invalid={Boolean(errors.districtId)}
-                    aria-describedby={errors.districtId ? 'opp-district-error' : undefined}
-                  >
-                    <option value="">اختر الحي</option>
-                    {districts.data?.map((district) => (
-                      <option key={district.id} value={district.id}>
-                        {district.name}
-                      </option>
-                    ))}
-                  </select>
-                  {districts.isLoading && <span className="t-hint">جارٍ تحميل الأحياء…</span>}
-                  {errors.districtId && (
+                    aria-invalid={Boolean(errors.districtName)}
+                    aria-describedby={
+                      errors.districtName ? 'opp-district-error' : 'opp-district-hint'
+                    }
+                  />
+                  {errors.districtName ? (
                     <span className="t-field-error" id="opp-district-error">
-                      {errors.districtId}
+                      {errors.districtName}
+                    </span>
+                  ) : (
+                    <span className="t-hint" id="opp-district-hint">
+                      اكتب اسم الحي زي ما هو معروف عندك.
                     </span>
                   )}
                 </div>
