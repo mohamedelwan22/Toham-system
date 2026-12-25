@@ -221,6 +221,13 @@ export default function Layout(): JSX.Element {
       </aside>
 
       <main className="main">
+        {/* هيدر الترحيب: أهلاً باسم المستخدم وجنبه دعوة، للمندوب والمدير. */}
+        <div className="greet-bar">
+          <span className="greet-hello">
+            أهلاً <b>{user?.name ?? ''}</b>
+          </span>
+          <span className="greet-dua">نسأل الله لك الرزق الوفير</span>
+        </div>
         <div className="topbar">
           <button
             ref={burgerRef}
