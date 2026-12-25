@@ -58,9 +58,11 @@ router.get('/', async (req, res) => {
   });
 });
 
+// اسم العميل وجواله اختياريان (طلب المستخدم): الخانتان فاضيتان مسموحتان،
+// والحفظ بيمشي من غيرهما. لو اتكتب جوال بيتحقق من صيغته زي الأول.
 const createSchema = z.object({
-  clientName: z.string().min(1),
-  phone: z.string().min(9),
+  clientName: z.string().trim().optional(),
+  phone: z.string().trim().optional(),
   requiredAction: z.string().min(1),
   reminderDate: z.string().min(1),
   offerId: z.string().uuid().optional().nullable(),
@@ -89,8 +91,8 @@ router.post('/', saudiPhone, async (req, res) => {
 
   const note = await prisma.note.create({
     data: {
-      clientName: parsed.data.clientName,
-      phone: parsed.data.phone,
+      clientName: parsed.data.clientName ?? '',
+      phone: parsed.data.phone ?? '',
       requiredAction: parsed.data.requiredAction,
       reminderDate: new Date(parsed.data.reminderDate),
       offerId: parsed.data.offerId ?? null,
@@ -113,8 +115,8 @@ router.post('/', saudiPhone, async (req, res) => {
 // reminder day. The status keeps its own endpoint, so editing never marks a
 // note done by accident.
 const updateSchema = z.object({
-  clientName: z.string().min(1).optional(),
-  phone: z.string().min(9).optional(),
+  clientName: z.string().trim().optional(),
+  phone: z.string().trim().optional(),
   requiredAction: z.string().min(1).optional(),
   reminderDate: z.string().min(1).optional(),
 });
