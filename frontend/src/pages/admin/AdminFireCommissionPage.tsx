@@ -20,7 +20,7 @@ type FirePayload = {
 
 type RepOption = { id: string; name: string };
 
-type FireForm = { day: string; totalIncome: string; commission: string; due: string };
+type FireForm = { day: string; totalIncome: string; percent: string; due: string };
 
 const MONTHS = [
   'يناير',
@@ -41,7 +41,7 @@ const MIN_YEAR = 2000;
 const MAX_YEAR = 2100;
 const LIST_KEY = ['fire-commission-months'];
 const REPS_KEY = ['fire-commission-reps'];
-const EMPTY_FORM: FireForm = { day: '', totalIncome: '', commission: '', due: '' };
+const EMPTY_FORM: FireForm = { day: '', totalIncome: '', percent: '', due: '' };
 const savedClock = new Intl.DateTimeFormat('en-GB', {
   hour: '2-digit',
   minute: '2-digit',
@@ -49,15 +49,32 @@ const savedClock = new Intl.DateTimeFormat('en-GB', {
   hourCycle: 'h23',
 });
 
+/**
+ * النسبة بتتقري من السجل المحفوظ (العمولة ÷ الإجمالي)، لأن السجل بيحفظ المبلغ
+ * نفسه مش النسبة. بعد كده العمولة بتتحسب لايف من الإجمالي × النسبة.
+ */
+function percentOf(row: FirePayload): string {
+  if (!(row.totalIncome > 0)) return '';
+  return String(Math.round((row.commission / row.totalIncome) * 10000) / 100);
+}
+
 function amounts(row: FirePayload | undefined): FireForm {
   return row?.saved
     ? {
         day: row.day == null ? '' : String(row.day),
         totalIncome: String(row.totalIncome),
-        commission: String(row.commission),
+        percent: percentOf(row),
         due: String(row.due),
       }
     : EMPTY_FORM;
+}
+
+/** العمولة = الإجمالي × النسبة، مقرّبة لقرشين زي حساب الخادم. */
+function commissionOf(form: FireForm): number {
+  const total = Number(form.totalIncome || 0);
+  const percent = Number(form.percent || 0);
+  if (!Number.isFinite(total) || !Number.isFinite(percent)) return 0;
+  return Math.round(total * percent) / 100;
 }
 
 function savedTime(value: string): JSX.Element {
@@ -127,7 +144,7 @@ export default function AdminFireCommissionPage(): JSX.Element {
           repId: repId === '' ? null : repId,
           day: form.day === '' ? null : Number(form.day),
           totalIncome: Number(form.totalIncome || 0),
-          commission: Number(form.commission || 0),
+          percent: Number(form.percent || 0),
           due: Number(form.due || 0),
         })
       ).data.data as FirePayload,
@@ -194,7 +211,12 @@ export default function AdminFireCommissionPage(): JSX.Element {
     remove.mutate(row);
   };
 
-  const field = (key: Exclude<keyof FireForm, 'day'>, label: string, id: string): JSX.Element => (
+  const field = (
+    key: Exclude<keyof FireForm, 'day'>,
+    label: string,
+    id: string,
+    max?: number
+  ): JSX.Element => (
     <div className="t-field">
       <label className="t-label" htmlFor={id}>
         {label}
@@ -205,6 +227,7 @@ export default function AdminFireCommissionPage(): JSX.Element {
         className="t-input"
         type="number"
         min={0}
+        {...(max === undefined ? {} : { max })}
         step="0.01"
         value={form[key]}
         disabled={save.isPending || !yearValid || !fire.data}
@@ -217,6 +240,7 @@ export default function AdminFireCommissionPage(): JSX.Element {
   );
 
   const editorRep = (reps.data ?? []).find((rep) => rep.id === repId);
+  const commission = commissionOf(form);
 
   return (
     <div className="t-page">
@@ -495,13 +519,30 @@ export default function AdminFireCommissionPage(): JSX.Element {
               </div>
               <div className="t-form-grid">
                 {field('totalIncome', 'إجمالي الدخل', 'fire-total-income')}
-                {field('commission', 'العمولة', 'fire-commission')}
+                {field('percent', 'النسبة (٪)', 'fire-percent', 100)}
                 {field('due', 'المستحق', 'fire-due')}
+                <div className="t-field">
+                  <label className="t-label" htmlFor="fire-commission">
+                    العمولة
+                  </label>
+                  <input
+                    id="fire-commission"
+                    className="t-input t-num"
+                    dir="ltr"
+                    readOnly
+                    value={formatMoney(commission)}
+                    aria-live="polite"
+                    aria-describedby="fire-commission-hint"
+                  />
+                  <span className="t-hint" id="fire-commission-hint">
+                    تُحسب فورًا: إجمالي الدخل × النسبة.
+                  </span>
+                </div>
               </div>
               <div className="t-hint">
                 إجمالي الدخل المحصّل:{' '}
                 <span className="t-cell-num">{formatMoney(form.totalIncome || 0)}</span> ر.س ·
-                العمولة: <span className="t-cell-num">{formatMoney(form.commission || 0)}</span> ر.س
+                العمولة: <span className="t-cell-num">{formatMoney(commission)}</span> ر.س
                 · المستحق: <span className="t-cell-num">{formatMoney(form.due || 0)}</span> ر.س
               </div>
             </div>
