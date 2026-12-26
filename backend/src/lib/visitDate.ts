@@ -61,7 +61,7 @@ export function parseDateOnly(value: string): Date | null {
 export const VISIT_DATE_REQUIRED = 'تاريخ الزيارة مطلوب';
 export const VISIT_DATE_INVALID = 'تاريخ الزيارة غير صالح';
 export const VISIT_DATE_NOT_REGISTRATION_DAY = (day: string): string =>
-  `تاريخ الزيارة لازم يكون تاريخ التسجيل نفسه (${formatDateOnly(day)}). سجّل الزيارة في يومها.`;
+  `يجب أن يكون تاريخ الزيارة هو تاريخ التسجيل نفسه (${formatDateOnly(day)}). سجّل الزيارة في يومها.`;
 
 export type VisitDateResult = { ok: true; date: Date } | { ok: false; error: string };
 

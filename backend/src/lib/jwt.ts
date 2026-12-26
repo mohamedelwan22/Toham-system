@@ -36,7 +36,7 @@ function resolveSecret(): string {
 
   if (!secret) {
     throw new Error(
-      'JWT_SECRET غير مضبوط: حطّ سر عشوائي طويل (٣٢ حرف على الأقل) في .env قبل تشغيل الـAPI.'
+      'JWT_SECRET غير مضبوط: ضع سرًا عشوائيًا طويلًا (٣٢ حرف على الأقل) في .env قبل تشغيل الـAPI.'
     );
   }
 

@@ -61,7 +61,7 @@ const AUDIT_FIELD_LABELS: Record<string, string> = {
   date: 'التاريخ',
   method: 'طريقة التحصيل',
   followups: 'المتابعات',
-  opportunityReturned: 'رجعت لقائمة الفرص',
+  opportunityReturned: 'عادت إلى قائمة الفرص',
   note: 'ملاحظة',
   approvedAt: 'تاريخ الاعتماد',
   scheduledFor: 'موعد الإرسال',
