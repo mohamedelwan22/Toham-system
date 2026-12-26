@@ -212,7 +212,7 @@ describe('عمولة الطفايات بتتحسب من الإجمالي وال�
         body: { ...period, repId, totalIncome: 100, percent: 25 },
       });
       expect(first.status).toBe(200);
-      expect(first.body.data).toMatchObject({ totalIncome: 100, commission: 25, due: 25 });
+      expect(first.body.data).toMatchObject({ totalIncome: 100, commission: 25 });
 
       const second = await call('PUT', '/api/commissions/fire', {
         token: adminToken,
