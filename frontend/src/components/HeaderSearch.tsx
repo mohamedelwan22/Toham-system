@@ -181,7 +181,7 @@ export default function HeaderSearch(): JSX.Element {
         >
           {search.isError ? (
             <p className="t-search-note" role="alert">
-              تعذر إتمام البحث. جرّب تاني بعد لحظة.
+              تعذر إتمام البحث. حاول مرة أخرى بعد لحظة.
             </p>
           ) : searching && !resultsMatch ? (
             <p className="t-search-note" aria-live="polite">
@@ -189,9 +189,9 @@ export default function HeaderSearch(): JSX.Element {
             </p>
           ) : resultsMatch && flat.length === 0 ? (
             <div className="t-search-empty" aria-live="polite">
-              <p className="t-search-empty-title">مفيش نتايج لـ «{needle}»</p>
+              <p className="t-search-empty-title">لا توجد نتائج مطابقة لـ «{needle}»</p>
               <p className="t-search-note">
-                جرّب اسم عميل، أو رقم عرض، أو اسم حي أو ملاحظة.
+                ابحث باسم عميل، أو رقم عرض، أو اسم حي أو ملاحظة.
               </p>
             </div>
           ) : (

@@ -43,7 +43,7 @@ export default function Rule72Chip({
   const overdue = remaining <= 0;
   const hours = Math.max(0, Math.ceil(remaining / 3600));
   const text = overdue
-    ? `فاتت الـ${ruleHours} ساعة`
+    ? `انقضت ${ruleHours} ساعة`
     : hours === 1
       ? 'متبقٍ ساعة واحدة'
       : `متبقٍ ${hours} ساعة`;

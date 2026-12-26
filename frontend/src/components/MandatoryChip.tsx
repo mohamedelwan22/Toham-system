@@ -18,7 +18,7 @@ export default function MandatoryChip({ status, mandatoryRemaining }: MandatoryC
   const remaining = Math.max(0, mandatoryRemaining);
   const text =
     remaining === 0
-      ? 'خلصت المتابعات'
+      ? 'اكتملت المتابعات'
       : remaining === 1
         ? 'متبقية واحدة'
         : remaining === 2

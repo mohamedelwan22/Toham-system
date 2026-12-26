@@ -26,7 +26,7 @@ export default class ErrorBoundary extends Component<Props, State> {
     return (
       <div className="t-page" role="alert">
         <div className="t-alert">
-          <strong>حصل خطأ في الشاشة.</strong>
+          <strong>حدث خطأ في الشاشة.</strong>
           <div style={{ marginBlockStart: 8 }}>{this.state.message}</div>
         </div>
         <div className="t-actions">
