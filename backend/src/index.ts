@@ -19,6 +19,7 @@ import leadRoutes from './routes/leads';
 import paymentRoutes from './routes/payments';
 import commissionRoutes from './routes/commissions';
 import custodyRoutes from './routes/custody';
+import searchRoutes from './routes/search';
 import { errorHandler, notFoundHandler } from './middleware/error';
 import { installProcessErrorHandlers } from './lib/processErrors';
 
@@ -46,6 +47,7 @@ app.use('/api/leads', leadRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/commissions', commissionRoutes);
 app.use('/api/custody', custodyRoutes);
+app.use('/api/search', searchRoutes);
 
 app.use(notFoundHandler);
 
