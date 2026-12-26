@@ -85,7 +85,7 @@ router.post('/password', requireAuth, async (req, res) => {
       newUsername: z
         .string()
         .trim()
-        .min(3, 'اسم المستخدم لازم ٣ حروف على الأقل')
+        .min(3, 'يجب ألا يقل اسم المستخدم عن ٣ أحرف')
         .max(32, 'اسم المستخدم أطول من المسموح')
         .regex(/^[A-Za-z0-9._-]+$/, 'اسم المستخدم بحروف إنجليزية وأرقام فقط')
         .optional(),

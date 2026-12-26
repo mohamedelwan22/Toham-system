@@ -354,8 +354,8 @@ router.put('/fire', requireAdmin, async (req, res) => {
       res.status(409).json({
         success: false,
         error: repName
-          ? `${repName} عنده سجل عمولة في نفس الشهر بالفعل.`
-          : 'فيه سجل غير محدد المندوب في نفس الشهر بالفعل.',
+          ? `لدى ${repName} سجل عمولة في الشهر نفسه بالفعل.`
+          : 'يوجد سجل غير محدد المندوب في الشهر نفسه بالفعل.',
       });
       return;
     }

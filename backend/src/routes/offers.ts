@@ -243,7 +243,7 @@ router.post('/', async (req, res) => {
   // الشاشة بتمنع المبلغ السالب والتاريخ الغلط، والـAPI ما كانش بيمنعهم.
   const amount = Number(parsed.data.amount);
   if (!Number.isFinite(amount) || amount <= 0 || amount > 1e10) {
-    res.status(400).json({ success: false, error: 'قيمة العرض لازم تكون أكبر من صفر' });
+    res.status(400).json({ success: false, error: 'يجب أن تكون قيمة العرض أكبر من صفر' });
     return;
   }
   const offerDate = parseDateOnly(parsed.data.offerDate);
@@ -279,7 +279,7 @@ router.post('/', async (req, res) => {
     }
   }
   if (!offer) {
-    res.status(409).json({ success: false, error: 'تعذّر توليد رقم عرض جديد، جرّب تاني.' });
+    res.status(409).json({ success: false, error: 'تعذّر توليد رقم عرض جديد، حاول مرة أخرى.' });
     return;
   }
 
@@ -626,7 +626,7 @@ router.post('/:id/approve', async (req, res) => {
 
   const approvedAmount = Number(parsed.data.approvedAmount);
   if (!Number.isFinite(approvedAmount) || approvedAmount <= 0 || approvedAmount > MAX_AMOUNT) {
-    res.status(400).json({ success: false, error: 'المبلغ المعتمد لازم يكون أكبر من صفر' });
+    res.status(400).json({ success: false, error: 'يجب أن يكون المبلغ المعتمد أكبر من صفر' });
     return;
   }
 
@@ -1055,7 +1055,7 @@ router.post('/:id/payments', async (req, res) => {
     }
   }
   if (!payment) {
-    res.status(409).json({ success: false, error: 'تعذّر تسجيل الدفعة، جرّب تاني.' });
+    res.status(409).json({ success: false, error: 'تعذّر تسجيل الدفعة، حاول مرة أخرى.' });
     return;
   }
 
@@ -1189,7 +1189,7 @@ router.delete('/:id', async (req, res) => {
     res.status(409).json({
       success: false,
       error:
-        'هذا العرض عليه دفعات محصّلة مسجلة، فلا يمكن حذفه. أخفِ العرض بدل حذفه حتى لا يُمحى سجل التحصيل.',
+        'هذا العرض عليه دفعات محصّلة مسجلة، فلا يمكن حذفه. أخفِ العرض بدلًا من حذفه حتى لا يُمحى سجل التحصيل.',
     });
     return;
   }
@@ -1199,7 +1199,7 @@ router.delete('/:id', async (req, res) => {
   if (offer.approval) {
     res.status(409).json({
       success: false,
-      error: 'العرض معتمد، فلا يمكن حذفه. أخفِ العرض بدل حذفه حتى لا يختفي المبلغ المعتمد من التقارير.',
+      error: 'العرض معتمد، فلا يمكن حذفه. أخفِ العرض بدلًا من حذفه حتى لا يختفي المبلغ المعتمد من التقارير.',
     });
     return;
   }
@@ -1249,7 +1249,7 @@ router.delete('/:id', async (req, res) => {
       res.status(409).json({
         success: false,
         error:
-          'هذا العرض عليه دفعات محصّلة مسجلة، فلا يمكن حذفه. أخفِ العرض بدل حذفه حتى لا يُمحى سجل التحصيل.',
+          'هذا العرض عليه دفعات محصّلة مسجلة، فلا يمكن حذفه. أخفِ العرض بدلًا من حذفه حتى لا يُمحى سجل التحصيل.',
       });
       return;
     }
