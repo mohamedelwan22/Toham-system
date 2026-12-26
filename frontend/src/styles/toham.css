@@ -2035,3 +2035,53 @@ nav.t-hint a::after,
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
+
+/* ديمو محلي (غير مرفوع): كروت اختيار طريقة إنشاء العرض. */
+.t-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  inline-size: 100%;
+  padding: var(--space-4);
+  text-align: start;
+  cursor: pointer;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  transition: border-color 120ms ease;
+}
+
+.t-choice:hover,
+.t-choice:focus-visible {
+  border-color: var(--brand);
+}
+
+.t-choice-title {
+  font-size: var(--text-16);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+}
+
+.t-choice-desc {
+  font-size: var(--text-13);
+  color: var(--text-muted);
+  line-height: 1.7;
+}
+
+/* ديمو محلي (غير مرفوع): قائمة اقتراحات العميل/الفرصة تحت خانة البحث. */
+.t-suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-block-start: var(--space-2);
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  max-block-size: 320px;
+  overflow-y: auto;
+}
+
+.t-suggest .t-search-item {
+  border-radius: var(--radius-sm);
+}
