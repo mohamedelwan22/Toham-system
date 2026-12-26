@@ -187,7 +187,6 @@ type FireRow = {
   repName: string | null;
   totalIncome: number;
   commission: number;
-  due: number;
   saved: boolean;
   updatedAt: string | null;
 };
@@ -203,7 +202,6 @@ function fireRow(
         repId: string | null;
         totalIncome: unknown;
         commission: unknown;
-        due: unknown;
         updatedAt: Date;
         rep?: { name: string } | null;
       }
@@ -219,7 +217,6 @@ function fireRow(
       repName: null,
       totalIncome: 0,
       commission: 0,
-      due: 0,
       saved: false,
       updatedAt: null,
     };
@@ -233,7 +230,6 @@ function fireRow(
     repName: row.rep?.name ?? null,
     totalIncome: Number(row.totalIncome),
     commission: Number(row.commission),
-    due: Number(row.due),
     saved: true,
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -328,12 +324,9 @@ router.put('/fire', requireAdmin, async (req, res) => {
       ? Math.round(parsed.data.totalIncome * parsed.data.percent) / 100
       : (parsed.data.commission ?? 0);
 
-  // خانة «المستحق» القديمة اتشالت من الفورم: العمود لسه في القاعدة، وبيتكتب
-  // دايمًا مساويًا للعمولة المحسوبة (الإجمالي × النسبة) — رقم واحد متسق.
   const values = {
     totalIncome: parsed.data.totalIncome,
     commission,
-    due: commission,
   };
 
   // السجل بيتحدد بالـ id لو جاي من الشاشة، وإلا بـ (شهر + مندوب). من غير
@@ -382,7 +375,6 @@ router.put('/fire', requireAdmin, async (req, res) => {
           totalIncome: Number(target.totalIncome),
           commission: Number(target.commission),
           day: target.day,
-          due: Number(target.due),
           repName: repName ?? null,
         }
       : undefined,
@@ -417,7 +409,6 @@ router.delete('/fire/:id', requireAdmin, async (req, res) => {
       day: existing.day,
       totalIncome: Number(existing.totalIncome),
       commission: Number(existing.commission),
-      due: Number(existing.due),
       repName: existing.rep?.name ?? null,
     },
   });
