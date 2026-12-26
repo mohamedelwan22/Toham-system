@@ -374,7 +374,7 @@ describe('البحث في كل نوع', () => {
     expect(allHits(body).map((hit) => hit.id)).not.toContain(opportunityHiddenId);
   });
 
-  it('يرجّع «مفيش نتايج» بنتيجة فاضية لنص مش موجود', async () => {
+  it('يرجّع نتيجة فارغة لنص غير موجود', async () => {
     const body = await search(repAToken, `لا-يوجد-${TAG}-xyz`);
     expect(body.total).toBe(0);
     expect(body.groups).toHaveLength(0);
