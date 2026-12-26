@@ -65,7 +65,7 @@ router.get('/overview', async (req, res) => {
       offerNo: approval.offer.offerNo,
       clientName: approval.offer.lead.clientName,
       phone: approval.offer.lead.phone,
-      districtName: approval.offer.lead.district.name,
+      districtName: approval.offer.lead.district?.name ?? '—',
       opportunityName: approval.offer.lead.opportunity?.name ?? null,
       approvedAmount,
       approvedAt: storedDay(approval.approvedAt),

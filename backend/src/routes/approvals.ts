@@ -22,7 +22,7 @@ type ApprovalRow = {
   clientName: string;
   opportunityName: string | null;
   phone: string;
-  districtId: string;
+  districtId: string | null;
   districtName: string;
   approvedAmount: number;
   approvedAt: string;
@@ -129,8 +129,8 @@ router.get('/', async (req, res) => {
       clientName: approval.offer.lead.clientName,
       opportunityName: approval.offer.lead.opportunity?.name ?? null,
       phone: approval.offer.lead.phone,
-      districtId: approval.offer.lead.district.id,
-      districtName: approval.offer.lead.district.name,
+      districtId: approval.offer.lead.districtId,
+      districtName: approval.offer.lead.district?.name ?? '—',
       approvedAmount,
       approvedAt: storedDay(approval.approvedAt),
       installmentsCount: approval.installmentsCount,

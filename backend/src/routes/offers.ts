@@ -13,12 +13,13 @@ import {
   RULE_HOURS,
 } from '../lib/rule72';
 import { isOfferDecided } from '../lib/offerStatus';
-import { storedDay } from '../lib/day';
+import { appToday, storedDay } from '../lib/day';
 import { canAccessRep } from '../lib/access';
 import { dayBound } from '../lib/day';
 import { parseDateOnly } from '../lib/visitDate';
 import { pageMeta, readPage } from '../lib/pagination';
 import { phonesWithRejection } from '../lib/customerHistory';
+import { PHONE_INVALID_MESSAGE, validateSaudiPhone } from '../middleware/zod.middleware';
 
 const router = Router();
 router.use(requireAuth);
@@ -294,6 +295,134 @@ router.post('/', async (req, res) => {
   res.status(201).json({ success: true, data: offer });
 });
 
+const directOfferSchema = z.object({
+  clientName: z.string().trim().min(1, 'اسم العميل مطلوب'),
+  phone: z.string().trim().min(1, 'جوال العميل مطلوب'),
+  amount: z.union([z.number(), z.string()]),
+  offerDate: z.string().optional(),
+});
+
+/**
+ * عرض سعر مباشر: عميل وعرض في خطوة واحدة، من غير فرصة ولا حي.
+ *
+ * لو الجوال مسجل عند نفس المندوب بنستخدم العميل الموجود بدل ما نعمل عميل
+ * مكرر. العرض بيتسجل «مُرسل» على طول (نفس نتيجة الطريق العادي بعد الإرسال)،
+ * والعميل بياخد حي = null لأن مفيش زيارة اتعملت. الرقم بيتولد بنفس قفل
+ * المعاملة اللي بيستخدمه الإنشاء العادي.
+ */
+router.post('/direct', async (req, res) => {
+  const auth = req.auth!;
+  if (!auth.repId) {
+    res.status(400).json({ success: false, error: 'لا يوجد مندوب مسند لهذا الحساب' });
+    return;
+  }
+
+  const parsed = directOfferSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res
+      .status(400)
+      .json({ success: false, error: parsed.error.issues[0]?.message ?? 'بيانات العرض غير مكتملة' });
+    return;
+  }
+
+  const phone = validateSaudiPhone(parsed.data.phone);
+  if (!phone) {
+    res.status(400).json({ success: false, error: PHONE_INVALID_MESSAGE });
+    return;
+  }
+
+  const amount = Number(parsed.data.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1e10) {
+    res.status(400).json({ success: false, error: 'يجب أن تكون قيمة العرض أكبر من صفر' });
+    return;
+  }
+
+  const offerDate = parseDateOnly(parsed.data.offerDate ?? appToday());
+  if (!offerDate) {
+    res.status(400).json({ success: false, error: 'تاريخ العرض غير صالح' });
+    return;
+  }
+
+  const clientName = parsed.data.clientName.trim();
+  const repId = auth.repId;
+  let created: {
+    offerId: string;
+    leadId: string;
+    offerNo: string;
+    reusedLead: boolean;
+  } | null = null;
+
+  for (let attempt = 0; attempt < 5 && !created; attempt += 1) {
+    try {
+      created = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(918273)`;
+        const existing = await tx.lead.findFirst({
+          where: { repId, phone },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true },
+        });
+        const lead =
+          existing ??
+          (await tx.lead.create({
+            data: { clientName, phone, repId, districtId: null },
+            select: { id: true },
+          }));
+        const offerNo = await nextOfferNo(tx);
+        const sentAt = new Date();
+        const offer = await tx.offer.create({
+          data: {
+            offerNo,
+            leadId: lead.id,
+            amount: new Prisma.Decimal(String(amount)),
+            offerDate,
+            status: 'sent',
+            sentAt,
+            lastActionAt: sentAt,
+          },
+          select: { id: true, offerNo: true },
+        });
+        return {
+          offerId: offer.id,
+          leadId: lead.id,
+          offerNo: offer.offerNo,
+          reusedLead: Boolean(existing),
+        };
+      });
+    } catch (error) {
+      const collision =
+        error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+      if (!collision || attempt === 4) throw error;
+    }
+  }
+
+  if (!created) {
+    res.status(409).json({ success: false, error: 'تعذّر توليد رقم عرض جديد، حاول مرة أخرى.' });
+    return;
+  }
+
+  await audit({
+    userId: auth.userId,
+    action: 'create',
+    entity: 'offer',
+    entityId: created.offerId,
+    newValue: {
+      offerNo: created.offerNo,
+      amount: String(amount),
+      direct: true,
+      reusedLead: created.reusedLead,
+    },
+  });
+  await audit({
+    userId: auth.userId,
+    action: 'send',
+    entity: 'offer',
+    entityId: created.offerId,
+    newValue: { sentAt: new Date().toISOString(), direct: true },
+  });
+
+  res.status(201).json({ success: true, data: created });
+});
+
 const REJECTION_NOTE_PREFIX = 'سبب الرفض: ';
 
 async function recordedRejectionReason(offerId: string): Promise<string | null> {
@@ -331,7 +460,7 @@ router.get('/:id', async (req, res) => {
   }
   const [rejectionReason, assignment] = await Promise.all([
     offer.status === 'rejected' ? recordedRejectionReason(offer.id) : null,
-    auth.role === 'admin'
+    auth.role === 'admin' && offer.lead.districtId
       ? prisma.district.findUnique({
           where: { id: offer.lead.districtId },
           select: { rep: { select: { name: true } } },

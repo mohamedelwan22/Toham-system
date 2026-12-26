@@ -66,7 +66,7 @@ router.get('/', async (req, res) => {
         clientName: lead.clientName,
         phone: lead.phone,
         districtId: lead.districtId,
-        districtName: lead.district.name,
+        districtName: lead.district?.name ?? '—',
         opportunityId: lead.opportunity?.id ?? null,
         opportunityName: lead.opportunity?.name ?? null,
         visitDate: lead.opportunity ? storedDay(lead.opportunity.visitDate) : null,

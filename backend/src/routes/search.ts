@@ -247,7 +247,10 @@ router.get('/', async (req, res) => {
       id: lead.id,
       type: 'customer',
       title: name,
-      description: [`جوال ${lead.phone}`, `حي ${lead.district.name}`].join(' · '),
+      description: [
+        `جوال ${lead.phone}`,
+        lead.district ? `حي ${lead.district.name}` : 'بدون حي',
+      ].join(' · '),
       // العميل اللي عليه عرض اتفتح عنده العرض نفسه، واللي لسه محتمل بيروح
       // لقايمة العملاء بنفس الاسم — نفس مسار الشاشات الموجود.
       path: latestOffer ? `/offers/${latestOffer.id}` : `/leads?q=${encodeURIComponent(name)}`,
