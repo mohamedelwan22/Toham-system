@@ -329,7 +329,7 @@ describe('عمولات المناديب', () => {
 });
 
 describe('عمولة الطفايات', () => {
-  it('تحفظ الخانات الثلاث وتُقرأ كما حُفظت', async () => {
+  it('تحفظ الإجمالي والعمولة، وتشتق المستحق من العمولة ولا تقبل مستحقًا جاهزًا', async () => {
     const saved = await call('PUT', '/api/commissions/fire', {
       token: adminToken,
       body: { year: YEAR, month: MONTH, totalIncome: 50000, commission: 2500, due: 1000 },
@@ -345,7 +345,7 @@ describe('عمولة الطفايات', () => {
       day: null,
       totalIncome: 50000,
       commission: 2500,
-      due: 1000,
+      due: 2500,
       saved: true,
     });
   });
@@ -357,7 +357,7 @@ describe('عمولة الطفايات', () => {
     const write = (period: (typeof periods)[number], totalIncome: number, day?: number) =>
       call('PUT', '/api/commissions/fire', {
         token: adminToken,
-        body: { ...period, ...(day === undefined ? {} : { day }), totalIncome, commission: 27.25, due: 10.5 },
+        body: { ...period, ...(day === undefined ? {} : { day }), totalIncome, commission: 27.25 },
       });
 
     try {
@@ -370,9 +370,9 @@ describe('عمولة الطفايات', () => {
       expect(res.body.success).toBe(true);
       const { rows } = res.body.data as { rows: Array<{ year: number; month: number }> };
       expect(rows.filter(({ year }) => year === 2098 || year === 2099)).toEqual([
-        expect.objectContaining({ ...periods[2], day: null, totalIncome: 200.25, commission: 27.25, due: 10.5, saved: true, repId: null, repName: null, updatedAt: expect.any(String) }),
-        expect.objectContaining({ ...periods[1], day: 14, totalIncome: 123.45, commission: 27.25, due: 10.5, saved: true, repId: null, repName: null, updatedAt: expect.any(String) }),
-        expect.objectContaining({ ...periods[0], day: null, totalIncome: 300, commission: 27.25, due: 10.5, saved: true, repId: null, repName: null, updatedAt: expect.any(String) }),
+        expect.objectContaining({ ...periods[2], day: null, totalIncome: 200.25, commission: 27.25, due: 27.25, saved: true, repId: null, repName: null, updatedAt: expect.any(String) }),
+        expect.objectContaining({ ...periods[1], day: 14, totalIncome: 123.45, commission: 27.25, due: 27.25, saved: true, repId: null, repName: null, updatedAt: expect.any(String) }),
+        expect.objectContaining({ ...periods[0], day: null, totalIncome: 300, commission: 27.25, due: 27.25, saved: true, repId: null, repName: null, updatedAt: expect.any(String) }),
       ]);
     } finally {
       await prisma.fireCommission.deleteMany({ where: criteria });
@@ -384,7 +384,7 @@ describe('عمولة الطفايات', () => {
     expect(await prisma.fireCommission.count({ where: period })).toBe(0);
     const put = (day: number | null) => call('PUT', '/api/commissions/fire', {
       token: adminToken,
-      body: { ...period, day, totalIncome: 100, commission: 10, due: 5 },
+      body: { ...period, day, totalIncome: 100, commission: 10 },
     });
     try {
       expect((await put(30)).status).toBe(400);
@@ -409,7 +409,7 @@ describe('عمولة الطفايات', () => {
       (
         await call('PUT', '/api/commissions/fire', {
           token: repAToken,
-          body: { year: YEAR, month: MONTH, totalIncome: 1, commission: 1, due: 1 },
+          body: { year: YEAR, month: MONTH, totalIncome: 1, commission: 1 },
         })
       ).status
     ).toBe(403);
@@ -424,7 +424,7 @@ describe('عمولة الطفايات لكل مندوب', () => {
     await cleanup();
     const saved = await call('PUT', '/api/commissions/fire', {
       token: adminToken,
-      body: { ...PERIOD, repId: repAId, totalIncome: 9000, commission: 450, due: 100 },
+      body: { ...PERIOD, repId: repAId, totalIncome: 9000, commission: 450 },
     });
     expect(saved.status).toBe(200);
     expect(saved.body.data).toMatchObject({ repId: repAId, saved: true, commission: 450 });
@@ -443,21 +443,21 @@ describe('عمولة الطفايات لكل مندوب', () => {
     await cleanup();
     const saved = await call('PUT', '/api/commissions/fire', {
       token: adminToken,
-      body: { ...PERIOD, repId: repAId, totalIncome: 9000, commission: 450, due: 100 },
+      body: { ...PERIOD, repId: repAId, totalIncome: 9000, commission: 450 },
     });
     const id = (saved.body.data as { id: string }).id;
     expect(id).toBeTruthy();
 
     const updated = await call('PUT', '/api/commissions/fire', {
       token: adminToken,
-      body: { id, ...PERIOD, repId: repAId, totalIncome: 12000, commission: 600, due: 200 },
+      body: { id, ...PERIOD, repId: repAId, totalIncome: 12000, commission: 600 },
     });
     expect(updated.status).toBe(200);
 
     const mine = await call('GET', '/api/commissions/fire/me', { token: repAToken });
     const rows = (mine.body.data as { rows: Array<Record<string, unknown>> }).rows;
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ commission: 600, due: 200 });
+    expect(rows[0]).toMatchObject({ commission: 600, due: 600 });
 
     expect((await call('DELETE', `/api/commissions/fire/${id}`, { token: repAToken })).status).toBe(403);
     expect((await call('DELETE', `/api/commissions/fire/${id}`, { token: adminToken })).status).toBe(200);
@@ -469,7 +469,7 @@ describe('عمولة الطفايات لكل مندوب', () => {
     await cleanup();
     const legacy = await call('PUT', '/api/commissions/fire', {
       token: adminToken,
-      body: { ...PERIOD, totalIncome: 5000, commission: 250, due: 50 },
+      body: { ...PERIOD, totalIncome: 5000, commission: 250 },
     });
     expect(legacy.status).toBe(200);
     const legacyId = (legacy.body.data as { id: string }).id;
@@ -477,20 +477,20 @@ describe('عمولة الطفايات لكل مندوب', () => {
 
     const assigned = await call('PUT', '/api/commissions/fire', {
       token: adminToken,
-      body: { id: legacyId, ...PERIOD, repId: repAId, totalIncome: 5000, commission: 250, due: 50 },
+      body: { id: legacyId, ...PERIOD, repId: repAId, totalIncome: 5000, commission: 250 },
     });
     expect(assigned.status).toBe(200);
     expect(assigned.body.data).toMatchObject({ repId: repAId, saved: true });
 
     const forB = await call('PUT', '/api/commissions/fire', {
       token: adminToken,
-      body: { ...PERIOD, repId: repBId, totalIncome: 1000, commission: 50, due: 10 },
+      body: { ...PERIOD, repId: repBId, totalIncome: 1000, commission: 50 },
     });
     expect(forB.status).toBe(200);
 
     const clash = await call('PUT', '/api/commissions/fire', {
       token: adminToken,
-      body: { id: legacyId, ...PERIOD, repId: repBId, totalIncome: 5000, commission: 250, due: 50 },
+      body: { id: legacyId, ...PERIOD, repId: repBId, totalIncome: 5000, commission: 250 },
     });
     expect(clash.status).toBe(409);
 

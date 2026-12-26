@@ -209,14 +209,14 @@ describe('عمولة الطفايات بتتحسب من الإجمالي وال�
     try {
       const first = await call('PUT', '/api/commissions/fire', {
         token: adminToken,
-        body: { ...period, repId, totalIncome: 100, percent: 25, due: 0 },
+        body: { ...period, repId, totalIncome: 100, percent: 25 },
       });
       expect(first.status).toBe(200);
-      expect(first.body.data).toMatchObject({ totalIncome: 100, commission: 25 });
+      expect(first.body.data).toMatchObject({ totalIncome: 100, commission: 25, due: 25 });
 
       const second = await call('PUT', '/api/commissions/fire', {
         token: adminToken,
-        body: { ...period, repId, totalIncome: 200, percent: 25, due: 0 },
+        body: { ...period, repId, totalIncome: 200, percent: 25 },
       });
       expect(second.status).toBe(200);
       expect(second.body.data).toMatchObject({ totalIncome: 200, commission: 50 });
@@ -233,7 +233,7 @@ describe('عمولة الطفايات بتتحسب من الإجمالي وال�
   it('يرفض نسبة أكبر من ١٠٠', async () => {
     const res = await call('PUT', '/api/commissions/fire', {
       token: adminToken,
-      body: { ...period, repId, totalIncome: 100, percent: 150, due: 0 },
+      body: { ...period, repId, totalIncome: 100, percent: 150 },
     });
     expect(res.status).toBe(400);
   });
