@@ -3,7 +3,15 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 
-export type SearchType = 'customer' | 'offer' | 'opportunity' | 'district' | 'note' | 'task';
+export type SearchType =
+  | 'customer'
+  | 'rep'
+  | 'offer'
+  | 'payment'
+  | 'opportunity'
+  | 'district'
+  | 'note'
+  | 'task';
 
 type SearchHit = {
   id: string;
@@ -20,7 +28,9 @@ type SearchPayload = { query: string; total: number; groups: SearchGroup[] };
 /** أسماء المجموعات في القائمة المنسدلة — بنفس أسماء الشاشات في الشريط الجانبي. */
 const GROUP_LABELS: Record<SearchType, string> = {
   customer: 'العملاء',
+  rep: 'المناديب',
   offer: 'عروض السعر',
+  payment: 'الدفعات',
   opportunity: 'الفرص',
   district: 'الأحياء',
   note: 'الملاحظات',
@@ -152,8 +162,8 @@ export default function HeaderSearch(): JSX.Element {
         ref={inputRef}
         type="search"
         className="t-hero-search-input"
-        placeholder="ابحث عن عميل، عرض، أو حي"
-        aria-label="بحث في العملاء والعروض والفرص والأحياء والملاحظات والمهام"
+        placeholder="ابحث عن عميل، مندوب، عرض، دفعة، أو حي"
+        aria-label="بحث في العملاء والمناديب والعروض والدفعات والفرص والأحياء والملاحظات والمهام"
         role="combobox"
         aria-expanded={showPanel}
         aria-controls="header-search-results"
@@ -191,7 +201,7 @@ export default function HeaderSearch(): JSX.Element {
             <div className="t-search-empty" aria-live="polite">
               <p className="t-search-empty-title">لا توجد نتائج مطابقة لـ «{needle}»</p>
               <p className="t-search-note">
-                ابحث باسم عميل، أو رقم عرض، أو اسم حي أو ملاحظة.
+                ابحث باسم عميل أو مندوب، أو رقم عرض أو دفعة، أو اسم حي أو ملاحظة.
               </p>
             </div>
           ) : (
