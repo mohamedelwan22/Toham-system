@@ -12,7 +12,6 @@ type FireRow = {
   repName: string | null;
   totalIncome: number;
   commission: number;
-  due: number;
   saved: boolean;
   updatedAt: string | null;
 };
@@ -50,9 +49,8 @@ export default function RepFireCommissionPage(): JSX.Element {
     (sum, row) => ({
       totalIncome: sum.totalIncome + row.totalIncome,
       commission: sum.commission + row.commission,
-      due: sum.due + row.due,
     }),
-    { totalIncome: 0, commission: 0, due: 0 }
+    { totalIncome: 0, commission: 0 }
   );
 
   return (
@@ -100,10 +98,6 @@ export default function RepFireCommissionPage(): JSX.Element {
                 label: 'العمولة',
                 value: <span className="t-cell-num">{formatMoney(total.commission)}</span>,
               },
-              {
-                label: 'المستحق',
-                value: <span className="t-cell-num">{formatMoney(total.due)}</span>,
-              },
             ].map((item) => (
               <div key={item.label} className="t-card t-kpi">
                 <div className="t-label">{item.label}</div>
@@ -134,7 +128,6 @@ export default function RepFireCommissionPage(): JSX.Element {
                     <th scope="col">اليوم</th>
                     <th scope="col">إجمالي الدخل</th>
                     <th scope="col">العمولة</th>
-                    <th scope="col">المستحق</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -151,9 +144,6 @@ export default function RepFireCommissionPage(): JSX.Element {
                       </td>
                       <td className="t-cell-amount" data-label="العمولة">
                         {formatMoney(row.commission)} ر.س
-                      </td>
-                      <td className="t-cell-amount" data-label="المستحق">
-                        {formatMoney(row.due)} ر.س
                       </td>
                     </tr>
                   ))}
