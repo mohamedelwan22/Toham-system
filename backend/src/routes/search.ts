@@ -13,7 +13,15 @@ export const SEARCH_MIN_LENGTH = 2;
 /** أقصى عدد نتايج لكل نوع، فالقائمة المنسدلة تفضل قائمة مش تقريرًا. */
 export const SEARCH_PER_TYPE = 5;
 
-export type SearchType = 'customer' | 'offer' | 'opportunity' | 'district' | 'note' | 'task';
+export type SearchType =
+  | 'customer'
+  | 'rep'
+  | 'offer'
+  | 'payment'
+  | 'opportunity'
+  | 'district'
+  | 'note'
+  | 'task';
 
 export type SearchHit = {
   id: string;
@@ -73,12 +81,14 @@ const contains = (needle: string): Prisma.StringFilter => ({
 });
 
 /**
- * البحث العام في الهيدر: اسم واحد يرجّع العميل وعرضه وفرصته وحيّه وتذكرته
- * ومهمته، كل نوع في مجموعة لوحده عشان الشاشة تجمّعهم.
+ * البحث العام في الهيدر: اسم واحد يرجّع العميل وعرضه ودفعاته وفرصته وحيّه
+ * وتذكرته ومهمته، واسم المندوب للمدير، كل نوع في مجموعة لوحده عشان الشاشة
+ * تجمّعهم.
  *
  * الصلاحيات هي نفس قاعدة كل الشاشات: المندوب بيشوف اللي بتاعه بس (العملاء
- * والعروض والفرص والأحياء والمهام بمعرّف المندوب، والملاحظات بكاتبها)،
- * والمدير بيشوف الكل. الفلترة على السيرفر، مش على العميل.
+ * والعروض والدفعات والفرص والأحياء والمهام بمعرّف المندوب، والملاحظات
+ * بكاتبها)، وما يشوفش المناديب خالص. والمدير بيشوف الكل. الفلترة على السيرفر،
+ * مش على العميل.
  *
  * النتيجة بتشيل مسار الصفحة اللي بتتفتح عليها: العرض صفحته، والفرصة بتتفتح
  * بـ?focus، والعميل اللي لسه من غير عرض بيروح لقايمة العملاء بنفس الاسم.
@@ -95,7 +105,13 @@ router.get('/', async (req, res) => {
     return;
   }
 
-  const [customers, offers, opportunities, districts, notes, tasks] = await Promise.all([
+  // المبلغ يتطابق كرقم: «5000» أو «5,000» يوصلوا لنفس الدفعة.
+  const amountText = needle.replace(/[,\s]/g, '');
+  const amountNeedle = Number(amountText);
+  const amountFilter: Prisma.PaymentWhereInput[] =
+    amountText !== '' && Number.isFinite(amountNeedle) ? [{ amount: { equals: amountNeedle } }] : [];
+
+  const [customers, offers, opportunities, districts, notes, tasks, payments] = await Promise.all([
     prisma.lead.findMany({
       where: {
         ...(ownOnly ? { repId } : {}),
@@ -187,7 +203,42 @@ router.get('/', async (req, res) => {
       orderBy: { plannedVisitDate: 'asc' },
       take: SEARCH_PER_TYPE,
     }),
+    // الدفعات: برقم العرض أو اسم العميل أو المبلغ، ونفس عزل المندوب.
+    prisma.payment.findMany({
+      where: {
+        AND: [
+          ownOnly ? { offer: { lead: { repId } } } : {},
+          {
+            OR: [
+              { offer: { is: { offerNo: contains(needle) } } },
+              { offer: { is: { lead: { is: { clientName: contains(needle) } } } } },
+              ...amountFilter,
+            ],
+          },
+        ],
+      },
+      orderBy: [{ date: 'desc' }, { seq: 'desc' }],
+      take: SEARCH_PER_TYPE,
+      include: {
+        offer: {
+          select: { id: true, offerNo: true, lead: { select: { clientName: true } } },
+        },
+      },
+    }),
   ]);
+
+  // المناديب للمدير بس: المندوب ما يشوفش زمايله، فالاستعلام أصلًا ما بيتعملش له.
+  const reps =
+    auth.role === 'admin'
+      ? await prisma.rep.findMany({
+          where: {
+            OR: [{ name: contains(needle) }, { user: { is: { username: contains(needle) } } }],
+          },
+          orderBy: { name: 'asc' },
+          take: SEARCH_PER_TYPE,
+          include: { user: { select: { username: true } } },
+        })
+      : [];
 
   const customerHits: SearchHit[] = customers.map((lead) => {
     const name = lead.clientName.trim() || lead.phone;
@@ -213,6 +264,28 @@ router.get('/', async (req, res) => {
       dateText(storedDay(offer.offerDate)),
     ].join(' · '),
     path: `/offers/${offer.id}`,
+  }));
+
+  const repHits: SearchHit[] = reps.map((rep) => ({
+    id: rep.id,
+    type: 'rep',
+    title: rep.name,
+    description: [`اسم الدخول ${rep.user.username}`, rep.status === 'active' ? 'نشط' : 'موقوف'].join(
+      ' · '
+    ),
+    path: `/admin/reps/${rep.id}`,
+  }));
+
+  const paymentHits: SearchHit[] = payments.map((payment) => ({
+    id: payment.id,
+    type: 'payment',
+    title: `دفعة ${payment.seq} — ${payment.offer.offerNo}`,
+    description: [
+      `${moneyText(payment.amount)} ر.س`,
+      payment.offer.lead.clientName,
+      dateText(storedDay(payment.date)),
+    ].join(' · '),
+    path: `/offers/${payment.offer.id}`,
   }));
 
   const opportunityHits: SearchHit[] = opportunities.map((opportunity) => ({
@@ -267,10 +340,13 @@ router.get('/', async (req, res) => {
     path: '/plan-week',
   }));
 
-  // الترتيب ثابت: العميل الأول (هو اللي بيدور عليه غالبًا)، وبعده المستندات.
+  // الترتيب ثابت: العميل الأول (هو اللي بيدور عليه غالبًا)، وبعده المندوب
+  // للمدير، وبعده المستندات.
   const allGroups: SearchGroup[] = [
     { type: 'customer', results: customerHits },
+    { type: 'rep', results: repHits },
     { type: 'offer', results: offerHits },
+    { type: 'payment', results: paymentHits },
     { type: 'opportunity', results: opportunityHits },
     { type: 'district', results: districtHits },
     { type: 'note', results: noteHits },
