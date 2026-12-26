@@ -11,13 +11,13 @@ if (existsSync('.env.test')) {
 }
 
 /**
- * عرض سعر مباشر (المرحلة الثانية).
+ * عرض سعر مباشر.
  *
- * الشاشة بتستخدم نفس مسارات الطريق العادي بالترتيب: تسجيل الفرصة، تحويلها
- * عميلًا محتملًا، إنشاء العرض، تعليمه مرسلًا. الاختبار بيمشي على نفس التسلسل
- * على التطبيق الحقيقي وبيتأكد إن النتيجة النهائية زي الطريق العادي بالظبط:
- * فرصة واحدة بحالة offer_sent، عميل محتمل واحد، وعرض واحد بحالة sent، من غير
- * أي سجل مكرر.
+ * العميل والعرض بيتسجلوا في خطوة واحدة عبر /api/offers/direct: من غير فرصة
+ * ومن غير حي (الحي اختياري في السجل). الاختبار بيتأكد إن النتيجة عميل واحد
+ * وعرض واحد بحالة «مُرسل»، وإن الجوال المكرر لنفس المندوب بيعيد استخدام نفس
+ * العميل بدل ما يعمل صف جديد، وإن القراءات اللي بتعرض الحي ما بتكسرش لما
+ * يكون null.
  */
 
 const RUN_ID = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -82,7 +82,7 @@ beforeAll(async () => {
   repId = rep.id;
   repIds.push(rep.id);
   repToken = signToken({ userId: user.id, role: 'rep', repId: rep.id, name: user.name });
-});
+}, 60_000);
 
 afterAll(async () => {
   if (prisma) {
@@ -106,68 +106,96 @@ afterAll(async () => {
   }
 });
 
-describe('عرض سعر مباشر بنفس مسارات الطريق العادي', () => {
-  it('ينشئ فرصة ثم عميلًا محتملًا ثم عرضًا مرسلًا، مرة واحدة بلا تكرار', async () => {
-    const reg = await call('GET', '/api/opportunities/registration-date', { token: repToken });
-    const day = (reg.body.data as { date: string }).date;
+describe('عرض سعر مباشر: عميل وعرض في خطوة واحدة', () => {
+  const clientName = `عميل مباشر ${RUN_ID}`;
+  const phone = '0551234567';
+  let offerId = '';
+  let leadId = '';
 
-    const opportunityName = `فرصة مباشرة ${RUN_ID}`;
-    const districtName = `حي مباشر ${RUN_ID}`;
-    const clientName = `عميل مباشر ${RUN_ID}`;
-    const phone = '0551234567';
-
-    // ١) تسجيل الفرصة بالحي المكتوب بالإيد.
-    const created = await call('POST', '/api/opportunities', {
+  it('يسجّل عميلًا وعرضًا مرسلًا من غير فرصة ولا حي', async () => {
+    const created = await call('POST', '/api/offers/direct', {
       token: repToken,
-      body: { name: opportunityName, districtName, visitDate: day, result: 'طلب عرض سعر' },
+      body: { clientName, phone, amount: 1500 },
     });
     expect(created.status).toBe(201);
-    const opportunityId = (created.body.data as { id: string }).id;
+    const data = created.body.data as { offerId: string; leadId: string; reusedLead: boolean };
+    offerId = data.offerId;
+    leadId = data.leadId;
+    expect(data.reusedLead).toBe(false);
 
-    // ٢) التحويل إلى عميل محتمل.
-    const converted = await call('POST', `/api/opportunities/${opportunityId}/convert`, {
-      token: repToken,
-      body: { clientName, phone },
-    });
-    expect(converted.status).toBe(201);
-    const leadId = (converted.body.data as { id: string }).id;
+    const lead = await prisma.lead.findUnique({ where: { id: leadId } });
+    expect(lead).toMatchObject({ clientName, phone, repId, districtId: null });
 
-    // ٣) إنشاء العرض.
-    const offer = await call('POST', '/api/offers', {
-      token: repToken,
-      body: { leadId, amount: '1500', offerDate: day },
-    });
-    expect(offer.status).toBe(201);
-    const offerId = (offer.body.data as { id: string }).id;
+    const offer = await prisma.offer.findUnique({ where: { id: offerId } });
+    expect(offer?.status).toBe('sent');
+    expect(offer?.sentAt).not.toBeNull();
+    expect(Number(offer?.amount)).toBe(1500);
 
-    // ٤) تعليمه مرسلًا.
-    const sent = await call('POST', `/api/offers/${offerId}/send`, { token: repToken });
-    expect(sent.status).toBe(200);
+    // مفيش فرصة اتسجلت للعميل ده.
+    const opportunities = await prisma.opportunity.findMany({ where: { leadId } });
+    expect(opportunities).toHaveLength(0);
 
-    // النتيجة النهائية زي الطريق العادي: فرصة واحدة، عميل واحد، عرض واحد.
-    const opportunities = await prisma.opportunity.findMany({
-      where: { repId, name: opportunityName },
-      include: { lead: true, district: true },
-    });
-    expect(opportunities).toHaveLength(1);
-    expect(opportunities[0]).toMatchObject({ status: 'offer_sent', leadId });
-    expect(opportunities[0].district.name).toBe(districtName);
-
-    const leads = await prisma.lead.findMany({ where: { repId, clientName } });
-    expect(leads).toHaveLength(1);
-    expect(leads[0].phone).toBe(phone);
-
-    const offers = await prisma.offer.findMany({ where: { leadId } });
-    expect(offers).toHaveLength(1);
-    expect(offers[0].status).toBe('sent');
-    expect(offers[0].sentAt).not.toBeNull();
-
-    // وبتظهر في قائمة العروض بحالة «مُرسل».
+    // وبيظهر في قائمة العروض بحالة «مُرسل».
     const list = await call('GET', '/api/offers?status=sent', { token: repToken });
     const rows = (list.body.data as Array<{ id: string; status: string }>).filter(
       (row) => row.id === offerId
     );
     expect(rows).toHaveLength(1);
     expect(rows[0].status).toBe('sent');
+  });
+
+  it('يعيد استخدام العميل الموجود لنفس المندوب بنفس الجوال', async () => {
+    const again = await call('POST', '/api/offers/direct', {
+      token: repToken,
+      body: { clientName: 'اسم مختلف', phone: '0551234567', amount: 700 },
+    });
+    expect(again.status).toBe(201);
+    const data = again.body.data as { leadId: string; reusedLead: boolean };
+    expect(data.reusedLead).toBe(true);
+    expect(data.leadId).toBe(leadId);
+
+    const offers = await prisma.offer.findMany({ where: { leadId } });
+    expect(offers).toHaveLength(2);
+    // العميل ما اتكررش: صف واحد بالجوال ده للمندوب.
+    const leads = await prisma.lead.findMany({ where: { repId, phone } });
+    expect(leads).toHaveLength(1);
+  });
+
+  it('يرفض جوالًا غير سعودي أو مبلغًا غير صالح', async () => {
+    const badPhone = await call('POST', '/api/offers/direct', {
+      token: repToken,
+      body: { clientName: 'عميل', phone: '12345', amount: 100 },
+    });
+    expect(badPhone.status).toBe(400);
+
+    const badAmount = await call('POST', '/api/offers/direct', {
+      token: repToken,
+      body: { clientName: 'عميل', phone: '0559999999', amount: 0 },
+    });
+    expect(badAmount.status).toBe(400);
+
+    const noName = await call('POST', '/api/offers/direct', {
+      token: repToken,
+      body: { clientName: '   ', phone: '0559999999', amount: 100 },
+    });
+    expect(noName.status).toBe(400);
+  });
+
+  it('القراءات اللي بتعرض الحي ما بتكسرش مع عميل من غير حي', async () => {
+    const detail = await call('GET', `/api/offers/${offerId}`, { token: repToken });
+    expect(detail.status).toBe(200);
+    const body = detail.body.data as { lead: { district: unknown; districtId: string | null } };
+    expect(body.lead.districtId).toBeNull();
+    expect(body.lead.district).toBeNull();
+
+    const search = await call(
+      'GET',
+      `/api/search?q=${encodeURIComponent(clientName)}`,
+      { token: repToken }
+    );
+    expect(search.status).toBe(200);
+    const groups = (search.body.data as { groups: Array<{ type: string; results: Array<{ description: string }> }> }).groups;
+    const customer = groups.find((group) => group.type === 'customer');
+    expect(customer?.results[0]?.description).toContain('بدون حي');
   });
 });
