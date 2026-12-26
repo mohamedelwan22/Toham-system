@@ -21,7 +21,7 @@ api.interceptors.response.use(
 
 export function errorMessage(error: unknown): string {
   const e = error as { response?: { data?: { error?: string } } };
-  return e?.response?.data?.error ?? 'حصل خطأ غير متوقع';
+  return e?.response?.data?.error ?? 'حدث خطأ غير متوقع';
 }
 
 export type OfferStatus =
