@@ -172,7 +172,6 @@ const fireSchema = z
       .max(100, 'النسبة لا تتجاوز ١٠٠')
       .optional(),
     commission: z.number({ invalid_type_error: 'العمولة يجب أن تكون رقمًا' }).min(0, 'العمولة لا تقل عن صفر').optional(),
-    due: z.number({ invalid_type_error: 'المستحق يجب أن يكون رقمًا' }).min(0, 'المستحق لا يقل عن صفر'),
   })
   .refine((value) => value.percent !== undefined || value.commission !== undefined, {
     message: 'العمولة مطلوبة',
@@ -329,10 +328,12 @@ router.put('/fire', requireAdmin, async (req, res) => {
       ? Math.round(parsed.data.totalIncome * parsed.data.percent) / 100
       : (parsed.data.commission ?? 0);
 
+  // خانة «المستحق» القديمة اتشالت من الفورم: العمود لسه في القاعدة، وبيتكتب
+  // دايمًا مساويًا للعمولة المحسوبة (الإجمالي × النسبة) — رقم واحد متسق.
   const values = {
     totalIncome: parsed.data.totalIncome,
     commission,
-    due: parsed.data.due,
+    due: commission,
   };
 
   // السجل بيتحدد بالـ id لو جاي من الشاشة، وإلا بـ (شهر + مندوب). من غير
