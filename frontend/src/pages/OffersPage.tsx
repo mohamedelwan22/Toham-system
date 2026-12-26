@@ -1145,8 +1145,8 @@ export default function OffersPage() {
               </div>
 
               <p className="t-hint">
-                بيتسجل فرصة بحي المندوب زي شاشة الفرص، ويتحوّل عميلًا محتملًا، ويتعمل العرض
-                ويتعلّم «تم الإرسال» على طول، فبيظهر في قائمة العروض جاهز للمتابعة.
+                تُسجَّل فرصة في حي المندوب كما في شاشة الفرص، وتُحوَّل إلى عميل محتمل، ويُنشأ العرض
+                ويُعلَّم «تم الإرسال» مباشرةً، فيظهر في قائمة العروض جاهزًا للمتابعة.
               </p>
             </div>
           </div>
@@ -1374,9 +1374,9 @@ export default function OffersPage() {
                                 name: offer.lead.clientName,
                               })
                             }
-                            aria-label={`هيستوري العميل ${offer.lead.clientName}`}
+                            aria-label={`سجل العميل ${offer.lead.clientName}`}
                           >
-                            الهيستوري
+                            السجل
                           </button>
                         </td>
                         <td className="t-cell-amount t-cell-nowrap" data-label="المبلغ">

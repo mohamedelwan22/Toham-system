@@ -85,7 +85,7 @@ export default function RepFireCommissionPage(): JSX.Element {
         <section className="t-card">
           <div className="t-empty">
             <p className="t-empty-title">لا توجد عمولة مسجّلة لك بعد</p>
-            <p>لما تسجّل عمولة لك في الإدارة، هتظهر هنا.</p>
+            <p>عند تسجيل عمولة لك في الإدارة ستظهر هنا.</p>
           </div>
         </section>
       ) : (

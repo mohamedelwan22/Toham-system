@@ -733,7 +733,7 @@ export default function DashboardPage() {
         <KpiCard
           label="المتبقي"
           value={<Money value={data.remainingTotal} />}
-          secondary="المعتمد ناقص المحصّل في الفترة"
+          secondary="المعتمد مطروحًا منه المحصّل في الفترة"
         />
 
         <KpiCard

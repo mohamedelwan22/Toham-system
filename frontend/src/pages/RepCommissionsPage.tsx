@@ -202,7 +202,7 @@ export default function RepCommissionsPage(): JSX.Element {
                 </div>
               </div>
               <p className="t-hint" style={{ marginTop: 'var(--space-4)' }}>
-                العمولة = المعتمد في الشهر × نسبتك. أي مشروع يتعتمد في الإدارة بيظهر هنا على طول.
+                العمولة = المعتمد في الشهر × نسبتك. أي مشروع يُعتمد في الإدارة يظهر هنا مباشرةً.
               </p>
             </div>
           </section>

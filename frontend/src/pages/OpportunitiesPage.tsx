@@ -91,7 +91,7 @@ const formatDay = (value: string) => {
 };
 
 const visitDateRuleMessage = (day: string) =>
-  `تاريخ الزيارة لازم يكون تاريخ التسجيل نفسه (${formatDay(day)}). سجّل الزيارة في يومها.`;
+  `يجب أن يكون تاريخ الزيارة هو تاريخ التسجيل نفسه (${formatDay(day)}). سجّل الزيارة في يومها.`;
 
 // An offer only makes sense once the opportunity has a client behind it.
 const OFFER_STATUSES: OpportunityStatus[] = ['lead', 'offer_sent', 'approved', 'rejected'];
@@ -456,7 +456,7 @@ export default function OpportunitiesPage() {
           <div className="t-header-text">
             <h1 className="t-title">الفرص</h1>
             <p className="t-sub">
-              كل زيارة تُسجل فرصة. لما يطلب العميل سعرًا تتحول لعميل محتمل، ولما تبعت العرض
+              كل زيارة تُسجَّل فرصة. وعندما يطلب العميل سعرًا تتحول إلى عميل محتمل، وعندما يُرسَل العرض
             تنتقل الفرصة إلى قائمة العروض وتخرج من هنا.
             </p>
           </div>
@@ -496,7 +496,7 @@ export default function OpportunitiesPage() {
         <div className="t-header-text">
           <h1 className="t-title">الفرص</h1>
           <p className="t-sub">
-            كل زيارة تُسجل فرصة. لما يطلب العميل سعرًا تتحول لعميل محتمل، ولما تبعت العرض
+            كل زيارة تُسجَّل فرصة. وعندما يطلب العميل سعرًا تتحول إلى عميل محتمل، وعندما يُرسَل العرض
             تنتقل الفرصة إلى قائمة العروض وتخرج من هنا.
           </p>
         </div>
@@ -576,7 +576,7 @@ export default function OpportunitiesPage() {
                     </span>
                   ) : (
                     <span className="t-hint" id="opp-district-hint">
-                      اكتب اسم الحي زي ما هو معروف عندك.
+                      اكتب اسم الحي كما هو معروف عندك.
                     </span>
                   )}
                 </div>
@@ -606,7 +606,7 @@ export default function OpportunitiesPage() {
                     </span>
                   ) : (
                     <span className="t-hint" id="opp-visit-hint">
-                      يُسجَّل بيومه، وهو تاريخ التسجيل نفسه.
+                      يُسجَّل في يومه، وهو تاريخ التسجيل نفسه.
                     </span>
                   )}
                 </div>
@@ -901,9 +901,9 @@ export default function OpportunitiesPage() {
                                     name: row.lead!.clientName,
                                   })
                                 }
-                                aria-label={`هيستوري العميل ${row.lead.clientName}`}
+                                aria-label={`سجل العميل ${row.lead.clientName}`}
                               >
-                                الهيستوري
+                                السجل
                               </button>
                             )}
                           </div>

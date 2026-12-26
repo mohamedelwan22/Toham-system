@@ -138,7 +138,7 @@ export default function PaymentsPage(): JSX.Element {
               <span className="t-cell-num">{money(summary?.remainingTotal ?? 0)}</span> ر.س
             </>
           }
-          sub="المعتمد ناقص المحصّل"
+          sub="المعتمد مطروحًا منه المحصّل"
         />
         <Kpi
           label="مشاريع مسددة"
