@@ -157,16 +157,27 @@ router.patch('/reps/:repId', requireAdmin, async (req, res) => {
   res.json({ success: true, data: { repId: rep.id, percent } });
 });
 
-const fireSchema = z.object({
-  id: z.string().uuid().optional(),
-  year: z.number().int().min(2000).max(2100).optional(),
-  month: z.number().int().min(1).max(12).optional(),
-  day: z.number().int().min(1).max(31).nullable().optional(),
-  repId: z.string().uuid('اختر مندوبًا صالحًا').nullable().optional(),
-  totalIncome: z.number({ invalid_type_error: 'إجمالي الدخل يجب أن يكون رقمًا' }).min(0, 'إجمالي الدخل لا يقل عن صفر'),
-  commission: z.number({ invalid_type_error: 'العمولة يجب أن تكون رقمًا' }).min(0, 'العمولة لا تقل عن صفر'),
-  due: z.number({ invalid_type_error: 'المستحق يجب أن يكون رقمًا' }).min(0, 'المستحق لا يقل عن صفر'),
-});
+const fireSchema = z
+  .object({
+    id: z.string().uuid().optional(),
+    year: z.number().int().min(2000).max(2100).optional(),
+    month: z.number().int().min(1).max(12).optional(),
+    day: z.number().int().min(1).max(31).nullable().optional(),
+    repId: z.string().uuid('اختر مندوبًا صالحًا').nullable().optional(),
+    totalIncome: z.number({ invalid_type_error: 'إجمالي الدخل يجب أن يكون رقمًا' }).min(0, 'إجمالي الدخل لا يقل عن صفر'),
+    /** النسبة المئوية: لو جت، الخادم بيحسب العمولة منها ومابياخدش رقم جاهز. */
+    percent: z
+      .number({ invalid_type_error: 'النسبة يجب أن تكون رقمًا' })
+      .min(0, 'النسبة لا تقل عن صفر')
+      .max(100, 'النسبة لا تتجاوز ١٠٠')
+      .optional(),
+    commission: z.number({ invalid_type_error: 'العمولة يجب أن تكون رقمًا' }).min(0, 'العمولة لا تقل عن صفر').optional(),
+    due: z.number({ invalid_type_error: 'المستحق يجب أن يكون رقمًا' }).min(0, 'المستحق لا يقل عن صفر'),
+  })
+  .refine((value) => value.percent !== undefined || value.commission !== undefined, {
+    message: 'العمولة مطلوبة',
+    path: ['commission'],
+  });
 
 type FireRow = {
   id: string | null;
@@ -311,9 +322,16 @@ router.put('/fire', requireAdmin, async (req, res) => {
     repName = rep.name;
   }
 
+  // العمولة بتتحسب على السيرفر من الإجمالي × النسبة، فالسجل ما بيتخزنش برقم
+  // قديم لو الإجمالي اتغير. لو النسبة ما جتش (نداء قديم) بناخد الرقم الجاهز.
+  const commission =
+    parsed.data.percent !== undefined
+      ? Math.round(parsed.data.totalIncome * parsed.data.percent) / 100
+      : (parsed.data.commission ?? 0);
+
   const values = {
     totalIncome: parsed.data.totalIncome,
-    commission: parsed.data.commission,
+    commission,
     due: parsed.data.due,
   };
 
