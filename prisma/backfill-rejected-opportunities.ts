@@ -14,7 +14,7 @@ async function main(): Promise<void> {
     select: { id: true, name: true },
   });
   if (stale.length === 0) {
-    console.log('لا توجد فرص بحالة «مرفوض» — مفيش حاجة تترحّل.');
+    console.log('لا توجد فرص بحالة «مرفوض» — لا يوجد ما يُرحَّل.');
     await prisma.$disconnect();
     return;
   }

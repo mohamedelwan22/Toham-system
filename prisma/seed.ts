@@ -10,14 +10,14 @@ async function main() {
   const adminPassword = process.env.SEED_ADMIN_PASSWORD;
   if (!adminPassword || adminPassword.length < 10) {
     console.error(
-      'SEED_ADMIN_PASSWORD غير مضبوط أو أقصر من ١٠ حروف. حطّه في .env قبل npm run db:seed.'
+      'SEED_ADMIN_PASSWORD غير مضبوط أو أقصر من ١٠ حروف. ضعه في .env قبل npm run db:seed.'
     );
     process.exit(1);
   }
   const repPassword = process.env.SEED_REP_PASSWORD;
   if (!repPassword || repPassword.length < 10) {
     console.error(
-      'SEED_REP_PASSWORD غير مضبوط أو أقصر من ١٠ حروف. حطّه في .env قبل npm run db:seed.'
+      'SEED_REP_PASSWORD غير مضبوط أو أقصر من ١٠ حروف. ضعه في .env قبل npm run db:seed.'
     );
     process.exit(1);
   }
