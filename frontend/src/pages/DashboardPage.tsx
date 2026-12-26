@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import StatusBadge from '../components/StatusBadge';
+import HeaderSearch from '../components/HeaderSearch';
 import '../styles/toham.css';
 
 /* --------------------------------------------------------------- types */
@@ -566,7 +567,8 @@ export default function DashboardPage() {
   const greetingName = user?.name?.trim();
 
   /* هيرو الترحيب: الترحيب والدعاء وحقل البحث على اليمين، والشهر والسنة على أقصى
-     الشمال. حقل البحث شكل فقط في هذه المرحلة، مش مربوط بأي endpoint. */
+     الشمال. البحث مربوط بـ/api/search: بيكتب فيبحث في العملاء والعروض والفرص
+     والأحياء والملاحظات والمهام، والقائمة بتظهر تحته مجمّعة بالنوع. */
   const header = (
     <section className="t-hero" aria-label="الترحيب وفترة العرض">
       <div className="t-hero-main">
@@ -575,28 +577,7 @@ export default function DashboardPage() {
           {greetingName ? <span className="t-hero-name">أ. {greetingName}</span> : null}
         </h1>
         <p className="t-hero-dua">نسأل الله لك الرزق الوفير، وأن يجعل يومك خيرًا من أمسك</p>
-        <div className="t-hero-search">
-          <svg
-            className="t-hero-search-icon"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <circle cx="11" cy="11" r="7" />
-            <path d="M20 20l-3.6-3.6" />
-          </svg>
-          <input
-            type="search"
-            className="t-hero-search-input"
-            placeholder="ابحث عن عميل، عرض، أو حي"
-            aria-label="بحث"
-          />
-        </div>
+        <HeaderSearch />
       </div>
       <div className="t-hero-period" role="group" aria-label="فترة العرض">
         <select
