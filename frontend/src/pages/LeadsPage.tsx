@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
 import { formatDate } from '../lib/format';
@@ -45,8 +45,11 @@ const leadCount = (n: number): string =>
  * يخرج العميل من هذه الشاشة بمجرد تعليم عرضه «تم الإرسال» فيظهر في «عروض السعر».
  */
 export default function LeadsPage(): JSX.Element {
-  const [search, setSearch] = useState('');
-  const [needle, setNeedle] = useState('');
+  // نتايج البحث العام في الهيدر بتفتح الشاشة دي بنفس الاسم في ?q، فالخانة
+  // بتبدأ بيه والقائمة بتبقى مفلترة على العميل اللي المستخدم دوس عليه.
+  const [searchParams] = useSearchParams();
+  const [search, setSearch] = useState(() => searchParams.get('q') ?? '');
+  const [needle, setNeedle] = useState(() => (searchParams.get('q') ?? '').trim());
   const [page, setPage] = useState(1);
 
   useEffect(() => {
