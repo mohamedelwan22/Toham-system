@@ -205,6 +205,94 @@
   box-shadow: var(--focus-ring);
 }
 
+/* ------------------------------------------------ نتايج بحث الهيدر */
+
+/* القائمة المنسدلة: بنفس عرض خانة البحث، وبنفس حد وحواف الكروت وبدون ظل.
+   أقصى ارتفاع محدد وسكرول داخلي، فالقائمة ما تطلعش برة الشاشة على الموبايل. */
+.t-search-panel {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: calc(100% + 6px);
+  z-index: 40;
+  max-block-size: min(60vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.t-search-group + .t-search-group {
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border);
+}
+
+.t-search-group-title {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-13);
+  font-weight: var(--weight-bold);
+  color: var(--text-muted);
+}
+
+.t-search-item {
+  display: block;
+  inline-size: 100%;
+  min-block-size: var(--control-h);
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+}
+
+.t-search-item[aria-selected='true'],
+.t-search-item:hover {
+  background: var(--brand-soft);
+}
+
+.t-search-item:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.t-search-item-title {
+  display: block;
+  font-size: var(--text-15);
+  font-weight: var(--weight-bold);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.t-search-item-desc {
+  display: block;
+  font-size: var(--text-13);
+  line-height: 1.5;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.t-search-empty {
+  padding: var(--space-2);
+}
+
+.t-search-empty-title {
+  margin: 0;
+  font-size: var(--text-15);
+  font-weight: var(--weight-bold);
+}
+
+.t-search-note {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-13);
+  color: var(--text-muted);
+}
+
 /* البلوك الشمال: الشهر والسنة بس، على أقصى الشمال. */
 .t-hero-period {
   display: flex;
