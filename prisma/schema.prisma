@@ -183,14 +183,16 @@ model Lead {
   clientName    String
   phone         String
   repId         String
-  districtId    String
+  /// اختياري: العرض المباشر بيسجّل عميل من غير فرصة ولا حي، فما ينفعش الحي
+  /// يكون إلزامي هنا. العملاء اللي جايين من فرصة بيفضل لهم حي زي ما كان.
+  districtId    String?
   createdAt     DateTime @default(now())
 
   opportunity Opportunity?
 
   @@index([districtId])
   rep         Rep         @relation(fields: [repId], references: [id])
-  district    District    @relation(fields: [districtId], references: [id])
+  district    District?   @relation(fields: [districtId], references: [id])
   offers      Offer[]
 
   @@index([repId])
