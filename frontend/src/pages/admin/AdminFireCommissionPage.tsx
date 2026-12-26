@@ -13,7 +13,6 @@ type FirePayload = {
   repName: string | null;
   totalIncome: number;
   commission: number;
-  due: number;
   saved: boolean;
   updatedAt: string | null;
 };
@@ -306,7 +305,6 @@ export default function AdminFireCommissionPage(): JSX.Element {
                   <th scope="col">اليوم</th>
                   <th scope="col">إجمالي الدخل</th>
                   <th scope="col">العمولة</th>
-                  <th scope="col">المستحق</th>
                   <th scope="col">آخر حفظ</th>
                   <th scope="col">الإجراء</th>
                 </tr>
@@ -341,9 +339,6 @@ export default function AdminFireCommissionPage(): JSX.Element {
                     </td>
                     <td className="t-cell-amount" data-label="العمولة">
                       {formatMoney(row.commission)} ر.س
-                    </td>
-                    <td className="t-cell-amount" data-label="المستحق">
-                      {formatMoney(row.due)} ر.س
                     </td>
                     <td className="t-cell-date" data-label="آخر حفظ">
                       {row.updatedAt ? savedTime(row.updatedAt) : null}
