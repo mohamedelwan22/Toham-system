@@ -86,6 +86,8 @@ let opportunityHiddenId: string;
 let leadAId: string;
 let leadBId: string;
 let offerAId: string;
+let offerANo: string;
+let paymentAId: string;
 let noteAId: string;
 
 async function makeDistrict(
@@ -239,6 +241,24 @@ beforeAll(async () => {
   });
   expect(note.status).toBe(201);
   noteAId = (note.body.data as { id: string }).id;
+
+  // تعميد ودفعة على عرض أ، عشان البحث في الدفعات يكون عليه نتيجة حقيقية.
+  const offerRow = await prisma.offer.findUnique({
+    where: { id: offerAId },
+    select: { offerNo: true },
+  });
+  offerANo = offerRow?.offerNo ?? '';
+  const approved = await call('POST', `/api/offers/${offerAId}/approve`, {
+    token: repAToken,
+    body: { approvedAmount: 5000, installmentsCount: 1 },
+  });
+  expect(approved.status).toBe(200);
+  const payment = await call('POST', `/api/offers/${offerAId}/payments`, {
+    token: repAToken,
+    body: { amount: 5000, date: visitDay, method: 'تحويل بنكي' },
+  });
+  expect(payment.status).toBe(201);
+  paymentAId = (payment.body.data as { id: string }).id;
 }, 60_000);
 
 afterAll(async () => {
@@ -389,7 +409,51 @@ describe('البحث في كل نوع', () => {
     const body = await search(repAToken, TAG);
     expect(groupOf(body, 'district').length).toBe(5);
     expect(groupOf(body, 'task').length).toBeLessThanOrEqual(5);
-    expect(allHits(body).length).toBeLessThanOrEqual(5 * 6);
+    expect(allHits(body).length).toBeLessThanOrEqual(5 * 8);
     expect(extra).toHaveLength(6);
+  });
+});
+
+describe('البحث في المناديب والدفعات', () => {
+  it('المدير يلاقي المندوب بالاسم، ومسارها صفحة المندوب', async () => {
+    const body = await search(adminToken, 'Test Rep a');
+    const hit = groupOf(body, 'rep').find((item) => item.id === repAId);
+    expect(hit).toBeDefined();
+    expect(hit?.title).toContain('Test Rep a');
+    expect(hit?.path).toBe(`/admin/reps/${repAId}`);
+  });
+
+  it('المدير يلاقي المندوب باسم الدخول', async () => {
+    const body = await search(adminToken, `search-rep-b-${RUN_ID}`);
+    expect(groupOf(body, 'rep').map((item) => item.id)).toContain(repBId);
+  });
+
+  it('المندوب ما يشوفش المناديب ولا زمايله', async () => {
+    const body = await search(repAToken, 'Test Rep');
+    expect(groupOf(body, 'rep')).toHaveLength(0);
+    expect(body.groups.map((group) => group.type)).not.toContain('rep');
+  });
+
+  it('الدفعات تظهر للمدير برقم العرض واسم العميل والمبلغ', async () => {
+    const byNumber = await search(adminToken, offerANo);
+    const byNumberHit = groupOf(byNumber, 'payment').find((item) => item.id === paymentAId);
+    expect(byNumberHit).toBeDefined();
+    expect(byNumberHit?.path).toBe(`/offers/${offerAId}`);
+    expect(byNumberHit?.description).toContain('5,000');
+
+    const byClient = await search(adminToken, `عميل ${TAG} أ`);
+    expect(groupOf(byClient, 'payment').map((item) => item.id)).toContain(paymentAId);
+
+    const byAmount = await search(adminToken, '5,000');
+    expect(groupOf(byAmount, 'payment').map((item) => item.id)).toContain(paymentAId);
+  });
+
+  it('المندوب يشوف دفعاته هو بس', async () => {
+    const mine = await search(repAToken, offerANo);
+    expect(groupOf(mine, 'payment').map((item) => item.id)).toContain(paymentAId);
+
+    const other = await search(repBToken, offerANo);
+    expect(groupOf(other, 'payment')).toHaveLength(0);
+    expect(groupOf(other, 'offer').map((item) => item.id)).not.toContain(offerAId);
   });
 });
