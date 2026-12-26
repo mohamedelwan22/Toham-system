@@ -39,7 +39,7 @@ export function loginRateLimit(req: Request, res: Response, next: NextFunction):
     res.setHeader('Retry-After', String(retryAfter));
     res.status(429).json({
       success: false,
-      error: `محاولات دخول كثيرة. جرّب تاني بعد ${Math.ceil(retryAfter / 60)} دقيقة.`,
+      error: `محاولات دخول كثيرة. حاول مرة أخرى بعد ${Math.ceil(retryAfter / 60)} دقيقة.`,
     });
     return;
   }

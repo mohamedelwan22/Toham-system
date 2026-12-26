@@ -10,7 +10,7 @@ function statusOf(err: HttpError): number {
 
 function messageOf(err: HttpError, status: number): string {
   if (err.message && status < 500) return err.message;
-  return 'حصل خطأ غير متوقع في السيرفر';
+  return 'حدث خطأ غير متوقع في الخادم';
 }
 
 /**
@@ -42,7 +42,7 @@ export function errorHandler(
     const map: Record<string, { status: number; error: string }> = {
       P2025: { status: 404, error: 'العنصر غير موجود' },
       P2002: { status: 409, error: 'القيمة مكرّرة بالفعل' },
-      P2003: { status: 409, error: 'العنصر مرتبط بسجل تاني' },
+      P2003: { status: 409, error: 'العنصر مرتبط بسجل آخر' },
       P2023: { status: 400, error: 'قيمة غير صالحة للعمود' },
       P2000: { status: 400, error: 'قيمة أطول من المسموح' },
     };
@@ -76,7 +76,7 @@ export function errorHandler(
   }
 
   console.error('[api] unhandled error', err);
-  res.status(500).json({ success: false, error: 'حصل خطأ غير متوقع في السيرفر' });
+  res.status(500).json({ success: false, error: 'حدث خطأ غير متوقع في الخادم' });
 }
 
 export function notFoundHandler(_req: Request, res: Response): void {
