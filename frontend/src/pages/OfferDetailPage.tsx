@@ -32,7 +32,7 @@ type Offer = {
     clientName: string;
     phone: string;
     districtId: string;
-    district: { name: string };
+    district: { name: string } | null;
     opportunity?: { id: string; name: string; status: string } | null;
   };
   serverNow?: string;
@@ -237,7 +237,7 @@ export default function OfferDetailPage() {
             </div>
             <div className="t-def-item">
               <span className="t-def-label">الحي</span>
-              <span className="t-def-value">{o.lead.district.name}</span>
+              <span className="t-def-value">{o.lead.district?.name ?? '—'}</span>
             </div>
             {user?.role === 'admin' && (
               <div className="t-def-item">
@@ -247,15 +247,19 @@ export default function OfferDetailPage() {
             )}
           </div>
           <p className="t-hint">
-            {opportunityOpen ? (
-              <Link
-                to={`/opportunities?leadId=${o.lead.id}`}
-                style={{ color: 'var(--brand)', fontWeight: 700 }}
-              >
-                الفرصة ما زالت في قائمة الفرص — افتحها
-              </Link>
+            {o.lead.opportunity ? (
+              opportunityOpen ? (
+                <Link
+                  to={`/opportunities?leadId=${o.lead.id}`}
+                  style={{ color: 'var(--brand)', fontWeight: 700 }}
+                >
+                  الفرصة ما زالت في قائمة الفرص — افتحها
+                </Link>
+              ) : (
+                'الفرصة انتقلت إلى العروض، ولم تعد تظهر في قائمة الفرص.'
+              )
             ) : (
-              'الفرصة انتقلت إلى العروض، ولم تعد تظهر في قائمة الفرص.'
+              'عرض مباشر: مسجّل من غير فرصة ولا حي، والعميل مربوط بالمندوب.'
             )}
           </p>
         </div>
