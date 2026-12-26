@@ -344,7 +344,7 @@ export default function AdminDashboardPage(): JSX.Element {
             </div>
             <p className="t-hint" style={{ marginBlockStart: 'var(--space-3)' }}>
               نسبة الاعتماد = المعتمد ÷ (المُرسل + المعتمد). والرفض يعيد الفرصة إلى قائمة
-              الفرص، فمابيدخلش في المقام.
+              الفرص، فلا يدخل في المقام.
             </p>
           </div>
         </div>

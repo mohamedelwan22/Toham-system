@@ -37,10 +37,10 @@ const createSchema = z.object({
   username: z
     .string()
     .trim()
-    .min(3, 'اسم الدخول لازم ٣ أحرف على الأقل')
+    .min(3, 'يجب ألا يقل اسم الدخول عن ٣ أحرف')
     .max(32, 'اسم الدخول أطول من المسموح')
     .regex(/^[a-z0-9._-]+$/i, 'اسم الدخول بحروف إنجليزية أو أرقام أو . _ - فقط'),
-  password: z.string().min(8, 'كلمة المرور لازم ٨ أحرف على الأقل'),
+  password: z.string().min(8, 'يجب ألا تقل كلمة المرور عن ٨ أحرف'),
   city: z.string().trim(),
   targetAmount: z.string().trim(),
 });
@@ -200,7 +200,7 @@ export default function AdminRepsPage(): JSX.Element {
     event.preventDefault();
     if (!resetFor) return;
     if (newPassword.length < 8) {
-      setResetError('كلمة المرور لازم ٨ أحرف على الأقل');
+      setResetError('يجب ألا تقل كلمة المرور عن ٨ أحرف');
       return;
     }
     setResetError(null);
@@ -232,7 +232,7 @@ export default function AdminRepsPage(): JSX.Element {
     if (parsed.data.targetAmount !== '') {
       const target = Number(parsed.data.targetAmount);
       if (!Number.isFinite(target) || target <= 0) {
-        setErrors({ targetAmount: 'المستهدف لازم يكون رقمًا أكبر من صفر' });
+        setErrors({ targetAmount: 'يجب أن يكون المستهدف رقمًا أكبر من صفر' });
         return;
       }
     }

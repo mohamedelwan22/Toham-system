@@ -226,7 +226,7 @@ export default function AdminSettingsPage(): JSX.Element {
           event.preventDefault();
           setSaved(false);
           if (newPassword.length < 8) {
-            setError('كلمة المرور الجديدة لازم ٨ أحرف على الأقل');
+            setError('يجب ألا تقل كلمة المرور الجديدة عن ٨ أحرف');
             return;
           }
           setError(null);
@@ -262,7 +262,7 @@ export default function AdminSettingsPage(): JSX.Element {
                   value={newUsername}
                   onChange={(event) => setNewUsername(event.target.value)}
                 />
-                <span className="t-hint">حروف إنجليزية وأرقام ونقطة/شرطة، ٣ أحرف على الأقل. الحروف الكبيرة والصغيرة واحد.</span>
+                <span className="t-hint">حروف إنجليزية وأرقام ونقطة/شرطة، ٣ أحرف على الأقل. الحروف الكبيرة والصغيرة سواء.</span>
               </div>
               <div className="t-field">
                 <label className="t-label" htmlFor="settings-current">
@@ -338,7 +338,7 @@ export default function AdminSettingsPage(): JSX.Element {
                 onClick={async () => {
                   const ok = await copyText(generated.password);
                   setCopied(ok);
-                  setCopyNote(ok ? null : 'منع المتصفح النسخ — فانسخ الكلمة يدويًا');
+                  setCopyNote(ok ? null : 'المتصفح يمنع النسخ؛ انسخ الكلمة يدويًا');
                 }}
               >
                 {copied ? 'تم النسخ' : 'نسخ كلمة المرور'}
@@ -519,7 +519,7 @@ export default function AdminSettingsPage(): JSX.Element {
         <div className="t-card-body">
           <p className="t-hint">
             إذا نسي المندوب كلمة مروره فاضغط «كلمة مرور جديدة» وأرسل إليه ما يظهر. كلمات المرور محفوظة
-            مشفّرة، فلا يستطيع النظام عرض القديمة — يولّد واحدة جديدة مكانها.
+            مشفّرة، فلا يستطيع النظام عرض القديمة ؛ يولّد واحدة جديدة بدلًا منها.
           </p>
         </div>
       </div>

@@ -79,7 +79,7 @@ const VALUE_LABELS: Record<string, string> = {
   reason: 'سبب الرفض',
   rejectionCategory: 'تصنيف الرفض',
   followups: 'المتابعات',
-  opportunityReturned: 'الفرصة رجعت',
+  opportunityReturned: 'عادت إلى قائمة الفرص',
   seq: 'المتابعة رقم',
   city: 'المدينة',
   reminderDate: 'تاريخ التذكير',
@@ -92,7 +92,7 @@ const VALUE_LABELS: Record<string, string> = {
   date: 'التاريخ',
   method: 'طريقة التحصيل',
   note: 'ملاحظة',
-  passwordChanged: 'كلمة المرور اتغيرت',
+  passwordChanged: 'تغيّرت كلمة المرور',
   scheduledFor: 'موعد التذكير',
 };
 

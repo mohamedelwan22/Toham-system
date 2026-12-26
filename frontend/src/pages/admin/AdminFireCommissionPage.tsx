@@ -248,7 +248,7 @@ export default function AdminFireCommissionPage(): JSX.Element {
         <div className="t-header-text">
           <h1 className="t-title">عمولة الطفايات</h1>
           <p className="t-sub">
-            سجّل عمولة كل مندوب في الشهر، وبتظهر له في شاشته على طول.
+            سجّل عمولة كل مندوب في الشهر، وتظهر له في شاشته مباشرةً.
           </p>
         </div>
       </div>

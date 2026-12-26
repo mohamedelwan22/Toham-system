@@ -99,7 +99,7 @@ export default function AdminReportsPage(): JSX.Element {
         <div className="t-header-text">
           <h1 className="t-title">الأرقام والتقارير</h1>
           <p className="t-sub">
-            الأرقام أولًا، ثم اتجاه الاعتماد على الشهور التي فيها حركة، ثم أداء كل مندوب مقابل مستهدفه.
+            الأرقام أولًا، ثم اتجاه الاعتماد على الشهور التي بها حركة، ثم أداء كل مندوب مقابل مستهدفه.
           </p>
         </div>
       </div>
@@ -170,7 +170,7 @@ export default function AdminReportsPage(): JSX.Element {
             </ul>
             <div className="t-approval-trend-foot">
               <span>أعلى شهر: {monthName(trend.peak.month)}</span>
-              <span>{counted(trend.rows.length, 'شهر واحد فيه حركة', 'شهران فيهما حركة', 'شهور فيها حركة', 'شهرًا فيه حركة')}</span>
+              <span>{counted(trend.rows.length, 'شهر واحد به حركة', 'شهران فيهما حركة', 'شهور بها حركة', 'شهرًا به حركة')}</span>
             </div>
           </>
         )}
@@ -241,7 +241,7 @@ export default function AdminReportsPage(): JSX.Element {
       <div className="t-card">
         <div className="t-card-head">
           <h2 className="t-card-title">تصدير Excel</h2>
-          <span className="t-card-meta">خمس شيتات في ملف واحد</span>
+          <span className="t-card-meta">خمس أوراق عمل في ملف واحد</span>
         </div>
         <div className="t-card-body">
           {exportError && (
@@ -282,7 +282,7 @@ export default function AdminReportsPage(): JSX.Element {
             </div>
           </div>
           <p className="t-hint" style={{ marginBlockStart: 'var(--space-3)' }}>
-            الشيتات: الفرص، العروض، المعتمدة، الدفعات، الملاحظات. الفلاتر تُطبَّق على الخمسة،
+            أوراق العمل: الفرص، العروض، المعتمدة، الدفعات، الملاحظات. الفلاتر تُطبَّق على الخمسة،
             والتواريخ تُقرأ كتواريخ Excel.
           </p>
         </div>
@@ -293,7 +293,7 @@ export default function AdminReportsPage(): JSX.Element {
             onClick={() => void exportFull()}
             disabled={exporting}
           >
-            {exporting ? 'جارٍ التصدير…' : 'تصدير Excel (5 شيتات)'}
+            {exporting ? 'جارٍ التصدير…' : 'تصدير Excel (5 أوراق عمل)'}
           </button>
         </div>
       </div>

@@ -368,7 +368,7 @@ export default function AdminRepDetailPage(): JSX.Element {
               <span className="t-badge t-badge-late">موقوف</span>
             )}
           </span>
-          <span className="t-hint">{rep.status === 'active' ? 'يدخل ويعمل عادي' : 'الدخول مغلق، والبيانات محفوظة'}</span>
+          <span className="t-hint">{rep.status === 'active' ? 'يدخل ويعمل بشكل طبيعي' : 'الدخول مغلق، والبيانات محفوظة'}</span>
         </div>
         <div className="t-card t-kpi">
           <span className="t-label">معتمد (كل الفترات)</span>
@@ -538,7 +538,7 @@ export default function AdminRepDetailPage(): JSX.Element {
               const name = districtForm.name.trim();
               const city = districtForm.city.trim();
               if (!name || !city) {
-                setDistrictFieldError(!name ? 'اكتب اسم الحي الأول.' : 'اكتب المدينة الأول.');
+                setDistrictFieldError(!name ? 'اكتب اسم الحي أولًا.' : 'اكتب المدينة أولًا.');
                 document.getElementById(!name ? 'rep-district-name' : 'rep-district-city')?.focus();
                 return;
               }
