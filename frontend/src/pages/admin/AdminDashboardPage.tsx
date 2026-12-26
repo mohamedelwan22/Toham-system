@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import HeaderSearch from '../../components/HeaderSearch';
+import { useAuth } from '../../lib/auth';
 import { api, errorMessage } from '../../lib/api';
 import { formatCount, formatMoney } from '../../lib/format';
 import { counted } from '../../lib/count';
@@ -50,6 +53,23 @@ type DashboardData = {
   repsToday?: Array<{ repId: string; name: string; visitsToday: number; offersSentToday: number; notesDueToday: number }>;
 };
 
+const MONTH_NAMES = [
+  'يناير',
+  'فبراير',
+  'مارس',
+  'أبريل',
+  'مايو',
+  'يونيو',
+  'يوليو',
+  'أغسطس',
+  'سبتمبر',
+  'أكتوبر',
+  'نوفمبر',
+  'ديسمبر',
+];
+
+const PERIOD_YEARS_BACK = 3;
+
 const ACTION_STATUS: Record<NeedsActionRow['status'], string> = {
   draft: 'مسودة',
   approved: 'معتمد',
@@ -90,6 +110,16 @@ const Kpi = ({
  * شاشات المناديب، فما فيش رقمين متضادين.
  */
 export default function AdminDashboardPage(): JSX.Element {
+  const { user } = useAuth();
+  const today = new Date();
+  const [periodYear, setPeriodYear] = useState(today.getFullYear());
+  const [periodMonth, setPeriodMonth] = useState(today.getMonth() + 1);
+  const yearOptions: number[] = [];
+  for (let y = today.getFullYear(); y >= today.getFullYear() - PERIOD_YEARS_BACK; y -= 1) {
+    yearOptions.push(y);
+  }
+  const greetingName = user?.name?.trim();
+
   const dashboard = useQuery({
     queryKey: ['admin-dashboard'],
     queryFn: async () => {
@@ -121,20 +151,47 @@ export default function AdminDashboardPage(): JSX.Element {
 
   return (
     <div className="t-page">
-      <div className="t-header">
-        <div className="t-header-text">
-          <h1 className="t-title">لوحة الشركة</h1>
-          <p className="t-sub">
-            كل المناديب في شاشة واحدة: المستهدف مقابل المنجز، وما يحتاج إجراءً اليوم، وأين تتوقف
-            العروض قبل الاعتماد.
-          </p>
+      <section className="t-hero" aria-label="الترحيب وفترة العرض">
+        <div className="t-hero-main">
+          <h1 className="t-hero-greeting">
+            أهلاً{' '}
+            {greetingName ? <span className="t-hero-name">أ. {greetingName}</span> : null}
+          </h1>
+          <p className="t-hero-dua">نسأل الله لك الرزق الوفير، وأن يجعل يومك خيرًا من أمسك</p>
+          <HeaderSearch />
         </div>
-        <div className="t-actions">
+        <div className="t-hero-period" role="group" aria-label="فترة العرض">
+          <select
+            id="admin-period-month"
+            className="t-input"
+            aria-label="الشهر"
+            value={periodMonth}
+            onChange={(event) => setPeriodMonth(Number(event.target.value))}
+          >
+            {MONTH_NAMES.map((name, index) => (
+              <option key={name} value={index + 1}>
+                {name}
+              </option>
+            ))}
+          </select>
+          <select
+            id="admin-period-year"
+            className="t-input"
+            aria-label="السنة"
+            value={periodYear}
+            onChange={(event) => setPeriodYear(Number(event.target.value))}
+          >
+            {yearOptions.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
           <Link className="t-btn t-btn-primary" to="/admin/reps">
             المناديب
           </Link>
         </div>
-      </div>
+      </section>
 
       {dashboard.isError && (
         <div className="t-alert" role="alert">
