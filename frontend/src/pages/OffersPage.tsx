@@ -184,11 +184,11 @@ const emptyCreate = (): CreateValues => ({ leadId: '', amount: '', offerDate: to
  */
 const directSchema = z.object({
   clientName: z.string().trim().min(1, 'اسم العميل مطلوب'),
+  // الجوال اختياري في العرض المباشر: الفراغ مقبول، والرفض للرقم الغلط بس.
   phone: z
     .string()
     .trim()
-    .min(1, 'جوال العميل مطلوب')
-    .refine((value) => validateSaudiPhone(value) !== null, PHONE_INVALID_MESSAGE),
+    .refine((value) => value === '' || validateSaudiPhone(value) !== null, PHONE_INVALID_MESSAGE),
   amount: z
     .string()
     .min(1, 'قيمة العرض مطلوبة')
@@ -537,7 +537,7 @@ export default function OffersPage() {
     mutationFn: async () => {
       const res = await api.post('/offers/direct', {
         clientName: directValues.clientName.trim(),
-        phone: normalizeSaudiPhone(directValues.phone),
+        phone: directValues.phone.trim() ? normalizeSaudiPhone(directValues.phone) : '',
         amount: Number(directValues.amount),
       });
       return res.data.data as { offerId: string; reusedLead: boolean };
@@ -1037,9 +1037,7 @@ export default function OffersPage() {
                 <div className="t-field">
                   <label className="t-label" htmlFor="direct-phone">
                     جوال العميل
-                    <span className="t-required" aria-hidden="true">
-                      *
-                    </span>
+                    <span className="t-hint"> (اختياري)</span>
                   </label>
                   <input
                     id="direct-phone"
