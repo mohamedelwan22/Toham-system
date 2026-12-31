@@ -297,7 +297,8 @@ router.post('/', async (req, res) => {
 
 const directOfferSchema = z.object({
   clientName: z.string().trim().min(1, 'اسم العميل مطلوب'),
-  phone: z.string().trim().min(1, 'جوال العميل مطلوب'),
+  /// اختياري: العرض المباشر بيقبل عميل من غير جوال، ولو اتكتب بيتحقق منه تحت.
+  phone: z.string().trim().optional(),
   amount: z.union([z.number(), z.string()]),
   offerDate: z.string().optional(),
 });
@@ -325,8 +326,11 @@ router.post('/direct', async (req, res) => {
     return;
   }
 
-  const phone = validateSaudiPhone(parsed.data.phone);
-  if (!phone) {
+  // الجوال اختياري: لو اتساب فاضي بنسجّل العميل من غير رقم (زي أي عميل مباشر
+  // من غير بيانات تواصل)، ولو اتكتب لازم يكون رقمًا سعوديًا صحيحًا.
+  const rawPhone = (parsed.data.phone ?? '').trim();
+  const phone = rawPhone === '' ? '' : validateSaudiPhone(rawPhone);
+  if (phone === null) {
     res.status(400).json({ success: false, error: PHONE_INVALID_MESSAGE });
     return;
   }
@@ -356,11 +360,14 @@ router.post('/direct', async (req, res) => {
     try {
       created = await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(918273)`;
-        const existing = await tx.lead.findFirst({
-          where: { repId, phone },
-          orderBy: { createdAt: 'asc' },
-          select: { id: true },
-        });
+        // البحث بالجوال بيمشي بس لما الجوال موجود؛ من غيره مفيش عميل يتطابق.
+        const existing = phone
+          ? await tx.lead.findFirst({
+              where: { repId, phone },
+              orderBy: { createdAt: 'asc' },
+              select: { id: true },
+            })
+          : null;
         const lead =
           existing ??
           (await tx.lead.create({
