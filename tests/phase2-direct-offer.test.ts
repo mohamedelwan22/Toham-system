@@ -198,4 +198,38 @@ describe('عرض سعر مباشر: عميل وعرض في خطوة واحدة',
     const customer = groups.find((group) => group.type === 'customer');
     expect(customer?.results[0]?.description).toContain('بدون حي');
   });
+
+  it('يقبل عرضًا مباشرًا من غير جوال العميل', async () => {
+    const emptyPhone = await call('POST', '/api/offers/direct', {
+      token: repToken,
+      body: { clientName: `عميل بدون جوال ${RUN_ID}`, phone: '', amount: 900 },
+    });
+    expect(emptyPhone.status).toBe(201);
+    const emptyData = emptyPhone.body.data as { leadId: string; offerId: string };
+    const emptyLead = await prisma.lead.findUnique({ where: { id: emptyData.leadId } });
+    expect(emptyLead?.phone).toBe('');
+    const emptyOffer = await prisma.offer.findUnique({ where: { id: emptyData.offerId } });
+    expect(emptyOffer?.status).toBe('sent');
+
+    // من غير خانة الجوال خالص برضه بيتقبل.
+    const missingPhone = await call('POST', '/api/offers/direct', {
+      token: repToken,
+      body: { clientName: `عميل من غير خانة ${RUN_ID}`, amount: 950 },
+    });
+    expect(missingPhone.status).toBe(201);
+    const missingData = missingPhone.body.data as { leadId: string; reusedLead: boolean };
+    expect(missingData.reusedLead).toBe(false);
+    const missingLead = await prisma.lead.findUnique({ where: { id: missingData.leadId } });
+    expect(missingLead?.phone).toBe('');
+
+    // عميلان من غير جوال ما بيتعاملوش كأنهم نفس العميل.
+    expect(missingData.leadId).not.toBe(emptyData.leadId);
+
+    // والجوال الغلط لسه مرفوض.
+    const stillBad = await call('POST', '/api/offers/direct', {
+      token: repToken,
+      body: { clientName: 'عميل', phone: '05', amount: 100 },
+    });
+    expect(stillBad.status).toBe(400);
+  });
 });
